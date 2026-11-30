@@ -63,6 +63,12 @@ const { routes, watch, panelsOpen } = require('./helpers');
   check(K0.ipr === undefined, 'no chart #: no IPR Tracker reading sent');
   const F = await p.evaluate(() => vtPayload({ id: 'x3', type: 'nla', variant: 'finishing', patient: 'Pat Finish', chart: '9', initial: 'no', refN: 3, instructions: '' }));
   check(F.kind === 'finishing' && F.n === undefined, 'a finishing set: Virtual Tech\'s Finishing, no refinement number (' + F.kind + ')');
+  // 30 Nov 2026: the picture, the one arch treated, and instructions kept only as goals / tiles / Other
+  const jpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==';
+  const P = await p.evaluate(u => vtPayload({ id: 'x5', type: 'nla', patient: 'Pic Arch', chart: '7', initial: 'yes', instructions: 'Close spaces', treatArch: 'L' }, u), jpg);
+  check(P.photo === jpg && P.treat === 'lower', 'the picture and the one arch treated go along');
+  const Q = await p.evaluate(() => vtPayload({ id: 'x6', type: 'nla', patient: 'No Text', chart: '8', initial: 'yes', instructions: '', goals: { midline: 'improve' }, instrPicks: ['Close spaces'], instrOther: 'Watch the lower incisors' }, 'data:image/png;base64,AAAA'));
+  check(Q.goals === 'Improve midline\nClose spaces\nWatch the lower incisors' && !Q.photo && !Q.treat, 'no text written out: the goals, the tiles and the Other box; a picture that is not a JPEG is left out');
   // a completed set: no Design now
   const doneId = await p.evaluate(() => { const x = openCases().filter(c => c.type === 'nla')[2]; if (!x) return null; const c = findCase(x.id); c.status = 'done'; return c.id; });
   if (doneId) { await p.evaluate(id => openDrawer(id), doneId); await p.waitForTimeout(300); check(!(await p.isVisible('#drawer [data-act=vtDesign]')), 'a completed set: no Design now'); }
