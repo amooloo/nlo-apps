@@ -51,7 +51,7 @@ from . import shape as shape_mod
 from .cvm import features as cvm_features, fit_thresholds
 from .geometry import to_canonical, facing_of, dist
 from .imageio import load_png
-from .landmarks import CODES
+from .landmarks import CODES, GROUP_OF
 
 MIN_CASES = 15           # from scratch (no starting network): confirmed tracings before the first network
 TUNE_MIN_CASES = 8       # with the starting network: confirmed tracings before it is tuned to this office
@@ -136,9 +136,16 @@ def score(raws, samples, shapes, usable):
     if not errs:
         return None
     e = np.array(errs)
+    # the vertebrae apart: the neck is held differently on every x-ray, so they are the hardest to place and would
+    # hide how close the points of the face are
+    face = [x for c, v in per.items() if GROUP_OF[c] != "cvm" for x in v]
+    neck = [x for c, v in per.items() if GROUP_OF[c] == "cvm" for x in v]
     return dict(mre=round(float(e.mean()), 2), median=round(float(np.median(e)), 2),
                 sdr2=round(float((e <= 2).mean() * 100), 1), sdr25=round(float((e <= 2.5).mean() * 100), 1),
                 sdr3=round(float((e <= 3).mean() * 100), 1), sdr4=round(float((e <= 4).mean() * 100), 1),
+                mre_face=round(float(np.mean(face)), 2) if face else None,
+                sdr2_face=round(float((np.array(face) <= 2).mean() * 100), 1) if face else None,
+                mre_cvm=round(float(np.mean(neck)), 2) if neck else None,
                 n_points=int(e.size), per_landmark={c: round(float(np.mean(v)), 2) for c, v in sorted(per.items())})
 
 
@@ -254,10 +261,13 @@ class Trainer:
             return dict(version=0, base=True, source=c.get("source"), trained=None, n_train=c.get("n_train"),
                         n_val=v.get("n"), checked_on="yours" if v else "public",
                         mre=v.get("mre", (c.get("val") or {}).get("mre")), sdr2=v.get("sdr2", (c.get("val") or {}).get("sdr2")),
+                        mre_face=v.get("mre_face"), sdr2_face=v.get("sdr2_face"), mre_cvm=v.get("mre_cvm"),
                         per_landmark=v.get("per_landmark"), usable=sorted(f.usable), public_mre=(c.get("val") or {}).get("mre"))
         return dict(version=c.get("version"), base=False, tuned=bool(c.get("tuned_from")), trained=c.get("trained"),
                     n_train=c.get("n_train"), n_val=c.get("n_val"), checked_on="yours",
                     mre=c.get("val", {}).get("mre"), sdr2=c.get("val", {}).get("sdr2"),
+                    mre_face=c.get("val", {}).get("mre_face"), sdr2_face=c.get("val", {}).get("sdr2_face"),
+                    mre_cvm=c.get("val", {}).get("mre_cvm"),
                     per_landmark=c.get("val", {}).get("per_landmark"), usable=sorted(f.usable),
                     base_mre=c.get("base_mre"))
 
@@ -380,8 +390,9 @@ class Trainer:
         with self.model_lock:
             if self.finder and self.finder.ckpt.get("base"):
                 self.finder.usable = set(usable)
-        self.log(f"   starting network on your {len(samples)} confirmed tracings: {sc['mre']} mm on average, "
-                 f"{sc['sdr2']}% of points within 2 mm; trusted with {len(usable)} of {len(CODES)} points")
+        self.log(f"   starting network on your {len(samples)} confirmed tracings: {sc['mre']} mm on average "
+                 f"(face {sc['mre_face']} mm, vertebrae {sc['mre_cvm']} mm), {sc['sdr2']}% of points within 2 mm; "
+                 f"trusted with {len(usable)} of {len(CODES)} points")
         return dict(out, raws=raws, shapes=shapes)
 
     # ------------------------------------------------------------------ training
@@ -518,7 +529,8 @@ class Trainer:
             usable, net_err, fill_err = choose_usable(raws_at[st], samples, shapes, cand, keep)
             sc = score(raws_at[st], samples, shapes, usable)
             hist.append(dict(step=st, mre=sc["mre"], sdr2=sc["sdr2"]))
-            self.log(f"   after {st} steps: {sc['mre']} mm on x-rays it was not tuned on, {sc['sdr2']}% within 2 mm")
+            self.log(f"   after {st} steps: {sc['mre']} mm on x-rays it was not tuned on (face {sc['mre_face']} mm, "
+                     f"vertebrae {sc['mre_cvm']} mm), {sc['sdr2']}% within 2 mm")
             if best is None or sc["mre"] < best[2]["mre"]:
                 best = (st, usable, dict(sc, net_per_landmark={c: round(v, 2) for c, v in sorted(net_err.items())},
                                          fill_per_landmark={c: round(v, 2) for c, v in sorted(fill_err.items())}))
@@ -605,7 +617,7 @@ class Trainer:
         """With the starting network: check it on the office's tracings, then (from `need` tracings) tune it."""
         self.progress = dict(stage="checking the starting network")
         bc = self.check_base(samples)
-        st["base"] = bc and {k: bc[k] for k in ("mre", "sdr2", "sdr4", "n", "per_landmark")}
+        st["base"] = bc and {k: bc[k] for k in ("mre", "mre_face", "mre_cvm", "sdr2", "sdr4", "n", "per_landmark")}
         if len(samples) < need:
             st.update(outcome="waiting", message=(
                 f"The app places the points with its starting network"
@@ -635,7 +647,8 @@ class Trainer:
         self._install(ckpt)
         st.update(outcome="accepted", version=ver, message=(
             f"Network v{ver} in use, tuned to your {len(samples)} confirmed tracings: {sc['mre']} mm off on average "
-            f"on x-rays it was not tuned on ({sc['sdr2']}% of points within 2 mm)"
+            f"on x-rays it was not tuned on (the face {sc['mre_face']} mm, the vertebrae {sc['mre_cvm']} mm; "
+            f"{sc['sdr2']}% of points within 2 mm)"
             + (f"; the starting network: {bc['mre']} mm." if bc else ".")))
         self.log("   " + st["message"])
         return st

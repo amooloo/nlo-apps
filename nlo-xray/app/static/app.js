@@ -178,7 +178,7 @@
     } else if (st.model) {
       const m = st.model;
       const n = st.confirmed, need = st.min_cases;
-      const acc = m.mre != null ? `about ${esc((+m.mre).toFixed(1))} mm off on ${m.checked_on === 'yours' ? `your ${esc(m.n_val)} confirmed x-rays` : 'public x-rays (not yet checked on yours)'}` : '';
+      const acc = m.mre != null ? (m.checked_on === 'yours' && m.mre_face != null ? `about ${esc((+m.mre_face).toFixed(1))} mm off on your ${esc(m.n_val)} confirmed x-rays${m.mre_cvm != null ? ` (vertebrae ${esc((+m.mre_cvm).toFixed(0))} mm)` : ''}` : `about ${esc((+m.mre).toFixed(1))} mm off on ${m.checked_on === 'yours' ? `your ${esc(m.n_val)} confirmed x-rays` : 'public x-rays (not yet checked on yours)'}`) : '';
       if (m.base) {
         const tried = L.outcome === 'rejected' ? '<br>Tuning to your tracings did not beat it yet' : (n < need ? `<br>Tuned to you at ${need} confirmed tracings (${n} so far)` : '<br>Tunes to your tracings this evening');
         el.innerHTML = `<b>Places points itself</b> · starting network<br>${acc}${tried}`;
@@ -2774,8 +2774,8 @@
       body.innerHTML = `
         <div class="statBig"><div><b>${st.confirmed}</b><span>confirmed tracings</span></div>
           <div><b>${m ? (m.base ? 'start' : 'v' + esc(m.version)) : '-'}</b><span>${m ? (m.base ? 'starting network in use' : 'network in use') : `starts at ${st.min_cases}`}</span></div>
-          <div><b>${m && m.mre != null ? (+m.mre).toFixed(1) + ' mm' : '-'}</b><span>${m && m.checked_on === 'public' ? 'average miss, public x-rays' : 'average miss, your x-rays it had not seen'}</span></div>
-          <div><b>${m && m.sdr2 != null ? m.sdr2 + '%' : '-'}</b><span>points within 2 mm</span></div></div>
+          <div><b>${m && m.mre != null ? (+(m.mre_face != null ? m.mre_face : m.mre)).toFixed(1) + ' mm' : '-'}</b><span>${m && m.checked_on === 'public' ? 'average miss, public x-rays' : (m && m.mre_face != null ? 'average miss, face points, your x-rays it had not seen' : 'average miss, your x-rays it had not seen')}</span></div>
+          <div><b>${m && m.mre_cvm != null ? (+m.mre_cvm).toFixed(1) + ' mm' : (m && m.sdr2 != null ? m.sdr2 + '%' : '-')}</b><span>${m && m.mre_cvm != null ? 'average miss, vertebra points' : 'points within 2 mm'}</span></div></div>
         ${st.running ? `<p><b>Learning now:</b> ${prog.stage ? esc(prog.stage) + (prog.fold && prog.stage === 'checking' ? ` ${prog.fold} of ${prog.folds}` : '') + ' · ' : ''}step ${prog.step || 0} of ${prog.steps || '?'}${prog.val_mre != null ? ` · held-out error ${prog.val_mre} mm` : ''}</p>` : ''}
         ${toCheck.length ? `<div class="notes" style="margin:0 0 10px"><b>Points to check on confirmed x-rays.</b> Each sits far from where that tracing's other points put it, so it is left out of the lessons and of your average tracing until you have looked: move it, or reopen and confirm it as it is.<br>${toCheck.map((t) => `<button class="linkBtn" type="button" data-open="${esc(t.id)}">${esc(t.name)}${t.taken ? ' · ' + esc(fmtDate(t.taken)) : ''}</button>: ${t.points.map((q) => `${esc(q.label)} (${esc(q.name)}) ${Math.round(q.mm)} mm off`).join(', ')}`).join('<br>')}</div>` : ''}
         <p>${esc(st.message || (st.outcome ? '' : 'No learning round has run yet.'))}</p>
