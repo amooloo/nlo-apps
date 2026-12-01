@@ -369,6 +369,7 @@ a.btn{text-decoration:none}
 .irow .act{display:flex;align-items:center;gap:8px}
 .irow .price{font-weight:700;color:var(--navy);font-size:13px;text-align:right;white-space:nowrap}
 .irow .price small{display:block;font-weight:600;color:var(--grey-500);font-size:11px}
+.irow .price small.each{display:inline;margin-left:3px;font-size:11.5px}
 .irow .stock{font-size:12px;font-weight:700;color:var(--grey-600);text-align:right;white-space:nowrap;min-width:64px}
 .irow .stock small{display:block;font-weight:600;color:var(--grey-400);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em}
 .flags{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
@@ -416,6 +417,10 @@ a.btn{text-decoration:none}
 .pft{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:auto;padding-top:6px}
 .pft .pp{font-weight:700;color:var(--navy);font-size:14px;white-space:nowrap}
 .pft .pp small{font-weight:600;color:var(--grey-500);font-size:11px}
+.pft .pp.pieceP{font-size:19px;line-height:1.15}
+.pft .pp.pieceP small{font-size:12px}
+.pft .ppack{font-size:11.5px;font-weight:600;color:var(--grey-500);margin:1px 0 2px}
+.srcRow .p small.each{color:var(--mint-700);font-weight:700}
 .pft .ps{font-size:11.5px;font-weight:600;color:var(--grey-500);white-space:nowrap}
 .pft .ps.low{color:var(--amber-700)} .pft .ps.out{color:var(--coral-700)}
 .pft .addBtn{padding:6px 12px;min-height:34px}

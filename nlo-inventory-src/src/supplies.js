@@ -18,6 +18,8 @@ function expDays(i) { const e = String(i.exp || ''); if (!e) return null; const 
 function priceLine(i) {
   const src = primarySource(i), cp = countPrice(src);
   if (cp == null) return '<span class="price muted">no price yet</span>';
+  const pp = piecePrice(i, cp);
+  if (pp) return '<span class="price">' + pieceMoney(pp.each) + '<small class="each">' + (pp.word ? 'per ' + esc(pp.word) : 'each') + '</small><small>' + money(cp) + ' per ' + esc(countUnit(i)) + ' of ' + esc(qtyFmt(pp.n)) + (buysBigger(i) ? ' · ' + money(cp * perBuy(i)) + '/' + esc(buyUnit(i)) : '') + '</small></span>';
   if (buysBigger(i)) return '<span class="price">' + money(cp * perBuy(i)) + '<small>per ' + esc(buyUnit(i)) + ' · ' + money(cp) + '/' + esc(countUnit(i)) + '</small></span>';
   return '<span class="price">' + money(cp) + '<small>per ' + esc(countUnit(i)) + '</small></span>';
 }
@@ -54,9 +56,16 @@ function itemCardHTML(i) {
     (has ? '<button class="pzoom" data-act="viewPhoto" data-id="' + esc(i.id) + '" aria-label="See the photo full size" title="See it full size">' + ic('zoom', 16) + '</button>' : '') + '</div>' +
     '<div class="pbd"><div class="nm">' + esc(i.name || 'Unnamed') + '</div>' +
     '<div class="vd">' + (src && src.vendor ? vlogoHTML(vendorObj(src.vendor)) + '<span>' + esc(src.vendor) + '</span>' : '<span class="muted">no vendor yet</span>') + (src && src.sku ? '<span class="sku">#' + esc(src.sku) + '</span>' : '') + '</div>' +
-    '<div class="pft"><div><div class="pp">' + (cp == null ? '<span class="muted">no price</span>' : buysBigger(i) ? money(cp * perBuy(i)) + '<small>/' + esc(buyUnit(i)) + '</small>' : money(cp) + '<small>/' + esc(countUnit(i)) + '</small>') + '</div>' +
+    '<div class="pft"><div>' + (cardPriceHTML(i, cp) || '<div class="pp">' + (cp == null ? '<span class="muted">no price</span>' : buysBigger(i) ? money(cp * perBuy(i)) + '<small>/' + esc(buyUnit(i)) + '</small>' : money(cp) + '<small>/' + esc(countUnit(i)) + '</small>') + '</div>') +
     '<div class="ps' + (isOut(i) ? ' out' : isLow(i) ? ' low' : '') + '">' + esc(qtyFmt(i.qty || 0)) + ' ' + esc(unitWord(countUnit(i), i.qty)) + ' on hand</div></div>' +
     (i.archived ? '' : '<button class="addBtn' + (c ? ' in' : '') + '" data-act="quickAdd" data-id="' + esc(i.id) + '" title="Add to the cart">' + ic(c ? 'check' : 'plus', 15) + (c ? 'In cart' : 'Add') + '</button>') + '</div>' + ptsAfterHTML(i) + '</div></div>';
+}
+/* the card's price: the piece price big when it's known ("$0.42 each"), with the pack it comes in under it */
+function cardPriceHTML(i, cp) {
+  const pp = cp == null ? null : piecePrice(i, cp);
+  if (!pp) return '';
+  return '<div class="pp pieceP">' + pieceMoney(pp.each) + '<small>' + (pp.word ? '/' + esc(pp.word) : ' each') + '</small></div>' +
+    '<div class="ppack">' + money(cp) + ' per ' + esc(countUnit(i)) + ' of ' + esc(qtyFmt(pp.n)) + (buysBigger(i) ? ' · ' + money(cp * perBuy(i)) + '/' + esc(buyUnit(i)) : '') + '</div>';
 }
 /* Photos or List, remembered on this computer */
 function supLook() { const u = S.ui.sup; if (!u.look) { let l = ''; try { l = localStorage.getItem('nloInv.supLook') || ''; } catch (e) { } u.look = l === 'list' ? 'list' : 'grid'; } return u.look; }
@@ -164,8 +173,9 @@ DRAWERS.item = id => {
   srcs.forEach(s => {
     const cp = countPrice(s), url = vendorSearchUrl(s, it);
     h += '<div class="srcRow">' + vlogoHTML(vendorObj(s.vendor)) + '<div style="min-width:0"><div class="v">' + esc(s.vendor || 'Vendor') + (cheap && s === cheap && srcs.length > 1 ? ' <span class="pill" style="background:var(--mint-100);color:var(--mint-700)">lowest</span>' : '') + '</div><div class="k">' + (s.sku ? '#' + esc(s.sku) : 'no SKU') + (s.lastDate ? ' · last paid ' + esc(fmtDate(s.lastDate)) : '') + (url ? ' · <a href="' + esc(url) + '" target="_blank" rel="noopener">find it ' + ic('link', 11) + '</a>' : '') + '</div></div>' +
-      '<div class="p">' + (cp == null ? '<span class="muted">—</span>' : per > 1 ? money(cp * per) + '<small>per ' + esc(buyUnit(it)) + ' · ' + money(cp) + '/' + esc(countUnit(it)) + '</small>' : money(cp) + '<small>per ' + esc(countUnit(it)) + (perPieceLabel(it, cp) ? ' · ' + esc(perPieceLabel(it, cp)) : '') + '</small>') + '</div></div>';
+      '<div class="p">' + (cp == null ? '<span class="muted">—</span>' : per > 1 ? money(cp * per) + '<small>per ' + esc(buyUnit(it)) + ' · ' + money(cp) + '/' + esc(countUnit(it)) + '</small>' : money(cp) + '<small>per ' + esc(countUnit(it)) + '</small>') + (cp != null && perPieceLabel(it, cp) ? '<small class="each">' + esc(perPieceLabel(it, cp)) + '</small>' : '') + '</div></div>';
   });
+  if (srcs.some(s => countPrice(s) != null) && !pieceInfo(it) && unitAlias(countUnit(it)) !== 'each') h += '<div class="hint">How many are in one ' + esc(countUnit(it)) + '? <button class="linkBtn" data-act="itemEdit" data-id="' + esc(id) + '">Add it</button> (“Pieces in one ' + esc(countUnit(it)) + '”) to see the price of each one.</div>';
   h += ptsDrawerHTML(it) + '</div>';
   h += mlItemSecHTML(it);
   if (it.note) h += '<div class="sec"><h5>Notes</h5><div class="txt">' + esc(it.note) + '</div></div>';
