@@ -105,7 +105,7 @@ def test_places_points_before_any_tuning(trainer, monkeypatch):
     assert trainer.place(img)[0] == {}              # this stand-in network knows nothing: no tracing is built on it
     truth = trainer.store.points_px(case)
     monkeypatch.setattr(M.Finder, "predict", lambda self, im, facing=None, everything=False: (
-        {c: dict(x=p[0], y=p[1], conf=0.9) for c, p in truth.items()}, "right"))
+        {c: dict(x=p[0], y=p[1], conf=0.9) for c, p in truth.items()}, case["facing"]))
     placed, facing = trainer.place(img)
     assert set(placed) == set(CODES) and facing in ("left", "right")
     assert all(placed[c]["by"] == "model" for c in TAUGHT)
@@ -269,8 +269,8 @@ def test_the_app_places_points_from_the_first_x_ray_with_the_starting_network(tm
             cid = client.post("/api/cases", files=[("files", ("x.png", buf.getvalue(), "image/png"))]).json()[0]["id"]
             r = client.post(f"/api/cases/{cid}/auto")            # the stand-in network knows nothing
             assert r.status_code == 409 and "S, N and Me" in r.json()["detail"]
-            monkeypatch.setattr(M.Finder, "predict", lambda self, im, facing=None, everything=False: (
-                {c: dict(x=p[0], y=p[1], conf=0.9) for c, p in pts.items()}, facing or "right"))
+            monkeypatch.setattr(M.Finder, "predict", lambda self, im, f=None, everything=False: (
+                {c: dict(x=p[0], y=p[1], conf=0.9) for c, p in pts.items()}, facing))
             r = client.post(f"/api/cases/{cid}/auto")
             assert r.status_code == 200, r.text
             case = r.json()["case"]
