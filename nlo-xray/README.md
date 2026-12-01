@@ -468,10 +468,10 @@ standing points: no tracing (S, N, Me instead).
 places within 3 mm on average is trusted; any other only if its average miss is smaller than the average
 tracing's (fitted to the trusted points; the average made without the x-ray under test).
 
-**Tuning** (`train.Trainer._tune`). From the starting network: backbone at 3e-4, output layers at 1.5e-3, cosine,
-batch 4, rotation ±10°, scale 0.82-1.2, shift ±10 %, up to 600 steps a fit - fewer when six fits would not fit the
+**Tuning** (`train.Trainer._tune`). From the starting network: backbone at 2e-4, output layers at 1e-3, cosine,
+batch 4, rotation ±10°, scale 0.82-1.2, shift ±10 %, up to 300 steps a fit - fewer when six fits would not fit the
 time budget. Five folds (by a hash of the x-ray's id, so they are stable); the networks' points on their test
-folds are kept at ~6 points along the way, and the step count whose placing (as above) is closest overall is the
+folds are kept every 50 steps, and the step count whose placing (as above) is closest overall is the
 one used for the final fit on all tracings. Accepted when that cross-checked miss is no larger than the starting
 network's on the same x-rays. Without `xray/base/base.pt` the app learns from scratch as before 1.12 (15 tracings,
 a fifth held back, under 4 mm) - now for as many steps as the time budget holds (before 1.12 a ceiling of 120

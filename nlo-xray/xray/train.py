@@ -62,7 +62,7 @@ KEEP_PREV = 3
 FOLDS = 5
 MIN_PLACED = 6           # network points that must hang together before a tracing is built on them
 GOOD_MM = 3.0            # a point the network places this well is trusted outright
-MAX_TUNE_STEPS = 600
+MAX_TUNE_STEPS = 300     # tuning past this only fits the tracings harder (their own x-rays got no closer after ~100)
 MAX_SCRATCH_STEPS = 8000
 TUNE_AUG = dict(rot=10.0, scale=(0.82, 1.2), shift=0.10)
 SCHEME = 2               # how rounds are run and judged; a round recorded under an older scheme is run again
@@ -485,7 +485,7 @@ class Trainer:
             # K + 1 fits share the budget; checks on the held-back x-rays take about a sixth as long again
             n = int(budget_s * 0.85 / ((K + 1) * max(per_step, 1e-6) * 1.15))
             plan["steps"] = max(self.min_steps, min(self.max_tune_steps, n))
-            plan["every"] = max(1, min(100, plan["steps"] // 6))
+            plan["every"] = max(1, min(50, plan["steps"] // 6))
             return plan["steps"]
 
         for k in range(K):
@@ -500,8 +500,8 @@ class Trainer:
             # the first fold times a step and fixes the number of steps (and how often to test) for all of them
             self.progress.update(stage="checking", fold=k + 1, folds=K)
             first = plan["steps"] is None
-            self._run(trn, CODES, steps_for if first else plan["steps"], init=init, seed=k, lr=3e-4,
-                      head_lr=1.5e-3, aug=TUNE_AUG, eval_every=lambda: plan["every"] or 10 ** 9,
+            self._run(trn, CODES, steps_for if first else plan["steps"], init=init, seed=k, lr=2e-4,
+                      head_lr=1e-3, aug=TUNE_AUG, eval_every=lambda: plan["every"] or 10 ** 9,
                       on_eval=on_eval, done_before=k * (plan["steps"] or 0),
                       total_all=(K + 1) * (plan["steps"] or self.min_steps))
             if self.stop_flag.is_set():
@@ -524,7 +524,7 @@ class Trainer:
                                          fill_per_landmark={c: round(v, 2) for c, v in sorted(fill_err.items())}))
         steps, usable, sc = best
         self.progress.update(stage="tuning on all", fold=K + 1, folds=K)
-        net, _, _ = self._run(samples, CODES, steps, init=init, seed=99, lr=3e-4, head_lr=1.5e-3, aug=TUNE_AUG,
+        net, _, _ = self._run(samples, CODES, steps, init=init, seed=99, lr=2e-4, head_lr=1e-3, aug=TUNE_AUG,
                               done_before=K * plan["steps"], total_all=K * plan["steps"] + steps)
         if self.stop_flag.is_set():
             return None

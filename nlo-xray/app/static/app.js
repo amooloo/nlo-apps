@@ -178,7 +178,7 @@
     } else if (st.model) {
       const m = st.model;
       const n = st.confirmed, need = st.min_cases;
-      const acc = m.mre != null ? `about ${esc(m.mre)} mm off on ${m.checked_on === 'yours' ? `your ${esc(m.n_val)} confirmed x-rays` : 'public x-rays (not yet checked on yours)'}` : '';
+      const acc = m.mre != null ? `about ${esc((+m.mre).toFixed(1))} mm off on ${m.checked_on === 'yours' ? `your ${esc(m.n_val)} confirmed x-rays` : 'public x-rays (not yet checked on yours)'}` : '';
       if (m.base) {
         const tried = L.outcome === 'rejected' ? '<br>Tuning to your tracings did not beat it yet' : (n < need ? `<br>Tuned to you at ${need} confirmed tracings (${n} so far)` : '<br>Tunes to your tracings this evening');
         el.innerHTML = `<b>Places points itself</b> · starting network<br>${acc}${tried}`;
@@ -2767,14 +2767,14 @@
       const byNet = new Set((m && m.usable) || []);
       const toCheck = st.to_check || [];
       const what = !m ? '' : (m.base
-        ? `The <b>starting network</b> is placing the points: it was trained on 1000 public cephs (the Aariz dataset - no patient of this office). ${m.checked_on === 'yours' ? `On your ${m.n_val} confirmed x-rays, which it never saw, it is ${m.mre} mm off on average.` : 'It has not been checked on your x-rays yet (that takes 3 confirmed tracings).'} From ${st.min_cases} confirmed tracings it is tuned to your x-rays, on this PC, and the tuned network is used only if it does better on x-rays it was not tuned on.`
+        ? `The <b>starting network</b> is placing the points: it was trained on 1000 public cephs (the Aariz dataset - no patient of this office). ${m.checked_on === 'yours' ? `On your ${m.n_val} confirmed x-rays, which it never saw, the points it and your average tracing place are ${(+m.mre).toFixed(1)} mm off on average.` : 'It has not been checked on your x-rays yet (that takes 3 confirmed tracings).'} From ${st.min_cases} confirmed tracings it is tuned to your x-rays, on this PC, and the tuned network is used only if it does better on x-rays it was not tuned on.`
         : `Network <b>v${esc(m.version)}</b>${m.tuned ? `, the starting network tuned to your ${m.n_train} confirmed tracings` : ''}. Trained ${esc(fmtDate((m.trained || '').slice(0, 10)))}. ${m.tuned ? `Checked five ways, each time on tracings it was not tuned on${m.base_mre != null ? ` (the starting network on the same x-rays: ${m.base_mre} mm)` : ''}.` : `Checked on ${m.n_val} x-rays it had not seen.`}`);
       const prog = st.progress || {};
       const ol = st.outlines || { cases: 0, by: [] };
       body.innerHTML = `
         <div class="statBig"><div><b>${st.confirmed}</b><span>confirmed tracings</span></div>
           <div><b>${m ? (m.base ? 'start' : 'v' + esc(m.version)) : '-'}</b><span>${m ? (m.base ? 'starting network in use' : 'network in use') : `starts at ${st.min_cases}`}</span></div>
-          <div><b>${m && m.mre != null ? m.mre + ' mm' : '-'}</b><span>average error, unseen x-rays</span></div>
+          <div><b>${m && m.mre != null ? (+m.mre).toFixed(1) + ' mm' : '-'}</b><span>${m && m.checked_on === 'public' ? 'average miss, public x-rays' : 'average miss, your x-rays it had not seen'}</span></div>
           <div><b>${m && m.sdr2 != null ? m.sdr2 + '%' : '-'}</b><span>points within 2 mm</span></div></div>
         ${st.running ? `<p><b>Learning now:</b> ${prog.stage ? esc(prog.stage) + (prog.fold && prog.stage === 'checking' ? ` ${prog.fold} of ${prog.folds}` : '') + ' · ' : ''}step ${prog.step || 0} of ${prog.steps || '?'}${prog.val_mre != null ? ` · held-out error ${prog.val_mre} mm` : ''}</p>` : ''}
         ${toCheck.length ? `<div class="notes" style="margin:0 0 10px"><b>Points to check on confirmed x-rays.</b> Each sits far from where that tracing's other points put it, so it is left out of the lessons and of your average tracing until you have looked: move it, or reopen and confirm it as it is.<br>${toCheck.map((t) => `<button class="linkBtn" type="button" data-open="${esc(t.id)}">${esc(t.name)}${t.taken ? ' · ' + esc(fmtDate(t.taken)) : ''}</button>: ${t.points.map((q) => `${esc(q.label)} (${esc(q.name)}) ${Math.round(q.mm)} mm off`).join(', ')}`).join('<br>')}</div>` : ''}
