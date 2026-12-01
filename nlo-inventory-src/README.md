@@ -174,6 +174,20 @@ with the OpenAI key in Settings → AI (`invState/ai.openai`). It asked for `gpt
   visit, every error above, the saved photo); `t_photo_big` (a 2400×1800 photo of pure noise, as Chrome and as Safari: WebP
   or JPEG, each under the limit, saved, the AI's photo saved too — the old resizer fails it with "too big to save").
 
+## Price per piece on the cards (5.2.3)
+Amir, 1 Dec 2026: "I don't clearly see the price per unit on the supplies" (a GUM Proxabrush 40ct card showed only
+$16.99/pack) → asked, he picked **per piece**: the price of one brush, glove or pouch leads, big, with the pack under it.
+- **Photo card**: "$0.42 each" (or "$0.09/glove" when the piece has a name), then small "$16.99 per pack of 40" (and the
+  case price when it's bought by the case). **List**: the same, right-aligned. **Drawer → Buying**: each vendor's price
+  gets a green "$0.42 each" line; a supply whose count isn't known gets "How many are in one pack? Add it" (the editor's
+  "Pieces in one pack").
+- **Where the count comes from** (`src/units.js` pieceInfo/piecesFromName): the supply's "Pieces in one pack"
+  (`baseUnitsPerOrderUnit`/`baseUnitName`) when set; else its name — "40ct", "2000 count", "1000/pkg", "Box of 200",
+  "5 pack" — else the start of its note ("200/pkg · Patterson …"). When the name says a unit ("100/box") it must be the
+  unit the supply is counted in, so a supply counted in cases never shows a box's count as pieces. Supplies counted one
+  by one (each) show no piece price. Display only — never a quantity, stock or dollars.
+- Under 10¢ shows three places ("$0.017 each" for o-ties at $16.99/1000).
+
 ## The data (Firestore `nlo-cases`; rules: `../nlo-cases-src/firestore.rules`, block "NLO Inventory")
 - `invItems/{id}`, `invOrders/{id}`, `invVendors/{id}` — one record each, under the old app's ids, same fields as before;
   since 5.2 a supply may carry `aoPts` and the AO vendor `pts` (AO Partner Dollars, above).

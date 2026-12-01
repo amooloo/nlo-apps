@@ -49,15 +49,42 @@ function lineQtyLabel(line, withCount) {
   if (withCount && linePer(line) > 1) s += ' (' + qtyUnit(q * linePer(line), line.countUnit || 'ea') + ')';
   return s;
 }
-/* price per piece, for display only ("$0.09 a glove") */
-function perPieceLabel(item, countUnitPrice) {
-  const n = Number(item && item.baseUnitsPerOrderUnit), base = item && item.baseUnitName;
-  if (!(n > 1) || !base || countUnitPrice == null) return '';
-  const unitIsOrder = !item.orderUnitName || String(item.orderUnitName).toLowerCase() === countUnit(item).toLowerCase();
-  if (!unitIsOrder) return '';
-  const each = countUnitPrice / n;
-  return (each < 0.1 ? '$' + each.toFixed(3) : money(each)) + ' per ' + String(base).toLowerCase();
+/* price per piece, for display only ("$0.09 a glove", "$0.42 each"). Amir, 1 Dec 2026: "I don't clearly see the price per
+   unit on the supplies" (a 40-brush pack showed only $16.99/pack) → the piece price leads on the cards and in the list.
+   How many pieces are in one counted unit: the supply's "Pieces in one pack" when set, else read off its name — "40ct",
+   "1000/pkg", "Box of 100", "5 pack" — only when the name's unit (if it says one) is the unit it's counted in. Never a quantity. */
+function unitAlias(u) { const s = String(u || '').trim().toLowerCase().replace(/\.$/, ''); const m = { pk: 'pack', pkg: 'pack', pkgs: 'pack', packs: 'pack', package: 'pack', bx: 'box', boxes: 'box', bg: 'bag', bags: 'bag', cs: 'case', cases: 'case', ctn: 'carton', cartons: 'carton', btl: 'bottle', bottles: 'bottle', rolls: 'roll', kits: 'kit', jars: 'jar', tubs: 'tub', sleeves: 'sleeve', sets: 'set', ea: 'each', pc: 'each', pcs: 'each', piece: 'each', pieces: 'each', unit: 'each', units: 'each' }; return m[s] || s; }
+const PIECE_UNITS = 'pack|pk|pkg|package|box|bx|bag|bg|case|cs|carton|ctn|kit|jar|bottle|btl|tub|roll|sleeve|bundle|set|vial|tube';
+function piecesFromName(name, cu) {
+  const s = String(name || ''), want = unitAlias(cu); let m, n = 0, u = '';
+  if ((m = s.match(new RegExp('\\b(' + PIECE_UNITS + ')\\s+of\\s+(\\d[\\d,]*)\\b', 'i')))) { u = m[1]; n = m[2]; }
+  else if ((m = s.match(new RegExp('\\b(\\d[\\d,]*)\\s*(?:\\/|per)\\s*(' + PIECE_UNITS + ')\\b', 'i')))) { n = m[1]; u = m[2]; }
+  else if ((m = s.match(/\b(\d[\d,]*)\s*[- ]?(?:ct|count|pcs|pieces|pc)\b/i))) n = m[1];
+  else if ((m = s.match(/\b(\d[\d,]*)\s*[- ]?(?:pack|pk)\b/i))) { n = m[1]; u = 'pack'; }
+  n = Number(String(n).replace(/,/g, '')) || 0;
+  if (!(n >= 2 && n <= 100000)) return 0;
+  if (u && unitAlias(u) !== want) return 0;          // "100/box" on a supply counted in cases: not per this unit
+  return n;
 }
+function pieceInfo(item) {
+  if (!item) return null;
+  const cu = countUnit(item); if (unitAlias(cu) === 'each') return null;          // counted one by one already
+  const n = Number(item.baseUnitsPerOrderUnit), base = item.baseUnitName && item.baseUnitName !== 'Unit' ? String(item.baseUnitName).trim().toLowerCase() : '';
+  if (n > 1) {
+    const unitIsOrder = !item.orderUnitName || String(item.orderUnitName).toLowerCase() === cu.toLowerCase();
+    return unitIsOrder ? { n, word: base } : null;
+  }
+  const k = piecesFromName(item.name, cu) || piecesFromName(String(item.note || '').split('·')[0], cu);   // the note starts with the pack as bought ("200/pkg · Patterson …")
+  return k ? { n: k, word: base } : null;
+}
+function pieceMoney(each) { return each < 0.1 ? '$' + each.toFixed(3).replace(/0$/, '') : money(each); }
+/* { each, n, word, label: "$0.42 each" | "$0.09 per glove" } for one counted unit priced at countUnitPrice, or null */
+function piecePrice(item, countUnitPrice) {
+  const pi = pieceInfo(item); if (!pi || countUnitPrice == null) return null;
+  const each = countUnitPrice / pi.n;
+  return { each, n: pi.n, word: pi.word, label: pieceMoney(each) + (pi.word ? ' per ' + pi.word : ' each') };
+}
+function perPieceLabel(item, countUnitPrice) { const p = piecePrice(item, countUnitPrice); return p ? p.label : ''; }
 
 /* ---------- vendors (ported from Inventory 3.0.1) ---------- */
 function vendorFromSrc(src) {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-GG7XiSp6+/MH8AF99+9Nmfr2GsBMOz6iQUhdrns4M00=' https://www.gstatic.com/firebasejs/10.12.2/ https://apis.google.com https://unpkg.com/html5-qrcode@2.3.8/ https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/ https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://www.google.com https://*.gstatic.com https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://nlo-inventory-default-rtdb.firebaseio.com https://api.openai.com https://*.workers.dev https://*.run.app https://cdnjs.cloudflare.com http://127.0.0.1:8080 http://127.0.0.1:9099 http://127.0.0.1:9000; worker-src 'self' blob: https://cdnjs.cloudflare.com; frame-src https://nlo-cases.firebaseapp.com https://nlo-inventory.firebaseapp.com https://apis.google.com; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Yuf/z+L/6RnFjg8XZoAUJXa9s+AXyyssEM1Ro+CUEw0=' https://www.gstatic.com/firebasejs/10.12.2/ https://apis.google.com https://unpkg.com/html5-qrcode@2.3.8/ https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/ https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://www.google.com https://*.gstatic.com https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://nlo-inventory-default-rtdb.firebaseio.com https://api.openai.com https://*.workers.dev https://*.run.app https://cdnjs.cloudflare.com http://127.0.0.1:8080 http://127.0.0.1:9099 http://127.0.0.1:9000; worker-src 'self' blob: https://cdnjs.cloudflare.com; frame-src https://nlo-cases.firebaseapp.com https://nlo-inventory.firebaseapp.com https://apis.google.com; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#1B2F4C">
 <title>NLO Inventory</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231B2F4C'/%3E%3Cpath d='M18 24l14-7 14 7v17l-14 7-14-7z' fill='none' stroke='%2364F4C9' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M18 24l14 7 14-7M32 31v17' fill='none' stroke='%2364F4C9' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -384,6 +384,7 @@ a.btn{text-decoration:none}
 .irow .act{display:flex;align-items:center;gap:8px}
 .irow .price{font-weight:700;color:var(--navy);font-size:13px;text-align:right;white-space:nowrap}
 .irow .price small{display:block;font-weight:600;color:var(--grey-500);font-size:11px}
+.irow .price small.each{display:inline;margin-left:3px;font-size:11.5px}
 .irow .stock{font-size:12px;font-weight:700;color:var(--grey-600);text-align:right;white-space:nowrap;min-width:64px}
 .irow .stock small{display:block;font-weight:600;color:var(--grey-400);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em}
 .flags{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
@@ -431,6 +432,10 @@ a.btn{text-decoration:none}
 .pft{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:auto;padding-top:6px}
 .pft .pp{font-weight:700;color:var(--navy);font-size:14px;white-space:nowrap}
 .pft .pp small{font-weight:600;color:var(--grey-500);font-size:11px}
+.pft .pp.pieceP{font-size:19px;line-height:1.15}
+.pft .pp.pieceP small{font-size:12px}
+.pft .ppack{font-size:11.5px;font-weight:600;color:var(--grey-500);margin:1px 0 2px}
+.srcRow .p small.each{color:var(--mint-700);font-weight:700}
 .pft .ps{font-size:11.5px;font-weight:600;color:var(--grey-500);white-space:nowrap}
 .pft .ps.low{color:var(--amber-700)} .pft .ps.out{color:var(--coral-700)}
 .pft .addBtn{padding:6px 12px;min-height:34px}
@@ -997,7 +1002,7 @@ body.gated .askFab{display:none}
      Staff Meeting's spending card and AISA's stock answers.
    ===================================================================== */
 
-const APP_VERSION = '5.2.2';
+const APP_VERSION = '5.2.3';
 const APP_NAME = 'NLO Inventory';
 const DEMO_ONLY = false;          // the demo page sets this (build.py)
 const LOGO = 'logo-white.png';     // the demo page carries the logo inside it
@@ -1353,15 +1358,42 @@ function lineQtyLabel(line, withCount) {
   if (withCount && linePer(line) > 1) s += ' (' + qtyUnit(q * linePer(line), line.countUnit || 'ea') + ')';
   return s;
 }
-/* price per piece, for display only ("$0.09 a glove") */
-function perPieceLabel(item, countUnitPrice) {
-  const n = Number(item && item.baseUnitsPerOrderUnit), base = item && item.baseUnitName;
-  if (!(n > 1) || !base || countUnitPrice == null) return '';
-  const unitIsOrder = !item.orderUnitName || String(item.orderUnitName).toLowerCase() === countUnit(item).toLowerCase();
-  if (!unitIsOrder) return '';
-  const each = countUnitPrice / n;
-  return (each < 0.1 ? '$' + each.toFixed(3) : money(each)) + ' per ' + String(base).toLowerCase();
+/* price per piece, for display only ("$0.09 a glove", "$0.42 each"). Amir, 1 Dec 2026: "I don't clearly see the price per
+   unit on the supplies" (a 40-brush pack showed only $16.99/pack) → the piece price leads on the cards and in the list.
+   How many pieces are in one counted unit: the supply's "Pieces in one pack" when set, else read off its name — "40ct",
+   "1000/pkg", "Box of 100", "5 pack" — only when the name's unit (if it says one) is the unit it's counted in. Never a quantity. */
+function unitAlias(u) { const s = String(u || '').trim().toLowerCase().replace(/\.$/, ''); const m = { pk: 'pack', pkg: 'pack', pkgs: 'pack', packs: 'pack', package: 'pack', bx: 'box', boxes: 'box', bg: 'bag', bags: 'bag', cs: 'case', cases: 'case', ctn: 'carton', cartons: 'carton', btl: 'bottle', bottles: 'bottle', rolls: 'roll', kits: 'kit', jars: 'jar', tubs: 'tub', sleeves: 'sleeve', sets: 'set', ea: 'each', pc: 'each', pcs: 'each', piece: 'each', pieces: 'each', unit: 'each', units: 'each' }; return m[s] || s; }
+const PIECE_UNITS = 'pack|pk|pkg|package|box|bx|bag|bg|case|cs|carton|ctn|kit|jar|bottle|btl|tub|roll|sleeve|bundle|set|vial|tube';
+function piecesFromName(name, cu) {
+  const s = String(name || ''), want = unitAlias(cu); let m, n = 0, u = '';
+  if ((m = s.match(new RegExp('\\b(' + PIECE_UNITS + ')\\s+of\\s+(\\d[\\d,]*)\\b', 'i')))) { u = m[1]; n = m[2]; }
+  else if ((m = s.match(new RegExp('\\b(\\d[\\d,]*)\\s*(?:\\/|per)\\s*(' + PIECE_UNITS + ')\\b', 'i')))) { n = m[1]; u = m[2]; }
+  else if ((m = s.match(/\b(\d[\d,]*)\s*[- ]?(?:ct|count|pcs|pieces|pc)\b/i))) n = m[1];
+  else if ((m = s.match(/\b(\d[\d,]*)\s*[- ]?(?:pack|pk)\b/i))) { n = m[1]; u = 'pack'; }
+  n = Number(String(n).replace(/,/g, '')) || 0;
+  if (!(n >= 2 && n <= 100000)) return 0;
+  if (u && unitAlias(u) !== want) return 0;          // "100/box" on a supply counted in cases: not per this unit
+  return n;
 }
+function pieceInfo(item) {
+  if (!item) return null;
+  const cu = countUnit(item); if (unitAlias(cu) === 'each') return null;          // counted one by one already
+  const n = Number(item.baseUnitsPerOrderUnit), base = item.baseUnitName && item.baseUnitName !== 'Unit' ? String(item.baseUnitName).trim().toLowerCase() : '';
+  if (n > 1) {
+    const unitIsOrder = !item.orderUnitName || String(item.orderUnitName).toLowerCase() === cu.toLowerCase();
+    return unitIsOrder ? { n, word: base } : null;
+  }
+  const k = piecesFromName(item.name, cu) || piecesFromName(String(item.note || '').split('·')[0], cu);   // the note starts with the pack as bought ("200/pkg · Patterson …")
+  return k ? { n: k, word: base } : null;
+}
+function pieceMoney(each) { return each < 0.1 ? '$' + each.toFixed(3).replace(/0$/, '') : money(each); }
+/* { each, n, word, label: "$0.42 each" | "$0.09 per glove" } for one counted unit priced at countUnitPrice, or null */
+function piecePrice(item, countUnitPrice) {
+  const pi = pieceInfo(item); if (!pi || countUnitPrice == null) return null;
+  const each = countUnitPrice / pi.n;
+  return { each, n: pi.n, word: pi.word, label: pieceMoney(each) + (pi.word ? ' per ' + pi.word : ' each') };
+}
+function perPieceLabel(item, countUnitPrice) { const p = piecePrice(item, countUnitPrice); return p ? p.label : ''; }
 
 /* ---------- vendors (ported from Inventory 3.0.1) ---------- */
 function vendorFromSrc(src) {
@@ -5721,6 +5753,8 @@ function expDays(i) { const e = String(i.exp || ''); if (!e) return null; const 
 function priceLine(i) {
   const src = primarySource(i), cp = countPrice(src);
   if (cp == null) return '<span class="price muted">no price yet</span>';
+  const pp = piecePrice(i, cp);
+  if (pp) return '<span class="price">' + pieceMoney(pp.each) + '<small class="each">' + (pp.word ? 'per ' + esc(pp.word) : 'each') + '</small><small>' + money(cp) + ' per ' + esc(countUnit(i)) + ' of ' + esc(qtyFmt(pp.n)) + (buysBigger(i) ? ' · ' + money(cp * perBuy(i)) + '/' + esc(buyUnit(i)) : '') + '</small></span>';
   if (buysBigger(i)) return '<span class="price">' + money(cp * perBuy(i)) + '<small>per ' + esc(buyUnit(i)) + ' · ' + money(cp) + '/' + esc(countUnit(i)) + '</small></span>';
   return '<span class="price">' + money(cp) + '<small>per ' + esc(countUnit(i)) + '</small></span>';
 }
@@ -5757,9 +5791,16 @@ function itemCardHTML(i) {
     (has ? '<button class="pzoom" data-act="viewPhoto" data-id="' + esc(i.id) + '" aria-label="See the photo full size" title="See it full size">' + ic('zoom', 16) + '</button>' : '') + '</div>' +
     '<div class="pbd"><div class="nm">' + esc(i.name || 'Unnamed') + '</div>' +
     '<div class="vd">' + (src && src.vendor ? vlogoHTML(vendorObj(src.vendor)) + '<span>' + esc(src.vendor) + '</span>' : '<span class="muted">no vendor yet</span>') + (src && src.sku ? '<span class="sku">#' + esc(src.sku) + '</span>' : '') + '</div>' +
-    '<div class="pft"><div><div class="pp">' + (cp == null ? '<span class="muted">no price</span>' : buysBigger(i) ? money(cp * perBuy(i)) + '<small>/' + esc(buyUnit(i)) + '</small>' : money(cp) + '<small>/' + esc(countUnit(i)) + '</small>') + '</div>' +
+    '<div class="pft"><div>' + (cardPriceHTML(i, cp) || '<div class="pp">' + (cp == null ? '<span class="muted">no price</span>' : buysBigger(i) ? money(cp * perBuy(i)) + '<small>/' + esc(buyUnit(i)) + '</small>' : money(cp) + '<small>/' + esc(countUnit(i)) + '</small>') + '</div>') +
     '<div class="ps' + (isOut(i) ? ' out' : isLow(i) ? ' low' : '') + '">' + esc(qtyFmt(i.qty || 0)) + ' ' + esc(unitWord(countUnit(i), i.qty)) + ' on hand</div></div>' +
     (i.archived ? '' : '<button class="addBtn' + (c ? ' in' : '') + '" data-act="quickAdd" data-id="' + esc(i.id) + '" title="Add to the cart">' + ic(c ? 'check' : 'plus', 15) + (c ? 'In cart' : 'Add') + '</button>') + '</div>' + ptsAfterHTML(i) + '</div></div>';
+}
+/* the card's price: the piece price big when it's known ("$0.42 each"), with the pack it comes in under it */
+function cardPriceHTML(i, cp) {
+  const pp = cp == null ? null : piecePrice(i, cp);
+  if (!pp) return '';
+  return '<div class="pp pieceP">' + pieceMoney(pp.each) + '<small>' + (pp.word ? '/' + esc(pp.word) : ' each') + '</small></div>' +
+    '<div class="ppack">' + money(cp) + ' per ' + esc(countUnit(i)) + ' of ' + esc(qtyFmt(pp.n)) + (buysBigger(i) ? ' · ' + money(cp * perBuy(i)) + '/' + esc(buyUnit(i)) : '') + '</div>';
 }
 /* Photos or List, remembered on this computer */
 function supLook() { const u = S.ui.sup; if (!u.look) { let l = ''; try { l = localStorage.getItem('nloInv.supLook') || ''; } catch (e) { } u.look = l === 'list' ? 'list' : 'grid'; } return u.look; }
@@ -5867,8 +5908,9 @@ DRAWERS.item = id => {
   srcs.forEach(s => {
     const cp = countPrice(s), url = vendorSearchUrl(s, it);
     h += '<div class="srcRow">' + vlogoHTML(vendorObj(s.vendor)) + '<div style="min-width:0"><div class="v">' + esc(s.vendor || 'Vendor') + (cheap && s === cheap && srcs.length > 1 ? ' <span class="pill" style="background:var(--mint-100);color:var(--mint-700)">lowest</span>' : '') + '</div><div class="k">' + (s.sku ? '#' + esc(s.sku) : 'no SKU') + (s.lastDate ? ' · last paid ' + esc(fmtDate(s.lastDate)) : '') + (url ? ' · <a href="' + esc(url) + '" target="_blank" rel="noopener">find it ' + ic('link', 11) + '</a>' : '') + '</div></div>' +
-      '<div class="p">' + (cp == null ? '<span class="muted">—</span>' : per > 1 ? money(cp * per) + '<small>per ' + esc(buyUnit(it)) + ' · ' + money(cp) + '/' + esc(countUnit(it)) + '</small>' : money(cp) + '<small>per ' + esc(countUnit(it)) + (perPieceLabel(it, cp) ? ' · ' + esc(perPieceLabel(it, cp)) : '') + '</small>') + '</div></div>';
+      '<div class="p">' + (cp == null ? '<span class="muted">—</span>' : per > 1 ? money(cp * per) + '<small>per ' + esc(buyUnit(it)) + ' · ' + money(cp) + '/' + esc(countUnit(it)) + '</small>' : money(cp) + '<small>per ' + esc(countUnit(it)) + '</small>') + (cp != null && perPieceLabel(it, cp) ? '<small class="each">' + esc(perPieceLabel(it, cp)) + '</small>' : '') + '</div></div>';
   });
+  if (srcs.some(s => countPrice(s) != null) && !pieceInfo(it) && unitAlias(countUnit(it)) !== 'each') h += '<div class="hint">How many are in one ' + esc(countUnit(it)) + '? <button class="linkBtn" data-act="itemEdit" data-id="' + esc(id) + '">Add it</button> (“Pieces in one ' + esc(countUnit(it)) + '”) to see the price of each one.</div>';
   h += ptsDrawerHTML(it) + '</div>';
   h += mlItemSecHTML(it);
   if (it.note) h += '<div class="sec"><h5>Notes</h5><div class="txt">' + esc(it.note) + '</div></div>';
