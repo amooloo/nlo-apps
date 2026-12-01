@@ -36,6 +36,7 @@ STRAY_MM = 25.0         # a point this far from where the tracing's other points
 # hairline (the top of the forehead) is anywhere
 ROOM = dict({c: 1.4 for c in CODES if c[:2] in ("C2", "C3", "C4")}, Tr=1.6)
 ROBUST_FROM = 5         # tracings before the median replaces the mean
+UNREADABLE_MM = 10.0    # a network's points whose middle miss from the laid-over average is this large: not a ceph it reads
 
 
 def _robust_fit(src, dst, cut=15.0):
@@ -161,7 +162,9 @@ def inconsistent(points_px, shape=None, facing=None, limit=20.0, min_points=8):
     a wrong point, and nothing that swings wildly for a point at the edge of the others, as leaving each point out
     of an affine fit did), the worst-fitting points are set aside and it is laid again; a point more than `limit`
     mm from its place (more for the vertebrae and the hairline), and far beyond the ordinary miss, is ruled out.
-    On the office's first 15 confirmed tracings the largest such distance for a rightly placed point was 15.5 mm."""
+    On the office's first 15 confirmed tracings the largest such distance for a rightly placed point was 15.5 mm
+    (and the middle distance about 3 mm). When the middle distance itself is over UNREADABLE_MM the points do not
+    make a face at all, and every one of them is ruled out."""
     shape = shape or {c: np.array(v, float) for c, v in TEMPLATE.items()}
     pts = {c: p for c, p in points_px.items() if c in shape and p is not None}
     if len(pts) < min_points:
@@ -182,4 +185,7 @@ def inconsistent(points_px, shape=None, facing=None, limit=20.0, min_points=8):
         if len(ok) < max(4, len(codes) // 2) or (len(ok) == len(keep) and np.all(ok == keep)):
             break
         keep = ok
-    return {c for c, r, lim in zip(codes, res, room) if r > lim and r > 3.0 * float(np.median(res))}
+    mid = float(np.median(res))
+    if mid > UNREADABLE_MM:              # the points as a whole do not make a face: none of them stands
+        return set(codes)
+    return {c for c, r, lim in zip(codes, res, room) if r > lim and r > 3.0 * mid}
