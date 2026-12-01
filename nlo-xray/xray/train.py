@@ -79,13 +79,13 @@ def _hash(s):
 
 # ---------------------------------------------------------------------------------------- placing and scoring
 
-def place(raw, shape, usable):
+def place(raw, shape, usable, facing=None):
     """What a new x-ray gets. raw: {code: {x, y, conf}} from the network (every landmark); usable: the landmarks it
     is trusted with. Returns {code: dict(x, y, by, conf)} for every landmark: by 'model' where the network's point
     stands, by 'template' where the average tracing (fitted to those) puts it. Empty when fewer than MIN_PLACED of
     the network's points agree with each other (not a ceph it can read): the doctor then starts from S, N, Me."""
     pts = {c: (v["x"], v["y"]) for c, v in raw.items() if c in usable}
-    out_of_line = shape_mod.inconsistent(pts, shape) if len(pts) >= 8 else set()
+    out_of_line = shape_mod.inconsistent(pts, shape, facing)
     known = {c: p for c, p in pts.items() if c not in out_of_line}
     if len(known) < MIN_PLACED:          # the network found too little that hangs together: no tracing from this
         return {}
@@ -117,7 +117,7 @@ def choose_usable(raws, samples, shapes, candidates, keep=()):
         good = set(sorted(net_err, key=net_err.get)[:6])
     fill = {}
     for s in samples:
-        placed = place(raws[s["id"]], shapes[s["id"]], good)
+        placed = place(raws[s["id"]], shapes[s["id"]], good, s["facing"])
         for c, e in _errors({c: (v["x"], v["y"]) for c, v in placed.items() if v["by"] == "template"}, s).items():
             fill.setdefault(c, []).append(e)
     fill_err = {c: float(np.mean(v)) for c, v in fill.items()}
@@ -129,7 +129,7 @@ def score(raws, samples, shapes, usable):
     """The errors of what the doctor would get (place()) on these x-rays: mean radial error and success rates."""
     errs, per = [], {}
     for s in samples:
-        placed = place(raws[s["id"]], shapes[s["id"]], usable) or raws[s["id"]]      # unreadable: its misses still count
+        placed = place(raws[s["id"]], shapes[s["id"]], usable, s["facing"]) or raws[s["id"]]   # unreadable: its misses still count
         for c, e in _errors({c: (v["x"], v["y"]) for c, v in placed.items()}, s).items():
             errs.append(e)
             per.setdefault(c, []).append(e)
@@ -725,7 +725,7 @@ class Trainer:
                 return None, facing
             raw, facing = f.predict(img_u8, facing, everything=True)
             usable = set(f.usable)
-        return place(raw, self.average()[0], usable), facing
+        return place(raw, self.average()[0], usable, facing), facing
 
 
 class Nightly:

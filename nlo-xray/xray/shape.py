@@ -154,7 +154,32 @@ def stray_points(points_px, shape=None, limit=STRAY_MM, min_points=8):
     return out
 
 
-def inconsistent(points_px, shape=None, limit=15.0, min_points=8):
-    """Among points a network placed: the ones the others rule out (a peak on the wrong structure). Same test as
-    stray_points with tighter limits, for points nobody has checked yet. Returns a set of codes."""
-    return set(stray_points(points_px, shape, limit, min_points))
+def inconsistent(points_px, shape=None, facing=None, limit=20.0, min_points=8):
+    """Among points a network placed: the ones the others rule out (a peak on the wrong structure). Returns a set.
+
+    The average tracing is laid over the points (position, size and rotation only - nothing that could bend to fit
+    a wrong point, and nothing that swings wildly for a point at the edge of the others, as leaving each point out
+    of an affine fit did), the worst-fitting points are set aside and it is laid again; a point more than `limit`
+    mm from its place (more for the vertebrae and the hairline), and far beyond the ordinary miss, is ruled out.
+    On the office's first 15 confirmed tracings the largest such distance for a rightly placed point was 15.5 mm."""
+    shape = shape or {c: np.array(v, float) for c, v in TEMPLATE.items()}
+    pts = {c: p for c, p in points_px.items() if c in shape and p is not None}
+    if len(pts) < min_points:
+        return set()
+    can = g.to_canonical(pts, facing or g.facing_of(pts) or "right")
+    codes = list(pts)
+    src = np.array([shape[c] for c in codes])
+    dst = np.array([can[c] for c in codes])
+    room = np.array([limit * ROOM.get(c, 1.0) for c in codes])
+    keep = np.arange(len(codes))
+    res = None
+    for _ in range(3):
+        sc, R, t = g.similarity_fit(src[keep], dst[keep])
+        if sc <= 0:
+            return set()
+        res = np.hypot(*((sc * (src @ R.T) + t) - dst).T) / sc          # mm
+        ok = np.where(res <= np.maximum(room, 3.0 * float(np.median(res))))[0]
+        if len(ok) < max(4, len(codes) // 2) or (len(ok) == len(keep) and np.all(ok == keep)):
+            break
+        keep = ok
+    return {c for c, r, lim in zip(codes, res, room) if r > lim and r > 3.0 * float(np.median(res))}

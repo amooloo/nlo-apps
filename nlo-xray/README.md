@@ -459,7 +459,8 @@ error on Aariz's own held-back x-rays is in `xray/base/NOTICE.md`; what counts i
 confirmed tracings, in Settings → Learning.
 
 **Placing a new x-ray** (`train.place`). The network's points for the landmarks it is trusted with; any of them
-that the others rule out (15 mm from where the average tracing, fitted to the rest, puts it) is dropped; every
+that the others rule out (more than 20 mm from its place when the average tracing is laid over the points by
+position, size and rotation, the worst-fitting set aside first) is dropped; every
 other landmark is put by a least-squares affine fit of the average tracing to the points that stand. Fewer than 6
 standing points: no tracing (S, N, Me instead).
 
