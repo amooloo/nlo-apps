@@ -176,11 +176,25 @@
       const pct = p.steps ? Math.round(100 * (p.step || 0) / p.steps) : 0;
       el.innerHTML = `<b>Learning now</b> from ${st.confirmed} tracings… ${pct}%<div class="learnBar"><div style="width:${pct}%"></div></div>`;
     } else if (st.model) {
-      el.innerHTML = `<b>Places points itself</b> · v${esc(st.model.version)}<br>avg error ${esc(st.model.mre)} mm on x-rays it hadn't seen`;
+      const m = st.model;
+      const n = st.confirmed, need = st.min_cases;
+      const acc = m.mre != null ? `about ${esc(m.mre)} mm off on ${m.checked_on === 'yours' ? `your ${esc(m.n_val)} confirmed x-rays` : 'public x-rays (not yet checked on yours)'}` : '';
+      if (m.base) {
+        const tried = L.outcome === 'rejected' ? '<br>Tuning to your tracings did not beat it yet' : (n < need ? `<br>Tuned to you at ${need} confirmed tracings (${n} so far)` : '<br>Tunes to your tracings this evening');
+        el.innerHTML = `<b>Places points itself</b> · starting network<br>${acc}${tried}`;
+      } else {
+        el.innerHTML = `<b>Places points itself</b> · v${esc(m.version)}${m.tuned ? ', tuned to you' : ''}<br>${acc}`;
+      }
     } else {
       const n = st.confirmed, need = st.min_cases;
-      el.innerHTML = `<b>Learning:</b> ${n} of ${need} confirmed tracings<div class="learnBar"><div style="width:${Math.min(100, 100 * n / need)}%"></div></div>`;
+      // a round that ran and was turned down must not read as "still counting"
+      el.innerHTML = (L.outcome === 'rejected' || L.outcome === 'error') && n >= need
+        ? `<b>Not placing points yet</b><br>${esc(L.message || 'The last learning round was not good enough.')}`
+        : `<b>Learning:</b> ${n} of ${need} confirmed tracings<div class="learnBar"><div style="width:${Math.min(100, 100 * n / need)}%"></div></div>`;
     }
+    if (st.to_check) el.innerHTML += `<br><button class="linkBtn" id="learnCheck" type="button" style="color:#FFD08A">${st.to_check} confirmed x-ray${st.to_check > 1 ? 's have' : ' has'} a point to check</button>`;
+    const lc = $('#learnCheck');
+    if (lc) lc.onclick = () => openSettings('learn');
   }
 
   function showWelcome() {
@@ -440,7 +454,8 @@
       S.cur = nextUnreviewed(null);
       S.mode = S.cur ? 'review' : 'done';
       const low = Object.values(S.case.landmarks).filter((v) => v.by === 'model' && v.conf != null && v.conf < 0.5).length;
-      toast(low ? `Points placed. ${low} the app is unsure about are marked orange.` : 'Points placed. Check each one: Enter if right, or click where it belongs.');
+      const avg = Object.values(S.case.landmarks).filter((v) => v.by === 'template').length;
+      toast(`Points placed${avg ? ` (${avg} from your average tracing)` : ''}. ${low ? `${low} the app is unsure about are marked orange. ` : ''}Check each one: Enter if right, or click where it belongs.`, false, 6000);
     } catch (e) {
       toast(e.message, true);
       S.mode = 'anchors'; S.anchorIdx = 0; S.anchorPts = {};
@@ -965,7 +980,7 @@
         cue = (v.conf != null && v.conf < 0.5)
           ? `<div class="cue warn">The app is unsure here (${pct}%). Click where it belongs, or Enter if it is right.</div>`
           : `<div class="cue">Placed by the app${pct != null ? ` (${pct}% sure)` : ''}. Enter if right, or click where it belongs.</div>`;
-      } else cue = '<div class="cue">Placed from the average tracing. Click where it belongs, or Enter if it is right.</div>';
+      } else cue = `<div class="cue${hasModel ? ' warn' : ''}">${hasModel ? 'Not placed by the network: this one is where your average tracing puts it, from the points the network did place. Check it - click where it belongs, or Enter if it is right.' : 'Placed from the average tracing. Click where it belongs, or Enter if it is right.'}</div>`;
       html = `<div class="traceNow"><div><div class="code">${esc(lab(S.cur))}</div><div class="lname">${esc(d.name)}</div>
         <div class="def">${esc(d.definition)}</div>${cue}</div>${minimap(S.cur)}</div>
         <div class="traceBtns">${S.correcting ? '<button class="small" id="bDone" type="button">Leave it as it is</button>' : `<button class="small" id="bBack" type="button">◀ Back</button>
@@ -1003,7 +1018,12 @@
           ? 'Click a point, then where it belongs · <span class="kbd">Esc</span> leave it · <span class="kbd">Right-click</span> magnifier · <span class="kbd">←↑→↓</span> nudge · <span class="kbd">Ctrl Z</span> undo · <span class="kbd">O</span> outlines · <span class="kbd">F</span> fit · scroll to zoom'
           : '<span class="kbd">Enter</span> right, next · <span class="kbd">Backspace</span> back · <span class="kbd">Right-click</span> magnifier · <span class="kbd">←↑→↓</span> nudge · <span class="kbd">Ctrl Z</span> undo · <span class="kbd">O</span> outlines · <span class="kbd">F</span> fit · scroll to zoom · drag a point to move it'}</div>`;
     }
+    const far = (S.mode !== 'anchors' && S.mode !== 'busy' && S.analysis && S.analysis.stray) || [];
+    if (far.length) {
+      html = `<div class="notes" style="margin:0 0 10px"><b>Check ${far.length > 1 ? 'these points' : 'this point'}:</b> ${far.map((q) => `<button class="linkBtn" type="button" data-far="${esc(q.code)}">${esc(q.label)}</button> (${esc(q.name)}) is ${Math.round(q.mm)} mm from where the other points put it`).join('; ')}.${S.case.status === 'confirmed' ? ' Until then the app does not learn from ' + (far.length > 1 ? 'them' : 'it') + '.' : ''}</div>` + html;
+    }
     body.innerHTML = html;
+    for (const b of $$('[data-far]', body)) b.onclick = () => { selectPoint(b.dataset.far); focusCurrent(); };
     setHint(hint);
     const wc = whereCode();
     if (wc && $('#wDiag', body)) fillWhere(wc);
@@ -2324,8 +2344,14 @@
     if (unchecked.length && !await ask('Confirm the tracing?',
       `${unchecked.length} point${unchecked.length > 1 ? 's were' : ' was'} not checked one by one (${unchecked.slice(0, 8).map(lab).join(', ')}${unchecked.length > 8 ? '…' : ''}). Confirming files every point as right, and the app learns from it.`,
       'Confirm anyway')) return;
+    const far = (S.analysis && S.analysis.stray) || [];
+    if (far.length) {
+      if (!await ask(far.length > 1 ? 'Check these points first?' : 'Check this point first?',
+        `${far.map((q) => `${q.label} (${q.name}) is ${Math.round(q.mm)} mm from where the other points put it`).join('; ')}. A slipped click looks like this. Cancel to go and look - or confirm ${far.length > 1 ? 'them where they are' : 'it where it is'}.`,
+        far.length > 1 ? 'They are right - confirm' : 'It is right - confirm')) { selectPoint(far[0].code); focusCurrent(); return; }
+    }
     try {
-      const r = await api(`/api/cases/${enc(S.case.id)}`, { method: 'PATCH', body: { status: 'confirmed' } });
+      const r = await api(`/api/cases/${enc(S.case.id)}`, { method: 'PATCH', body: far.length ? { status: 'confirmed', force: true } : { status: 'confirmed' } });
       applyServer(r, true);
       S.mode = 'done';
       S.cur = null;
@@ -2738,17 +2764,23 @@
       try { st = await api('/api/model'); } catch (e) { body.innerHTML = esc(e.message); return; }
       const m = st.model;
       const worst = m && m.per_landmark ? Object.entries(m.per_landmark).sort((x, y) => y[1] - x[1]) : [];
+      const byNet = new Set((m && m.usable) || []);
+      const toCheck = st.to_check || [];
+      const what = !m ? '' : (m.base
+        ? `The <b>starting network</b> is placing the points: it was trained on 1000 public cephs (the Aariz dataset - no patient of this office). ${m.checked_on === 'yours' ? `On your ${m.n_val} confirmed x-rays, which it never saw, it is ${m.mre} mm off on average.` : 'It has not been checked on your x-rays yet (that takes 3 confirmed tracings).'} From ${st.min_cases} confirmed tracings it is tuned to your x-rays, on this PC, and the tuned network is used only if it does better on x-rays it was not tuned on.`
+        : `Network <b>v${esc(m.version)}</b>${m.tuned ? `, the starting network tuned to your ${m.n_train} confirmed tracings` : ''}. Trained ${esc(fmtDate((m.trained || '').slice(0, 10)))}. ${m.tuned ? `Checked five ways, each time on tracings it was not tuned on${m.base_mre != null ? ` (the starting network on the same x-rays: ${m.base_mre} mm)` : ''}.` : `Checked on ${m.n_val} x-rays it had not seen.`}`);
       const prog = st.progress || {};
       const ol = st.outlines || { cases: 0, by: [] };
       body.innerHTML = `
         <div class="statBig"><div><b>${st.confirmed}</b><span>confirmed tracings</span></div>
-          <div><b>${m ? 'v' + esc(m.version) : '-'}</b><span>${m ? 'network in use' : `starts at ${st.min_cases}`}</span></div>
+          <div><b>${m ? (m.base ? 'start' : 'v' + esc(m.version)) : '-'}</b><span>${m ? (m.base ? 'starting network in use' : 'network in use') : `starts at ${st.min_cases}`}</span></div>
           <div><b>${m && m.mre != null ? m.mre + ' mm' : '-'}</b><span>average error, unseen x-rays</span></div>
           <div><b>${m && m.sdr2 != null ? m.sdr2 + '%' : '-'}</b><span>points within 2 mm</span></div></div>
-        ${st.running ? `<p><b>Learning now:</b> step ${prog.step || 0} of ${prog.steps || '?'}${prog.val_mre != null ? ` · held-out error ${prog.val_mre} mm` : ''}</p>` : ''}
+        ${st.running ? `<p><b>Learning now:</b> ${prog.stage ? esc(prog.stage) + (prog.fold && prog.stage === 'checking' ? ` ${prog.fold} of ${prog.folds}` : '') + ' · ' : ''}step ${prog.step || 0} of ${prog.steps || '?'}${prog.val_mre != null ? ` · held-out error ${prog.val_mre} mm` : ''}</p>` : ''}
+        ${toCheck.length ? `<div class="notes" style="margin:0 0 10px"><b>Points to check on confirmed x-rays.</b> Each sits far from where that tracing's other points put it, so it is left out of the lessons and of your average tracing until you have looked: move it, or reopen and confirm it as it is.<br>${toCheck.map((t) => `<button class="linkBtn" type="button" data-open="${esc(t.id)}">${esc(t.name)}${t.taken ? ' · ' + esc(fmtDate(t.taken)) : ''}</button>: ${t.points.map((q) => `${esc(q.label)} (${esc(q.name)}) ${Math.round(q.mm)} mm off`).join(', ')}`).join('<br>')}</div>` : ''}
         <p>${esc(st.message || (st.outcome ? '' : 'No learning round has run yet.'))}</p>
-        ${m ? `<p class="hint">Trained ${esc(fmtDate((m.trained || '').slice(0, 10)))} on ${m.n_train} x-rays, checked on ${m.n_val} it had not seen. The app only switches to a new network when it does better on those.</p>` : `<p class="hint">After ${st.min_cases} confirmed tracings the app trains a network on this PC; until then the points start from your average tracing.</p>`}
-        ${worst.length ? `<label class="f">Average error by point (unseen x-rays)</label><div class="lmErr">${worst.map(([c, e]) => `<span class="${e > 2.5 ? 'bad' : ''}">${esc(lab(c))} ${e} mm</span>`).join('')}</div>` : ''}
+        ${m ? `<p class="hint">${what}</p>` : `<p class="hint">After ${st.min_cases} confirmed tracings the app trains a network on this PC; until then the points start from your average tracing.</p>`}
+        ${worst.length ? `<label class="f">Average miss by point, on x-rays it had not seen</label><div class="lmErr">${worst.map(([c, e]) => `<span class="${e > 2.5 ? 'bad' : ''}" title="${byNet.has(c) ? 'placed by the network' : 'placed from your average tracing, fitted to the points the network placed'}">${esc(lab(c))} ${e} mm${byNet.has(c) ? '' : ' ·avg'}</span>`).join('')}</div><p class="hint">Point by point, the network places a point only where it beats your average tracing on your own x-rays; the others (marked ·avg) go where the average tracing puts them, fitted to the points the network placed.</p>` : ''}
         <label class="f">Outlines</label>
         <p>${ol.cases ? `Learned from the outlines you fixed on <b>${ol.cases}</b> confirmed x-ray${ol.cases === 1 ? '' : 's'}: ${ol.by.map((b) => `${esc(b.name.toLowerCase())} ${b.n}`).join(' · ')}.` : 'Nothing yet: the outlines you fix on confirmed x-rays become the shapes the next x-rays start from.'}</p>
         <p class="hint">Learned again a few seconds after you change a confirmed x-ray. A shape gives way to yours a step at a time: a third of the way after one x-ray, two thirds after four, most of the way after ten.</p>
@@ -2759,10 +2791,11 @@
           <div><label class="f" for="lBudget">Up to (minutes)</label><input class="in" id="lBudget" type="number" min="5" max="600" value="${s.learning.budget_min}"></div></div>
         <p class="hint">Default 7 pm - 1 am so it never overlaps Tray Maker's 1-5 am round on the same PC. It uses half the processor at low priority.</p>
         <label class="f">Log</label><pre class="log">${esc(st.log_tail || '(empty)')}</pre>`;
-      foot.innerHTML = `${(st.previous || []).length ? '<button class="small" id="lBack" type="button">Go back to the previous network</button>' : ''}
+      foot.innerHTML = `${(st.previous || []).length ? `<button class="small" id="lBack" type="button">${(st.previous || [])[0] === 'the starting network' ? 'Go back to the starting network' : 'Go back to the previous network'}</button>` : ''}
         ${st.running ? '<button class="small danger" id="lStop" type="button">Stop learning</button>' : `<button class="small" id="lNow" type="button" ${st.confirmed < 1 ? 'disabled' : ''}>Learn now</button>`}
         <button class="primary" id="lSave" type="button">Save</button>`;
       const on = (id, f) => { const el = $(id); if (el) el.onclick = f; };
+      for (const b of $$('[data-open]', body)) b.onclick = () => { $('#dlgSettings').close(); openCase(b.dataset.open); };
       on('#lSave', async () => {
         await saveSettings({ learning: { nightly: $('#lNightly').checked, window_start: +$('#lStart').value, window_end: +$('#lEnd').value, budget_min: +$('#lBudget').value } });
       });
@@ -2770,7 +2803,7 @@
       on('#lStop', async () => { await api('/api/model/stop', { method: 'POST' }); toast('Stopping…'); setTimeout(renderSettings, 1500); });
       on('#lBack', async () => {
         if (!await ask('Go back?', 'The app goes back to the network it used before the current one.', 'Go back')) return;
-        try { await api('/api/model/rollback', { method: 'POST' }); toast('Back to the previous network.'); refreshStatus(); renderSettings(); } catch (e) { toast(e.message, true); }
+        try { await api('/api/model/rollback', { method: 'POST' }); toast('Done: the earlier network is in use again.'); refreshStatus(); renderSettings(); } catch (e) { toast(e.message, true); }
       });
       if (st.running) learnPoll = setInterval(() => { if ($('#dlgSettings').open && S.setTab === 'learn') renderSettings(); else clearInterval(learnPoll); }, 4000);
     } else if (S.setTab === 'norms') {
@@ -2853,7 +2886,8 @@
       const aiOn = !s.ai || s.ai.enabled !== false;
       body.innerHTML = `<p><b>The x-rays, the tracings and the names stay on this PC.</b></p>
         <ul style="margin:8px 0 0 18px;line-height:1.7;font-size:13px">
-          <li>The x-rays, tracings and notes are kept in the app folder (<code>cases\\</code>), the trained network in <code>models\\</code>. Nothing is uploaded or synced anywhere.</li>
+          <li>The x-rays, tracings and notes are kept in the app folder (<code>cases\\</code>), what the app learns from them in <code>models\\</code>. Nothing is uploaded or synced anywhere.</li>
+          <li>The network the app starts from was trained elsewhere, on 1000 public cephs (the Aariz dataset) - none of this office's x-rays - and comes with the program files. What your tracings teach it stays on this PC.</li>
           <li><b>The AI summary is the one thing that goes out</b>, and only when someone clicks <i>Write AI summary</i>: this PC sends that tracing's numbers (measurements, the calls, the growth stage, age in years, sex) to the office's AISA, which writes the paragraph and keeps nothing. Never the name, the chart number, the birth date, the x-ray date, the notes, the x-ray or the points. <i>See what is sent</i> on the card shows it.</li>
           <li>The page itself still cannot reach the internet: it carries a security policy that stops the browser from loading or sending anything outside this app - fonts and pictures included.</li>
           <li>The network is trained here, from scratch, only on tracings confirmed in this office. No outside data or pre-trained models are used.</li>

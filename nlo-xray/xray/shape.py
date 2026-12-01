@@ -1,12 +1,15 @@
 """The average tracing: where every landmark sits relative to the others.
 
 Before there are any confirmed tracings it is the textbook template (landmarks.TEMPLATE). After that it
-is the mean of the doctor's own confirmed tracings (aligned for position, size and rotation), so each
-new x-ray starts closer to where he puts the points.
+is the middle of the doctor's own confirmed tracings (aligned for position, size and rotation), so each
+new x-ray starts closer to where he puts the points. "Middle" is the median once there are five tracings, and a
+point far from where a tracing's other points put it is left out - so one slipped point on one confirmed x-ray
+cannot drag the average (in 1.11 a lip point left on the neck moved every new x-ray's upper lip 7 mm).
 
 Used for:
   - placing all points from the three clicked anchors (S, N, Me),
-  - filling in any point the model is not yet trained for, from the points it did find.
+  - filling in any point the network does not place (or places somewhere the other points rule out),
+  - stray_points: naming a point that sits far from where the tracing's other points say it should be.
 """
 import numpy as np
 
@@ -28,11 +31,35 @@ def _case_shape(points_px, facing, mm_per_px):
     return {c: v * k for c, v in p.items()}
 
 
+STRAY_MM = 25.0         # a point this far from where the tracing's other points put it is called out
+# ... with more room where people simply differ more: the neck is held differently from x-ray to x-ray, and the
+# hairline (the top of the forehead) is anywhere
+ROOM = dict({c: 1.4 for c in CODES if c[:2] in ("C2", "C3", "C4")}, Tr=1.6)
+ROBUST_FROM = 5         # tracings before the median replaces the mean
+
+
+def _robust_fit(src, dst, cut=15.0):
+    """Similarity src -> dst that ignores point pairs far off the first fit (more than cut, in dst units, and more
+    than three times the middle miss). Returns (scale, R, t, kept indices)."""
+    src, dst = np.asarray(src, float), np.asarray(dst, float)
+    keep = np.arange(len(src))
+    sc, R, t = g.similarity_fit(src, dst)
+    for _ in range(2):
+        res = np.hypot(*((sc * (src @ R.T) + t) - dst).T)
+        ok = np.where(res <= max(cut, 3.0 * float(np.median(res))))[0]
+        if len(ok) < 3 or len(ok) == len(keep) and np.all(ok == keep):
+            break
+        keep = ok
+        sc, R, t = g.similarity_fit(src[keep], dst[keep])
+    return sc, R, t, keep
+
+
 def mean_shape(tracings, min_cases=3, iters=5):
     """tracings: list of (points_px, facing, mm_per_px). Returns (shape {code: np.array}, n_used).
 
     Generalised Procrustes on the landmarks each tracing has; a landmark nobody traced keeps the
-    template position (moved into the mean's frame)."""
+    template position (moved into the mean's frame). Robust: each tracing is aligned on the points that agree
+    with the others, and a landmark's place is the median of the tracings once there are ROBUST_FROM of them."""
     shapes = [s for s in (_case_shape(*t) for t in tracings) if s and len(s) >= 6]
     tmpl = {c: np.array(v, float) for c, v in TEMPLATE.items()}
     if len(shapes) < min_cases:
@@ -44,10 +71,13 @@ def mean_shape(tracings, min_cases=3, iters=5):
             common = [c for c in s if c in ref]
             if len(common) < 3:
                 continue
-            sc, R, t = g.similarity_fit([s[c] for c in common], [ref[c] for c in common])
+            sc, R, t, keep = _robust_fit([s[c] for c in common], [ref[c] for c in common])
+            kept = {common[i] for i in keep}
             for c, v in s.items():
-                acc[c].append(sc * (R @ v) + t)
-        new = {c: np.mean(v, axis=0) for c, v in acc.items() if v}
+                w = sc * (R @ v) + t
+                if c in kept or c not in ref or g.dist(w, ref[c]) <= STRAY_MM * ROOM.get(c, 1.0):
+                    acc[c].append(w)
+        new = {c: (np.median(v, axis=0) if len(v) >= ROBUST_FROM else np.mean(v, axis=0)) for c, v in acc.items() if v}
         # keep the frame anchored to the template (no drift of scale/rotation between iterations)
         common = [c for c in new if c in tmpl]
         sc, R, t = g.similarity_fit([new[c] for c in common], [tmpl[c] for c in common])
@@ -84,3 +114,47 @@ def fill_missing(known_px, codes, shape=None, min_known=4):
     M = g.affine_fit([shape[c] for c in known], [known_px[c] for c in known])
     pts = g.affine_apply(M, [shape[c] for c in codes])
     return {c: (float(x), float(y)) for c, (x, y) in zip(codes, pts)}
+
+
+def _mm_per_px(M):
+    """Pixel size implied by an affine that maps the average tracing (mm) onto image pixels."""
+    det = abs(float(np.linalg.det(np.asarray(M)[:, :2])))
+    return 1.0 / np.sqrt(det) if det > 0 else None
+
+
+def stray_points(points_px, shape=None, limit=STRAY_MM, min_points=8):
+    """Points that sit far from where this tracing's OTHER points put them: {code: mm off}.
+
+    Each point in turn is left out, the average tracing is fitted to the rest, and the point's distance from
+    where that fit puts it is measured (in mm, by the size the fit itself implies - no calibration needed).
+    A tracing with a point on the wrong structure (a slipped click) shows up as tens of millimetres; ordinary
+    differences between patients stay well under the limit."""
+    shape = shape or {c: np.array(v, float) for c, v in TEMPLATE.items()}
+    pts = {c: p for c, p in points_px.items() if c in shape and p is not None}
+    if len(pts) < min_points:
+        return {}
+    out = {}
+    codes = list(pts)
+    for c in codes:
+        rest = [k for k in codes if k != c]
+        # the fit must not lean on another stray: drop the worst-fitting few of the rest first
+        M = g.affine_fit([shape[k] for k in rest], [pts[k] for k in rest])
+        res = np.hypot(*(g.affine_apply(M, [shape[k] for k in rest]) - np.array([pts[k] for k in rest])).T)
+        mm = _mm_per_px(M)
+        if mm is None:
+            continue
+        good = [k for k, r in zip(rest, res) if r * mm <= max(limit, 3.0 * float(np.median(res)) * mm)]
+        if 6 <= len(good) < len(rest):
+            M = g.affine_fit([shape[k] for k in good], [pts[k] for k in good])
+            mm = _mm_per_px(M) or mm
+        want = g.affine_apply(M, [shape[c]])[0]
+        off = float(np.hypot(want[0] - pts[c][0], want[1] - pts[c][1])) * mm
+        if off > limit * ROOM.get(c, 1.0):
+            out[c] = round(off, 1)
+    return out
+
+
+def inconsistent(points_px, shape=None, limit=15.0, min_points=8):
+    """Among points a network placed: the ones the others rule out (a peak on the wrong structure). Same test as
+    stray_points with tighter limits, for points nobody has checked yet. Returns a set of codes."""
+    return set(stray_points(points_px, shape, limit, min_points))

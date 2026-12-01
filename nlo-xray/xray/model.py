@@ -10,7 +10,9 @@ Design (built to learn from tens, not thousands, of x-rays, and to train on an o
     landmark is the peak, refined by the probability-weighted mean around it;
   - confidence = how much of the probability lies within ~4 mm of the peak.
 
-No pre-trained weights and no downloads: the network starts from scratch on this PC.
+Since 1.12 the network does not start from nothing: xray/base/base.pt is a network of this design trained on
+1000 public cephs (the Aariz dataset, CC BY 4.0 - see tools/pretrain_public.py), shipped with the app. The office's
+confirmed tracings tune it, on this PC (xray/train.py). Nothing is downloaded and no x-ray leaves the PC.
 """
 import math
 
@@ -192,8 +194,9 @@ class Finder:
         pts = {c: from_model(xy[i], info) for i, c in enumerate(self.codes)}
         return pts, {c: float(conf[i]) for i, c in enumerate(self.codes)}
 
-    def predict(self, img_u8, facing=None):
-        """Landmarks in image pixels. Without a facing, both are tried and the surer one kept."""
+    def predict(self, img_u8, facing=None, everything=False):
+        """Landmarks in image pixels. Without a facing, both are tried and the surer one kept. Only the landmarks
+        the network is trusted with (usable) unless everything is asked for (the check of a new network)."""
         if facing in ("left", "right"):
             pts, conf = self._run(img_u8, facing)
         else:
@@ -208,7 +211,8 @@ class Finder:
                 if best is None or score > best[0]:
                     best = (score, f, pts, conf)
             _, facing, pts, conf = best
-        out = {c: dict(x=pts[c][0], y=pts[c][1], conf=round(conf[c], 3)) for c in self.codes if c in self.usable}
+        use = self.codes if everything else [c for c in self.codes if c in self.usable]
+        out = {c: dict(x=pts[c][0], y=pts[c][1], conf=round(conf[c], 3)) for c in use}
         return out, facing
 
 

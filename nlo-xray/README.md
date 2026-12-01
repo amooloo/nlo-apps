@@ -1,9 +1,10 @@
 # NLO X-Ray Reader (nlo-xray)
 
 Traces a lateral ceph and shows the measurements, the skeletal class, the vertical pattern and the CVM stage.
-It learns to place the points itself from every tracing confirmed in this office. It runs on one office PC
+It places the points itself - with a network that starts from 1000 public cephs and is tuned, on this PC, to every
+tracing confirmed in this office. It runs on one office PC
 and is opened from any office computer (NLO apps home page → **X-Ray Reader**). **The x-rays, the tracings
-and what the app learns never leave that PC.** The one thing that goes out is the **AI summary**: on a click, the
+and what the app learns from them never leave that PC.** The one thing that goes out is the **AI summary**: on a click, the
 tracing's numbers only (no name, no dates, no picture) go to the office's AISA, which writes a paragraph for the
 chart.
 
@@ -18,13 +19,18 @@ Panoramic x-rays are next; this first version reads lateral cephs.
    x-ray date, date of birth (for the age at the x-ray) and sex (for the Wits norm). The same file dropped twice
    opens the first one.
 3. **Trace.**
-   - *Until the app has learned* (fewer than ~15 confirmed tracings): click **Sella**, **Nasion** and **Menton**.
-     Every other point appears roughly in place - where your own average tracing puts it once there are a few -
-     and the app walks you through them one by one, zoomed in, with the definition and a small map of where to
-     look. **Click where the point belongs** (that places it and moves on), or press **Enter** when it is
-     already right.
-   - *Once the app has learned*: all the points are placed when the x-ray opens. Walk through them the same way;
-     a point the app is unsure about has an **orange ring**.
+   - **All the points are placed when the x-ray opens** (since 1.12, from the first x-ray). The app walks you
+     through them one by one, zoomed in, with the definition and a small map of where to look. **Click where the
+     point belongs** (that places it and moves on), or press **Enter** when it is already right. A point the app
+     is unsure about has an **orange ring**. Not every point comes from the network: the ones it has not proved
+     itself on with your x-rays (at first the vertebra corners, the forehead, the stomia, soft-tissue menton and
+     the lower-border point) are put where your average tracing has them, fitted to the points the network did
+     place - the card says so for each.
+   - *If the app cannot find its way on an x-ray* (not a lateral ceph, or badly cut off), or with **Start over
+     from S, N, Me**: click **Sella**, **Nasion** and **Menton**, and every other point appears where your average
+     tracing puts it.
+   - **A point far from where the others put it is called out** (amber note on the Tracing card, with a link to
+     the point): a slipped click looks like that. Confirming asks once more; *It is right - confirm* keeps it.
    - Hollow dots are not checked yet, filled dots are. **Drag** any dot to move it. **Backspace** goes back a
      point, the arrow keys nudge the current one, **Ctrl Z** undoes, **F** fits the x-ray, the mouse wheel zooms,
      dragging empty space moves around. The group chips (Cranial base, Maxilla, ...) jump to that group.
@@ -154,8 +160,8 @@ need the size of a pixel at the patient's midline:
 
 ### Cephs already traced in iOrtho
 
-An iOrtho tracing can be brought in instead of tracing the ceph again - the quickest way to the 15 confirmed
-tracings the app needs before it learns.
+An iOrtho tracing can be brought in instead of tracing the ceph again - a quick way to more confirmed
+tracings for the app to tune itself on.
 
 1. **Have three files per patient**: the **original ceph** (the same DICOM / JPG that went into iOrtho, without
    the tracing), **iOrtho's traced image** (with the red landmark dots) and **iOrtho's Excel report** (.xlsx;
@@ -189,18 +195,29 @@ tracings the app needs before it learns.
 
 ## How it learns
 
-- **Your average tracing.** Each confirmed tracing updates the average shape the first points are placed from,
-  so new x-rays start closer to where you put the points.
-- **The landmark network.** After **15 confirmed tracings** the app trains a small neural network on this PC,
-  from scratch, only on this office's tracings - no outside data, no pre-trained models, nothing downloaded.
-  It learns in the evening (default 7 pm - 1 am, so it never overlaps Tray Maker's 1-5 am round on the same PC)
-  when there are new confirmed tracings and nobody has used the app for 15 minutes, using half the processor
-  at low priority. Settings → Learning → **Learn now** runs it on the spot.
-- **It only switches when it is better.** A fifth of the confirmed tracings (at least 3) are held back and
-  never learned from; the new network is checked on them. The first network is used only if its average error
-  there is under 4 mm; every later one only if it beats the network in use on the same held-back x-rays.
-  Settings → Learning shows the average error, the share of points within 2 mm, the error of every point, and
-  **Go back to the previous network** (the last three are kept).
+- **Your average tracing.** Each confirmed tracing updates the average shape: where each point sits relative to
+  the others. It is the *middle* of your tracings (the median from five on), and a point far from where a
+  tracing's other points put it is left out - so one slipped click on one confirmed x-ray cannot move it.
+- **The starting network.** The app ships with a network already trained on **1000 public cephs** (the Aariz
+  dataset: 7 x-ray machines, two orthodontists' points; CC BY 4.0 - see *Credits*). No x-ray of this office was
+  used for it and nothing is downloaded to use it: it is a file in the app (`xray\base\base.pt`). It knows 23 of
+  the app's 42 points. From the first x-ray it places the points; as soon as there are 3 confirmed tracings it is
+  checked on them and **trusted point by point**: it places a point only where it does better than your average
+  tracing would on your own x-rays.
+- **Tuned to this office.** From **8 confirmed tracings** the starting network is trained further on your
+  tracings, on this PC - your x-ray machine, your way of placing each point, and the 19 points the public x-rays
+  do not have. It learns in the evening (default 7 pm - 1 am, so it never overlaps Tray Maker's 1-5 am round on
+  the same PC) when there are new confirmed tracings and nobody has used the app for 15 minutes, using half the
+  processor at low priority. Settings → Learning → **Learn now** runs it on the spot.
+- **It only switches when it is better - checked five ways.** The confirmed tracings are split in five; five
+  times a network tuned on four parts is tested on the fifth. Every tracing is a test once, and never for a
+  network that saw it. The tuned network is used only if, that way, it is closer than the starting network on the
+  same x-rays; then it is tuned once more on all of them. Settings → Learning shows the average miss, the share
+  of points within 2 mm, the miss of every point (and whether the network or the average tracing places it), and
+  **Go back** (the last three networks are kept; behind them, the starting network).
+- **A slipped point is not a lesson.** A point on a confirmed x-ray that sits far from where that tracing's other
+  points put it (25 mm; more for the vertebrae and the hairline) is left out of the lessons and the average
+  until you have looked at it. Settings → Learning lists them, and the line under the logo says when there are any.
 - **Your outlines.** The outlines you fix on confirmed x-rays - bone outlines, molars, the soft-tissue profile -
   become the shapes the next x-rays start from. Each fixed outline is carried back through that x-ray's points to
   the textbook's frame, and dot by dot the middle of yours takes over a step at a time: a third of the way after
@@ -213,7 +230,7 @@ tracings the app needs before it learns.
   you let stand) tune the CVM thresholds - how deep a border must dip to count as concave, and where a body
   turns trapezoid / square / vertical - but only once there are 8 such x-rays and only if the tuned thresholds
   agree with you more often than the defaults when each x-ray is left out in turn.
-- **A faster start:** import cephs already traced in iOrtho, or trace a batch of old cephs from your records.
+- **More to learn from:** import cephs already traced in iOrtho, or trace a batch of old cephs from your records.
   Every one you confirm counts.
 
 It is a tracing aid: it shows its tracing so every point and every call can be checked, and the clinical
@@ -221,7 +238,7 @@ judgement stays the doctor's.
 
 ## Private by design
 
-- The x-rays, tracings and notes are kept in the app folder (`cases\`), the trained networks in `models\`, the
+- The x-rays, tracings and notes are kept in the app folder (`cases\`), the networks tuned on them in `models\`, the
   outline shapes learned from your outlines in `outline_learning.json`, the settings in `settings.json` - on the PC
   that runs the app. Nothing is uploaded, synced or shared.
 - **The AI summary is the one thing that goes out**, and only when someone clicks *Write AI summary*. The PC
@@ -240,6 +257,9 @@ judgement stays the doctor's.
 - It is reachable from computers on the office network only; it has no address on the internet. **Settings →
   Passcode** (optional) asks each computer for an office passcode once (remembered 30 days) - worth setting if
   patients or guests can join the same Wi-Fi as the office computers.
+- **The starting network came the other way.** It was trained outside the office on public x-rays and arrives
+  with the program files; it contains nothing of this office. What your tracings teach the app stays in `models\`
+  on this PC and is never put back into the program.
 - The only internet traffic is the update line, which downloads this app's program files from GitHub. No patient
   data goes the other way, and the repository never holds patient data (`cases\`, `models\`, the learned outline
   shapes and the settings are ignored by git).
@@ -291,13 +311,15 @@ nlo-xray\
   xray\cvm.py           CVM: Baccetti (2005), Hassel & Farman (1995), Mito (2002), the doctor's picks, tuning
   xray\imageio.py       DICOM / JPG / PNG / TIFF reading, pixel size, names and dates
   xray\store.py         one folder per x-ray under cases\
-  xray\shape.py         the average tracing (Procrustes), anchors -> all points, filling in points
+  xray\shape.py         the average tracing (robust Procrustes), anchors -> all points, filling in, stray points
   xray\model.py         the landmark network
-  xray\train.py         learning rounds, the held-back check, versions, the evening schedule
+  xray\base\base.pt     the starting network (trained on the public Aariz cephs; see xray\base\NOTICE.md)
+  xray\train.py         placing a new x-ray, the check on the office's tracings, tuning, versions, the evening schedule
   xray\iortho.py        importing iOrtho tracings: the report, the dots, registration, naming the dots
   xray\ai_summary.py    the AI summary: the numbers-only content that is sent, the call to AISA, the number check
   xray\ruler.py         the nasion-rod ruler: finding its marks, the pixel size
   tools\synth.py        synthetic 'cephs' for tests (no patient data anywhere in the repo)
+  tools\prep_aariz.py, tools\pretrain_public.py   how the starting network was made (not run in the office)
   tests\iortho_fake.py  a made-up iOrtho export (traced picture + Excel report) built on a synthetic ceph
   tests\                python -m pytest tests
   setup.ps1             one-line install / update;  install.bat, start_app.bat, uninstall_autostart.bat
@@ -424,14 +446,35 @@ stride-2 stem and a 5-level U-Net (16-96 channels, GroupNorm) score every cell o
 a spatial-configuration branch (four 7 × 7 convolutions on an 8× smaller copy of those scores, Payer et al. 2019)
 is added in, and a softmax over the grid gives a probability map per landmark. Loss: cross-entropy against a
 Gaussian (σ = 1.5 cells) around the confirmed point; landmarks a tracing skipped are left out. Augmentation:
-rotation ±8°, scale 0.9-1.1, shift ±5 %, gamma, contrast, brightness, noise. Training: AdamW, warm-up + cosine,
-batch 4, as many steps as fit the budget (90 min by default; up to 120 a tracing, at least 600, at most 8,000), the best
-checkpoint on the held-back x-rays kept. Inference: argmax refined by the probability-weighted mean over ±2
-cells; confidence = probability within ±4 cells (~4 mm); with no facing known both mirror images are tried and
-the surer one kept. A landmark needs 8 examples before the network places it; any other point comes from the
-average tracing, fitted to the points the network did place. ~1.1 million parameters; placing the points takes
-well under a second on a CPU. On synthetic cephs (tests) a 6-minute round on two slow cores reached 1.0 mm average error on held-back
-images - real x-rays are harder; the held-back numbers in Settings → Learning are the ones that count.
+rotation, scale, shift, gamma, contrast, brightness, noise. Inference: argmax refined by the probability-weighted
+mean over ±2 cells; confidence = probability within ±4 cells (~4 mm); with no facing known both mirror images are
+tried and the surer one kept. ~1.1 million parameters; placing the points takes well under a second on a CPU.
+
+**The starting network** (`tools/pretrain_public.py`, `xray/base/`). The same network trained on the Aariz
+training set (700 cephs; each point the mean of the two annotators), AdamW 2e-3 with warm-up and cosine decay,
+batch 4, rotation ±12°, scale 0.78-1.25, shift ±12 %. 23 of the 42 outputs are taught (S, N, Or, Po, Ar, PNS, ANS,
+A, the incisor tips and apices, B, Pog, Gn, Me, Go, Prn, Sn, Ls, Li, soft-tissue pogonion, and the molar contact
+taken midway between the upper and lower first-molar cusp tips); the other 19 outputs are left untaught. Its
+error on Aariz's own held-back x-rays is in `xray/base/NOTICE.md`; what counts is its error on this office's
+confirmed tracings, in Settings → Learning.
+
+**Placing a new x-ray** (`train.place`). The network's points for the landmarks it is trusted with; any of them
+that the others rule out (15 mm from where the average tracing, fitted to the rest, puts it) is dropped; every
+other landmark is put by a least-squares affine fit of the average tracing to the points that stand. Fewer than 6
+standing points: no tracing (S, N, Me instead).
+
+**Which points the network is trusted with** (`train.choose_usable`), on x-rays it did not learn from: a point it
+places within 3 mm on average is trusted; any other only if its average miss is smaller than the average
+tracing's (fitted to the trusted points; the average made without the x-ray under test).
+
+**Tuning** (`train.Trainer._tune`). From the starting network: backbone at 3e-4, output layers at 1.5e-3, cosine,
+batch 4, rotation ±10°, scale 0.82-1.2, shift ±10 %, up to 600 steps a fit - fewer when six fits would not fit the
+time budget. Five folds (by a hash of the x-ray's id, so they are stable); the networks' points on their test
+folds are kept at ~6 points along the way, and the step count whose placing (as above) is closest overall is the
+one used for the final fit on all tracings. Accepted when that cross-checked miss is no larger than the starting
+network's on the same x-rays. Without `xray/base/base.pt` the app learns from scratch as before 1.12 (15 tracings,
+a fifth held back, under 4 mm) - now for as many steps as the time budget holds (before 1.12 a ceiling of 120
+steps a tracing stopped a 90-minute round after about ten).
 
 **Pixel size from DICOM** (`xray/imageio.py`): PixelSpacing when marked calibrated (GEOMETRY / FIDUCIAL) or
 different from ImagerPixelSpacing; otherwise ImagerPixelSpacing ÷ EstimatedRadiographicMagnificationFactor, or
@@ -484,3 +527,16 @@ Passcode: PBKDF2-SHA256 (120,000 rounds) with a salt in `settings.json`; signed-
 (close-ups of confirmed x-rays round a point: JPEG data URL, the points inside, the facing), `POST import/iortho` (files:
 original x-rays, iOrtho's traced images and reports for one or more patients; `confirm`), `POST cases/{id}/iortho`
 (iOrtho's traced image + report for that x-ray; `replace` for a confirmed one).
+
+## Credits
+
+The starting network (`xray/base/base.pt`) was trained on the **Aariz** cephalometric dataset, used under the
+Creative Commons Attribution 4.0 licence (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/):
+
+> Khalid, M. A., Zulfiqar, K., Bashir, U., Shaheen, A., Iqbal, R., Rizwan, Z., Rizwan, G., & Fraz, M. M.
+> A Benchmark Dataset for Automatic Cephalometric Landmark Detection and CVM Stage Classification.
+> *Scientific Data* 12, 1336 (2025). https://doi.org/10.1038/s41597-025-05542-3
+> Dataset: https://doi.org/10.6084/m9.figshare.27986417.v1
+
+The x-rays themselves are not in this repository or in the app - only the network trained on them. The images
+were shrunk and each point taken as the mean of the two annotators' (`tools/prep_aariz.py`).
