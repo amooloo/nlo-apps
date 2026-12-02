@@ -46,10 +46,10 @@ from xray import outline_learn  # noqa: E402
 from xray import outlines as outlines_mod  # noqa: E402
 from xray import ruler as ruler_mod  # noqa: E402
 from xray.imageio import ImageReadError, is_dicom_bytes, load_png  # noqa: E402
-from xray.landmarks import ANCHORS, CODES, GROUP_OF, LABEL, OPTIONAL, codes_in_group, public_definitions  # noqa: E402
-from xray.shape import fill_missing, mean_shape, place_from_anchors  # noqa: E402
+from xray.landmarks import ANCHORS, BY_CODE, CODES, GROUP_OF, LABEL, OPTIONAL, codes_in_group, public_definitions  # noqa: E402
+from xray.shape import fill_missing, place_from_anchors  # noqa: E402
 from xray.store import Store, age_years  # noqa: E402
-from xray.train import MIN_CASES, Nightly, Trainer  # noqa: E402
+from xray.train import Nightly, Trainer  # noqa: E402
 
 STATIC = os.path.join(ROOT, "app", "static")
 # where the x-rays, tracings, networks and settings are kept: the app folder, unless NLO_XRAY_DATA says otherwise
@@ -143,6 +143,42 @@ def _train_and_keep(*a, **kw):
 
 
 TRAINER.train = _train_and_keep
+
+
+class BaseCheck:
+    """Keeps models/base_check.json current while the starting network is the one in use: how it does on the
+    confirmed tracings, and which points it is trusted with here. A few seconds of work, off the request thread."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+
+    def due(self):
+        f = TRAINER.finder
+        if not (f and f.ckpt.get("base")) or TRAINER.running:
+            return False
+        n = len(TRAINER.confirmed_cases())
+        bc = TRAINER.base_check()
+        return n >= 3 and (not bc or bc.get("n") != n)
+
+    def run(self):
+        if not self._lock.acquire(blocking=False):
+            return
+        try:
+            if self.due():
+                TRAINER.check_base()
+        except Exception as ex:  # noqa
+            _log(f"could not check the starting network: {ex}")
+        finally:
+            self._lock.release()
+
+    def soon(self):
+        if self.due():
+            threading.Thread(target=self.run, name="base-check", daemon=True).start()
+
+
+BASE_CHECK = BaseCheck()
+if not os.environ.get("NLO_XRAY_NO_NIGHTLY"):
+    BASE_CHECK.soon()
 NIGHTLY = Nightly(TRAINER, load_settings, lambda: LAST_ACTIVITY[0])
 if not os.environ.get("NLO_XRAY_NO_NIGHTLY"):
     threading.Thread(target=NIGHTLY.run_forever, name="nightly", daemon=True).start()
@@ -307,7 +343,7 @@ def defs():
     d["default_norms"] = {k: dict(mean=m, sd=s) for k, (m, s) in DEFAULT_NORMS.items()}
     d["default_cutoffs"] = DEFAULT_CUTOFFS
     d["default_cvm"] = DEFAULT_THRESHOLDS
-    d["min_cases"] = MIN_CASES
+    d["min_cases"] = TRAINER.min_cases()
     return d
 
 
@@ -316,7 +352,29 @@ def status():
     cases = STORE.list()
     st = TRAINER.status()
     return dict(version=__version__, build=BUILD, cases=len(cases), confirmed=sum(1 for c in cases if c.get("status") == "confirmed"),
-                learning=st, model=st.get("model"), passcode=passcode_on(), min_cases=MIN_CASES)
+                learning=st, model=st.get("model"), passcode=passcode_on(), min_cases=TRAINER.min_cases(),
+                to_check=len(_confirmed_with_strays()))
+
+
+_stray_cache = {"key": None, "rows": []}
+
+
+def _confirmed_with_strays():
+    """Confirmed tracings with a point far from where their other points put it (left out of the lessons until
+    looked at): [{id, name, taken, points: [{code, label, mm}]}]."""
+    conf = TRAINER.confirmed_cases()
+    key = (len(conf), STORE.gen)
+    if _stray_cache["key"] != key:
+        shape = TRAINER.average()[0]
+        rows = []
+        for c in conf:
+            bad = TRAINER.strays(c, shape)
+            if bad:
+                rows.append(dict(id=c["id"], name=(c.get("patient") or {}).get("name") or "(no name)", taken=c.get("taken"),
+                                 points=[dict(code=k, label=LABEL.get(k, k), name=BY_CODE[k]["name"], mm=v)
+                                         for k, v in sorted(bad.items(), key=lambda kv: -kv[1])]))
+        _stray_cache.update(key=key, rows=rows)
+    return _stray_cache["rows"]
 
 
 # ----------------------------------------------------------------------------- cases
@@ -453,6 +511,8 @@ def _analysis(case, settings=None):
     a["age"] = age
     a["outlines"] = outl
     a["calibration_check"] = _calibration_check(pts, cal.get("mm_per_px"))
+    a["stray"] = [dict(code=k, label=LABEL.get(k, k), name=BY_CODE[k]["name"], mm=v)
+                  for k, v in sorted(TRAINER.strays(case).items(), key=lambda kv: -kv[1])]
     req = _required_codes(case)
     a["progress"] = dict(placed=sum(1 for c in req if c in pts), total=len(req),
                          reviewed=sum(1 for c in req if (case["landmarks"].get(c) or {}).get("by") == "doctor"))
@@ -719,6 +779,8 @@ def _patch_case(cid, body):
             x, y = float(v["x"]), float(v["y"])
             if not (-50 <= x <= case["image"]["w"] + 50 and -50 <= y <= case["image"]["h"] + 50):
                 continue
+            if code in (case.get("stray_ok") or []):
+                case["stray_ok"] = [c for c in case["stray_ok"] if c != code]      # moved: judged afresh
             lm[code] = dict(x=round(x, 2), y=round(y, 2), by=v.get("by") if v.get("by") in ("doctor", "model", "template", "import") else "doctor",
                             conf=v.get("conf"))
             changed += 1
@@ -788,6 +850,13 @@ def _patch_case(cid, body):
             missing = [c for c in _required_codes(case) if c not in (case.get("landmarks") or {})]
             if missing:
                 raise HTTPException(400, f"{len(missing)} points still to place: {', '.join(missing[:6])}")
+            far = TRAINER.strays(case)
+            if far and not body.get("force"):
+                raise HTTPException(409, "Check " + ", ".join(f"{LABEL.get(c, c)} ({v:.0f} mm from where the other points "
+                                                              f"put it)" for c, v in far.items()) + " before confirming.")
+            if far:                         # he looked and says they are right: they stay, and count as lessons
+                case["stray_ok"] = sorted(set(case.get("stray_ok") or []) | set(far))
+                hist.append(f"{', '.join(LABEL.get(c, c) for c in far)} confirmed where placed (far from the usual place)")
             for code in case["landmarks"]:
                 case["landmarks"][code]["by"] = "doctor"
             case["status"] = "confirmed"
@@ -825,6 +894,7 @@ def _patch_case(cid, body):
     if (was_confirmed or case.get("status") == "confirmed") and \
             any(k in body for k in ("contours", "landmarks", "status", "calibration", "facing")):
         OUTLINES.soon()                                  # the outlines learn from his confirmed x-rays
+        BASE_CHECK.soon()                                # and the starting network is judged on one more x-ray
     return _reply(case, a)
 
 
@@ -857,17 +927,9 @@ def case_thumb(cid: str):
 
 # ----------------------------------------------------------------------------- placing points
 
-_shape_cache = {"key": None, "shape": None, "n": 0}
-
-
 def current_shape():
-    conf = TRAINER.confirmed_cases()
-    key = (len(conf), max([c.get("confirmed_at") or "" for c in conf] + [""]))
-    if _shape_cache["key"] != key:
-        tr = [(STORE.points_px(c), c.get("facing"), (c.get("calibration") or {}).get("mm_per_px")) for c in conf]
-        shp, n = mean_shape(tr)
-        _shape_cache.update(key=key, shape=shp, n=n)
-    return _shape_cache["shape"], _shape_cache["n"]
+    """The office's average tracing (xray/shape.py): the middle of the confirmed tracings, a slipped point left out."""
+    return TRAINER.average()
 
 
 @app.post("/api/cases/{cid}/anchors")
@@ -1319,26 +1381,27 @@ def fill_case(cid: str, optional: bool = False):
 
 @app.post("/api/cases/{cid}/auto")
 def auto_trace(cid: str):
-    """The trained network places the points; anything it is not trained for comes from the average tracing."""
+    """The network places the points it is trusted with on this office's x-rays; a point the others rule out, and
+    every point it is not trusted with, goes where the average tracing puts it from those (train.place)."""
     case = _get(cid)
     if not TRAINER.finder:
         raise HTTPException(409, "The app has not learned to place points yet.")
     img = load_png(STORE.image_path(cid))
-    pred, facing = TRAINER.predict(img, None)
+    placed, facing = TRAINER.place(img, None)
+    if not placed:
+        raise HTTPException(409, "The app could not find its way on this x-ray. Click S, N and Me to start.")
     req = set(_codes_for(case))
-    lm = {c: dict(x=round(v["x"], 2), y=round(v["y"], 2), by="model", conf=v["conf"]) for c, v in pred.items() if c in req}
-    rest = [c for c in req if c not in lm]
-    if rest:
-        shape, _ = current_shape()
-        known = {c: (v["x"], v["y"]) for c, v in lm.items()}
-        for c, (x, y) in fill_missing(known, rest, shape).items():
-            lm[c] = dict(x=round(x, 2), y=round(y, 2), by="template", conf=None)
+    lm = {c: dict(x=round(v["x"], 2), y=round(v["y"], 2), by=v["by"], conf=v["conf"]) for c, v in placed.items() if c in req}
     case["landmarks"] = lm
     case["facing"] = facing
-    ver = (TRAINER.model_info() or {}).get("version")
+    info = TRAINER.model_info() or {}
+    ver = info.get("version")
     case["model_version"] = ver
-    case.setdefault("history", []).append(dict(t=dt.datetime.now().replace(microsecond=0).isoformat(),
-                                               what=f"points placed by the trained network v{ver}"))
+    n_net = sum(1 for v in lm.values() if v["by"] == "model")
+    case.setdefault("history", []).append(dict(
+        t=dt.datetime.now().replace(microsecond=0).isoformat(),
+        what=(f"{n_net} of {len(lm)} points placed by the " + ("starting network" if info.get("base") else f"network v{ver}")
+              + ("; the rest from the average tracing" if n_net < len(lm) else ""))))
     case, a = _refresh(case)
     STORE.save(case)
     return _reply(case, a)
@@ -1357,6 +1420,9 @@ def model_status():
             st["log_tail"] = f.read()[-4000:]
     except OSError:
         st["log_tail"] = ""
+    st["to_check"] = _confirmed_with_strays()
+    bc = TRAINER.base_check()
+    st["base_check"] = bc and {k: bc.get(k) for k in ("mre", "sdr2", "n", "at", "per_landmark", "usable")}
     ol = OUTLINES.learned or {}
     st["outlines"] = dict(cases=ol.get("cases", 0), at=ol.get("at"),
                           by=[dict(key=k, name=outlines_mod.NAMES.get(k, k), n=n)
@@ -1382,6 +1448,7 @@ def model_stop():
 def model_rollback():
     if not TRAINER.rollback():
         raise HTTPException(400, "There is no earlier network to go back to.")
+    BASE_CHECK.soon()
     return {"ok": True, "model": TRAINER.model_info()}
 
 

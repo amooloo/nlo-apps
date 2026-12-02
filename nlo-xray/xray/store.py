@@ -43,6 +43,7 @@ class Store:
         os.makedirs(self.dir, exist_ok=True)
         self._lock = threading.RLock()
         self._cache = {}          # id -> (mtime, case)
+        self.gen = 0              # goes up with every save or delete: what is worked out from the cases is kept until then
 
     # ------------------------------------------------------------------ paths
     def case_dir(self, cid):
@@ -134,6 +135,7 @@ class Store:
                 json.dump(case, f, indent=1)
             os.replace(tmp, path)
             self._cache.pop(case["id"], None)
+            self.gen += 1
         return case
 
     def list(self, q=None):
@@ -167,6 +169,7 @@ class Store:
             os.makedirs(dst_root, exist_ok=True)
             shutil.move(src, os.path.join(dst_root, cid))
             self._cache.pop(cid, None)
+            self.gen += 1
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
