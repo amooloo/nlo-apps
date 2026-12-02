@@ -278,7 +278,7 @@ class Trainer:
     def average(self):
         """(the office's average tracing, how many confirmed tracings are in it) - kept until a tracing changes."""
         conf = self.confirmed_cases()
-        key = (len(conf), max([c.get("confirmed_at") or "" for c in conf] + [""]))
+        key = (len(conf), max([c.get("confirmed_at") or "" for c in conf] + [""]), getattr(self.store, "gen", 0))
         if self._shape_cache[0] != key:
             tr = [(self.store.points_px(c), c.get("facing"), (c.get("calibration") or {}).get("mm_per_px")) for c in conf]
             self._shape_cache = (key, shape_mod.mean_shape(tr))

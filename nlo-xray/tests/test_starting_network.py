@@ -44,6 +44,18 @@ def test_one_slipped_point_does_not_move_the_average():
         assert np.hypot(*(with_bad[c] - base[c])) < 1.0, c          # before 1.12: Ls moved by a ninth of 10 cm
 
 
+def test_a_point_the_whole_office_puts_elsewhere_is_the_offices_average_not_a_slip():
+    rng = np.random.default_rng(4)
+    tr = []
+    for _ in range(8):
+        sh = jittered(rng)
+        sh["Tr"] = sh["Tr"] + [0, -60.0]          # this office marks the forehead point 6 cm lower than the textbook
+        tr.append((to_px(sh), "right", 0.1))
+    shape, _ = SH.mean_shape(tr)
+    assert abs((shape["Tr"][1] - TEMPLATE["Tr"][1]) + 60.0) < 6.0     # where the office puts it, not the textbook
+    assert all(SH.stray_points(p, shape) == {} for p, _, _ in tr)
+
+
 def test_stray_points_are_named_and_ordinary_tracings_are_not():
     rng = np.random.default_rng(5)
     shape = {c: np.array(v, float) for c, v in TEMPLATE.items()}

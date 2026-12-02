@@ -363,7 +363,7 @@ def _confirmed_with_strays():
     """Confirmed tracings with a point far from where their other points put it (left out of the lessons until
     looked at): [{id, name, taken, points: [{code, label, mm}]}]."""
     conf = TRAINER.confirmed_cases()
-    key = (len(conf), max([c.get("confirmed_at") or "" for c in conf] + [""]), max([c.get("updated") or "" for c in conf] + [""]))
+    key = (len(conf), STORE.gen)
     if _stray_cache["key"] != key:
         shape = TRAINER.average()[0]
         rows = []

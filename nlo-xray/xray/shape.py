@@ -3,8 +3,8 @@
 Before there are any confirmed tracings it is the textbook template (landmarks.TEMPLATE). After that it
 is the middle of the doctor's own confirmed tracings (aligned for position, size and rotation), so each
 new x-ray starts closer to where he puts the points. "Middle" is the median once there are five tracings, and a
-point far from where a tracing's other points put it is left out - so one slipped point on one confirmed x-ray
-cannot drag the average (in 1.11 a lip point left on the neck moved every new x-ray's upper lip 7 mm).
+point far from where the tracings agree is left out - so one slipped point on one confirmed x-ray cannot drag
+the average (in 1.11 a lip point left on the neck moved every new x-ray's upper lip 7 mm).
 
 Used for:
   - placing all points from the three clicked anchors (S, N, Me),
@@ -72,13 +72,22 @@ def mean_shape(tracings, min_cases=3, iters=5):
             common = [c for c in s if c in ref]
             if len(common) < 3:
                 continue
-            sc, R, t, keep = _robust_fit([s[c] for c in common], [ref[c] for c in common])
-            kept = {common[i] for i in keep}
+            sc, R, t, _ = _robust_fit([s[c] for c in common], [ref[c] for c in common])
             for c, v in s.items():
-                w = sc * (R @ v) + t
-                if c in kept or c not in ref or g.dist(w, ref[c]) <= STRAY_MM * ROOM.get(c, 1.0):
-                    acc[c].append(w)
-        new = {c: (np.median(v, axis=0) if len(v) >= ROBUST_FROM else np.mean(v, axis=0)) for c, v in acc.items() if v}
+                acc[c].append(sc * (R @ v) + t)
+        new = {}
+        for c, v in acc.items():
+            if not v:
+                continue
+            v = np.array(v)
+            if len(v) >= ROBUST_FROM:
+                # the middle of the tracings; a point far from where the tracings themselves agree (not from the
+                # textbook: an office may well put a point somewhere else, all of them) is left out, then the middle again
+                mid = np.median(v, axis=0)
+                near = v[np.hypot(*(v - mid).T) <= STRAY_MM * ROOM.get(c, 1.0)]
+                new[c] = np.median(near if len(near) >= 3 else v, axis=0)
+            else:
+                new[c] = np.mean(v, axis=0)
         # keep the frame anchored to the template (no drift of scale/rotation between iterations)
         common = [c for c in new if c in tmpl]
         sc, R, t = g.similarity_fit([new[c] for c in common], [tmpl[c] for c in common])

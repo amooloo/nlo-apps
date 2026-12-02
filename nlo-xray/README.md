@@ -196,8 +196,8 @@ tracings for the app to tune itself on.
 ## How it learns
 
 - **Your average tracing.** Each confirmed tracing updates the average shape: where each point sits relative to
-  the others. It is the *middle* of your tracings (the median from five on), and a point far from where a
-  tracing's other points put it is left out - so one slipped click on one confirmed x-ray cannot move it.
+  the others. It is the *middle* of your tracings (the median from five on), and a point far from where your
+  tracings agree is left out - so one slipped click on one confirmed x-ray cannot move it.
 - **The starting network.** The app ships with a network already trained on **1000 public cephs** (the Aariz
   dataset: 7 x-ray machines, two orthodontists' points; CC BY 4.0 - see *Credits*). No x-ray of this office was
   used for it and nothing is downloaded to use it: it is a file in the app (`xray\base\base.pt`). It knows 23 of
