@@ -59,6 +59,12 @@ const { routes, watch, panelsOpen } = require('./helpers');
     iprSnap: { chart: IPR.norm('55-1'), date: '2026-11-20', d: { upperBT: { 'UR1|UL1': true, 'UL1|UL2': false }, lowerBT: {}, upperSpaces: { 'UR2|UR1': '0.3', 'UL2|UL3': '0.8' }, lowerSpaces: {}, upper: { 'UR1|UL1': '0.2' } } } }));
   check(K.ipr && K.ipr.date === '2026-11-20' && JSON.stringify(K.ipr.bt) === JSON.stringify({ upper: ['UR1|UL1'], lower: [] }) && JSON.stringify(K.ipr.sp) === JSON.stringify({ upper: { 'UL2|UL3': 0.8, 'UR2|UR1': 0.3 }, lower: {} }),
     'no reading on this computer: the one kept on the case - black triangles marked, spaces (' + JSON.stringify(K.ipr) + ')');
+  check(K.ipr.done === undefined && K.ipr.visits === undefined, 'a reading with no IPR so far: no totals sent');
+  // 2 Dec 2026: the IPR done so far (measured at the chair, each contact's total over the visits) goes along - also when there are no spaces or triangles
+  const KD = await p.evaluate(() => vtPayload({ id: 'x7', type: 'nla', patient: 'Dee Done', chart: '55-2', initial: 'no', refN: 1,
+    iprSnap: { chart: IPR.norm('55-2'), date: '2026-11-20', visits: 3, d: { upperBT: {}, lowerBT: {}, upperSpaces: {}, lowerSpaces: {}, upper: { 'UR1|UL1': '0.1' }, cumUpper: { 'UR1|UL1': '0.3', 'UL2|UL3': '0.2' }, cumLower: { 'LL4|LL5': '0.5', 'LR3|LR4': '' } } } }));
+  check(KD.ipr && KD.ipr.visits === 3 && JSON.stringify(KD.ipr.done) === JSON.stringify({ upper: { 'UL2|UL3': 0.2, 'UR1|UL1': 0.3 }, lower: { 'LL4|LL5': 0.5 } }) && JSON.stringify(KD.ipr.bt) === JSON.stringify({ upper: [], lower: [] }),
+    'the IPR done so far: each contact\'s total over the visits, and how many visits (' + JSON.stringify(KD.ipr) + ')');
   const K0 = await p.evaluate(() => vtPayload({ id: 'x6', type: 'nla', patient: 'No Ipr', chart: '', initial: 'yes' }));
   check(K0.ipr === undefined, 'no chart #: no IPR Tracker reading sent');
   const F = await p.evaluate(() => vtPayload({ id: 'x3', type: 'nla', variant: 'finishing', patient: 'Pat Finish', chart: '9', initial: 'no', refN: 3, instructions: '' }));

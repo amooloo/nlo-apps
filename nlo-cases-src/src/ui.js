@@ -2636,7 +2636,7 @@ function vtPayload(c, photo) {
 /* the IPR Tracker's latest visit for the case's chart # (Amir, 25 Nov 2026: "if there are teeth that are marked as black triangles, automatically
    do IPR and close the space ... The app should pull this data from IPR Tracker app or from the Case Tracker app"): the visit's date, its black
    triangles and its spaces, by contact as the IPR Tracker keys them ("UR1|UL1") - the live reading when this computer has one (the case's IPR
-   section reads it as the panel opens), else the one kept on the case (iprSnap). Virtual Tech puts the black triangles on its spaces chart and does Dr. A's black-triangle recipe at each (IPR,
+   section reads it as the panel opens), else the one kept on the case (iprSnap) - and, since 2 Dec 2026, the IPR done so far (below). Virtual Tech puts the black triangles on its spaces chart and does Dr. A's black-triangle recipe at each (IPR,
    the contact overclosed, the roots tipped together); the spaces of 0.5 mm or less go on the chart too, the bigger ones it leaves to the scan */
 function vtIpr(c) {
   if (!c || !c.chart) return null;
@@ -2644,7 +2644,15 @@ function vtIpr(c) {
   if (!r || !r.d) return null;
   const bt = o => Object.keys(o || {}).filter(k => o[k] === true || o[k] === 'true').sort(), sp = o => { const m = {}; Object.keys(o || {}).sort().forEach(k => { const v = parseFloat(o[k]); if (v > 0) m[k] = Math.round(v * 100) / 100; }); return m; };
   const x = { date: String(r.date || '').slice(0, 10), bt: { upper: bt(r.d.upperBT), lower: bt(r.d.lowerBT) }, sp: { upper: sp(r.d.upperSpaces), lower: sp(r.d.lowerSpaces) } };
-  return x.bt.upper.length || x.bt.lower.length || Object.keys(x.sp.upper).length || Object.keys(x.sp.lower).length ? x : null;
+  /* the IPR done so far, as measured at the chair (Amir, 2 Dec 2026: "keep track of existing IPR, so if its a case that is being imported and has IPR
+     information from the IPR tracker or case tracker including accumultivie IPR, that should get transferred over and it should be marked somehow at
+     those collision tags as preivously done" - and: "we don't always do the entire prescribed IPR or we do part of it ... the only number that counts
+     is the measured IPR amount chairside which goes into the IPR tracker"): each contact's total over all the visits (the chart's "IPR so far" -
+     what was charted as done, never what was prescribed), and how many visits that is. Virtual Tech counts it against each contact's limit and
+     marks it at the contact */
+  const done = { upper: sp(r.d.cumUpper), lower: sp(r.d.cumLower) }, hasDone = Object.keys(done.upper).length || Object.keys(done.lower).length;
+  if (hasDone) { x.done = done; x.visits = Math.max(1, parseInt(r.visits || r.d.visitCount, 10) || 1); }
+  return x.bt.upper.length || x.bt.lower.length || Object.keys(x.sp.upper).length || Object.keys(x.sp.lower).length || hasDone ? x : null;
 }
 function vtHash(c, photo) { const b = new TextEncoder().encode(JSON.stringify(vtPayload(c, photo))); let bin = ''; for (const x of b) bin += String.fromCharCode(x); return '#new=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 async function vtOpen(c) {
