@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Z4GxPbI0cI05lNwc4Do5oJe4dNHGC8cz9Xsz36LjP20=' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.google.com/images/cleardot.gif; connect-src 'self' https://lab.tail00bd21.ts.net https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://app.asana.com https://aisa-worker.akhavan-ak.workers.dev http://127.0.0.1:8080 http://127.0.0.1:9099 http://127.0.0.1:9000 ws://127.0.0.1:9000; frame-src https://*.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-rIMlxT3odpV6sUDxVfd3vozzqhCh6Cw11eUANBaZaho=' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.google.com/images/cleardot.gif; connect-src 'self' https://lab.tail00bd21.ts.net https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://app.asana.com https://aisa-worker.akhavan-ak.workers.dev http://127.0.0.1:8080 http://127.0.0.1:9099 http://127.0.0.1:9000 ws://127.0.0.1:9000; frame-src https://*.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#1B2F4C">
 <title>NLO Cases</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -10036,9 +10036,10 @@ Object.assign(ADMIN_ACTS, {
    ===================================================================== */
 /* (Specialty Appliances: their "Daily Case Summary" to the records inbox — Amir, 4 Oct 2026: "yes I want specialty added")
    (Formlabs' Dashboard: each print on the lab's printer, to Dr. A's Gmail — 8 Oct 2026, read by prints.js. Its one address only:
-   Formlabs' support and order emails stay out) */
+   Formlabs' support and order emails stay out)
+   (InSmile Braces: each case's emails to the records inbox and Dr. A's Gmail — 6 Dec 2026, parseInsmile) */
 const MAIL_SENDERS = ['ulabsystems.com', 'partnersdentalstudio.com', 'specialtyappliances.com', 'olivortho.com', 'angelaligner.com', 'angelalign.com', 'thenextlevelorthodontics@orthohost.com',
-  'dashboard+no-reply@formlabs.com'];
+  'dashboard+no-reply@formlabs.com', 'insmilebraces.com'];
 /* a website appointment request, or something about one in the same thread (Asana's notice): NLO Leads' to handle, so
    this app leaves it alone (one left for a month — NLO Leads never opened — is cleared like any old email) */
 function leadsMail(m) { return /thenextlevelorthodontics@orthohost\.com/i.test(String(m.from || '')) || /website appointment request/i.test(String(m.subject || '')); }
@@ -10047,9 +10048,10 @@ const MAIL_CO = {
   partners: { l: 'Partners Dental Solutions', types: ['appliance', 'marpe'], lab: 'Partners Dental Solutions', hosts: ['partnersdentalstudio.com'] },
   specialty: { l: 'Specialty Appliances', types: ['appliance', 'marpe'], lab: 'Specialty Orthodontic Lab', hosts: ['specialtyappliances.com'] },
   oliv: { l: 'Oliv', types: ['oliv'], hosts: ['olivortho.com'] },
-  angel: { l: 'Angel', types: ['angel'], hosts: ['angelalign.com', 'angelaligner.com'] }
+  angel: { l: 'Angel', types: ['angel'], hosts: ['angelalign.com', 'angelaligner.com'] },
+  insmile: { l: 'InSmile', types: ['insmile', 'inbrace'], hosts: ['insmilebraces.com'] }
 };
-const MAIL_KIND = { received: 'Received by the lab', plan: 'Ready for Dr. A’s review', shipped: 'Shipped', delivered: 'Delivered', hold: 'On hold at the lab', zoom: 'Zoom call' };
+const MAIL_KIND = { received: 'Received by the lab', plan: 'Ready for Dr. A’s review', approved: 'Approved — in fabrication', shipped: 'Shipped', delivered: 'Delivered', hold: 'On hold at the lab', zoom: 'Zoom call' };
 /* what the company calls its own number for the case */
 function refLabel(c) {
   const t = c.type;
@@ -10142,6 +10144,41 @@ function parseAngel(m) {
   const ship = /case for patient\s+([^#\n]+?)\s*#\s*([A-Za-z0-9]{3,})\s+has shipped/gi;
   while ((y = ship.exec(t))) out.push({ kind: 'shipped', name: y[1], ref: y[2] });
   return out;
+}
+/* InSmile Braces (Amir, 6 Dec 2026: "the case tracker is not updating shipping" — an InSmile case shipped on 3 Dec, and InSmile's
+   emails had never been read). support@insmilebraces.com writes to the records inbox and Dr. A's Gmail, one email per step. The
+   subject starts with InSmile's case ID ("AB12CD: Case Shipped"); the body names the patient "First L. (Case ID: AB12CD)", after
+   "for" or "your patient,", with line breaks anywhere in it:
+     New Case Submission                → Submitted to lab
+     Smile Design Waiting for Approval  → Dr. A action, with the "Review Smile Design" link (portal.insmilebraces.com)
+     Case Approval ("Thank you for approving the Smile Design … We will begin fabricating the case!") → Manufacturing
+     Case Shipped ("…has been shipped and is on its way…" / "Your case for … is on its way…") → Shipped, with the UPS tracking #
+     Case Cancelled ("…for the following reason: "…"") → a Lab hold flag with InSmile's reason (nothing moves)
+   Item requests (parts sent for a case: "New Item Request Submission", "Item Request Approved", "Item Request Shipped") aren't the
+   case's own braces, so they stay unread, like InSmile's newsletters. */
+function parseInsmile(m) {
+  const subj = String(m.subject || '').replace(/\s+/g, ' '), head = /^\s*(?:(?:re|fwd?)\s*:\s*)*([A-Za-z0-9]{4,12})\s*:\s*(.+)$/i.exec(subj);
+  if (!head || /\bitem\s+request/i.test(subj)) return [];
+  const what = head[2];
+  const kind = /\bcase\s+shipped\b/i.test(what) ? 'shipped' : /\bsmile\s+design\b/i.test(what) && /\b(?:approval|review|ready)\b/i.test(what) ? 'plan'
+    : /\bcase\s+approv/i.test(what) ? 'approved' : /\bnew\s+case\s+submission\b/i.test(what) ? 'received' : /\bcase\s+cancel/i.test(what) ? 'hold' : '';
+  if (!kind) return [];
+  const t = mailText(m).replace(/\s+/g, ' ');
+  const idAt = /\(\s*case\s*id\s*:\s*([A-Za-z0-9]{4,12})\s*\)/i.exec(t); if (!idAt) return [];
+  // the patient: the words just before "(Case ID: …)", after the last "for", comma or colon ("…the Smile Design for your patient, Jane D.")
+  const name = t.slice(Math.max(0, idAt.index - 120), idAt.index).split(/\bfor\b|[,:;!?]/i).pop().trim().replace(/^(?:your\s+)?patient\s+/i, '');
+  if (!/^[A-Za-z]/.test(name) || name.split(/\s+/).length > 5) return [];
+  const ev = { kind, name, ref: idAt[1].toUpperCase() };
+  if (kind === 'shipped') { // "Keep track of your package at: *1Z…" (bold in the plain text), else the UPS link's number
+    ev.tracking = (/track\s+of\s+your\s+package\s+at\s*:?\s*\*?\s*([A-Za-z0-9]{8,34})/i.exec(t) || /[?&]tracknums?=([A-Za-z0-9]{8,34})/i.exec(String(m.html || '') + ' ' + String(m.text || '')) || [])[1] || '';
+  }
+  if (kind === 'plan') ev.planUrl = linkFor(m.html, /review\s+smile\s+design/i) || (/review\s+smile\s+design\s*<\s*(https:\/\/[^\s>]+)\s*>/i.exec(t) || [])[1] || '';
+  if (kind === 'hold') {
+    const why = (/following\s+reason\s*:\s*["“]?\s*(.+?)\s*["”]\s*(?:if\s+you\s+believe|visit\s+knowledge|for\s+immediate|$)/i.exec(t) || [])[1] || '';
+    ev.reason = ('Cancelled by InSmile' + (why ? ': ' + why.replace(/^other\s*:\s*/i, '') : '')).slice(0, 200);
+    if (m.date) { const p = tzParts(m.date, OFFICE_TZ); ev.holdDate = Number(p.month) + '/' + Number(p.day) + '/' + p.year; }
+  }
+  return [ev];
 }
 /* ---------- Partners' Airway Department: the Zoom call for a MARPE design (Amir, 30 Oct 2026: "the zoom invites got to
    akhavan.ak@gmail.com which is already connected to the app. can you use this to scan and add the zoom with relevant information to the
@@ -10245,7 +10282,8 @@ function parsePartners(m) { return zoomInvite(m) ? parseZoomInvite(m) : parseLab
 const MAIL_PARSERS = [
   { co: 'ulab', re: /ulabsystems\.com/i, fn: parseUlab }, { co: 'partners', re: /partnersdentalstudio\.com/i, fn: parsePartners },
   { co: 'specialty', re: /specialtyappliances\.com/i, fn: parseLabSummary },
-  { co: 'oliv', re: /olivortho\.com/i, fn: parseOliv }, { co: 'angel', re: /angelalign(er)?\.com/i, fn: parseAngel }
+  { co: 'oliv', re: /olivortho\.com/i, fn: parseOliv }, { co: 'angel', re: /angelalign(er)?\.com/i, fn: parseAngel },
+  { co: 'insmile', re: /insmilebraces\.com/i, fn: parseInsmile }
 ];
 /* every patient update in one email: [{ co, kind, name, nameKind, ref, tracking, … }] */
 function mailParse(mail) {
@@ -10279,7 +10317,7 @@ function okLabLink(co, url) { return !!(MAIL_CO[co] && hostOk(url, MAIL_CO[co].h
 /* a carrier's tracking link (UPS, FedEx, USPS, DHL) → the tracking number in it */
 function trackFromUrl(url) {
   if (!url || !hostOk(url, ['ups.com', 'fedex.com', 'usps.com', 'dhl.com'])) return '';
-  try { for (const [k, v] of new URL(url).searchParams) if (/^(tracknum|trknbr|tracknumbers?|tlabels|qtc_tlabels1|tracking-?id|awb|trackingnumber|inquirylabels?)$/i.test(k)) { const n = String(v).split(/[\s,]+/)[0]; if (trackInfo(n)) return n; } } catch (e) { }
+  try { for (const [k, v] of new URL(url).searchParams) if (/^(tracknums?|trknbr|tracknumbers?|tlabels|qtc_tlabels1|tracking-?id|awb|trackingnumber|inquirylabels?)$/i.test(k)) { const n = String(v).split(/[\s,]+/)[0]; if (trackInfo(n)) return n; } } catch (e) { }
   return '';
 }
 
@@ -10389,6 +10427,8 @@ function mailEffect(c, ev) {
   // (outside aligners: the lab has it — Submitted to lab, 12 Oct 2026. None of the aligner companies' emails read so far says a
   // case was received, so staff tap that step; the setup coming back moves it to Dr. A action from either step)
   else if (ev.kind === 'received') to = fl === 'appliance' ? fwd('mfg') : fl === 'marpe' || fl === 'outside' ? fwd('submitted') : null;
+  // (InSmile's "Case Approval": Dr. A approved the design and they begin making it — 6 Dec 2026)
+  else if (ev.kind === 'approved') to = fl === 'outside' ? fwd('mfg') : null;
   else if (ev.kind === 'shipped') to = fl === 'marpe' ? fwd('approved') : fwd('shipped');
   else if (ev.kind === 'delivered') to = fwd('arrived');
   else if (ev.kind === 'zoom') { // (nothing for another kind of case; with the call, Partners as the lab of a case that had none)
@@ -10681,7 +10721,7 @@ function mailAdminHTML() {
   if (!st || Date.now() - MAILS.stateAt > 60000) loadMailState();
   const head = '<div class="card" style="margin-top:18px" id="mailAdmin"><div class="cardHd"><h3>Email updates</h3><span class="sub">Lab emails update cases by themselves</span></div><div class="cardBd">';
   if (!st) return head + '<div class="small muted">Loading…</div></div></div>';
-  const how = '<p class="small" style="margin-bottom:10px">A small script in each Gmail account that gets lab emails (yours and the records inbox) sends them — uLab, Partners Dental Solutions, Specialty Appliances, Oliv, Angel and anything labeled “Lab Update” — to this app, locked so only the app can read them. When anyone has NLO Cases open, cases move on by themselves: plan ready → Dr. A action, received by the lab → Manufacturing, shipped → Shipped with the tracking #, delivered → Arrived, on hold → a Lab hold flag, and a Zoom invite from Partners’ Airway Department → the call’s date, time and Zoom link on each patient’s MARPE case (Zoom call scheduled once both records are on file). Anything it can’t place shows on Today. Formlabs’ emails about each print (to your Gmail) show on the in-house set they’re for, in its Lab section, and offer Printing, then Thermoforming, with one tap.</p>';
+  const how = '<p class="small" style="margin-bottom:10px">A small script in each Gmail account that gets lab emails (yours and the records inbox) sends them — uLab, Partners Dental Solutions, Specialty Appliances, Oliv, Angel, InSmile and anything labeled “Lab Update” — to this app, locked so only the app can read them. When anyone has NLO Cases open, cases move on by themselves: plan ready → Dr. A action, received by the lab → Manufacturing (aligners and InSmile: Submitted to lab), InSmile’s approval → Manufacturing, shipped → Shipped with the tracking #, delivered → Arrived, on hold → a Lab hold flag, and a Zoom invite from Partners’ Airway Department → the call’s date, time and Zoom link on each patient’s MARPE case (Zoom call scheduled once both records are on file). Anything it can’t place shows on Today. Formlabs’ emails about each print (to your Gmail) show on the in-house set they’re for, in its Lab section, and offer Printing, then Thermoforming, with one tap.</p>';
   if (!st.on) return head + how + '<button class="btn btn-act btn-sm" data-act="mailSetup">' + ic('plus', 15) + 'Set up email updates</button></div></div>';
   const beats = (st.beats || []).filter(b => !labBeat(b)).sort((a, b) => (b.at || 0) - (a.at || 0)); // (the lab PC's are under Lab PC)
   const box = b => { const late = !b.at || Date.now() - b.at > 40 * 60000;

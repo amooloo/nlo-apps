@@ -570,7 +570,7 @@ async function openByName(p, name) {
   check(href === 'https://titan.example/cases/12345', 'Open this case in Titan goes to the saved link');
   check((await owner.getAttribute('#drawer a:has-text("Open this case in Titan")', 'rel')).includes('noopener'), 'Titan link opens safely in a new tab');
   check(await owner.getAttribute('#drawer .portals a:has-text("Open Titan (web)")', 'href') === 'https://client.titandentaldesign.com/Live/index.html'
-    && await owner.getAttribute('#drawer .portals a:has-text("Open Titan beta (web)")', 'href') === 'https://client.titandentaldesign.com/EA/index.html', 'in-house cases open Titan’s web version and its beta');
+    && await owner.getAttribute('#drawer .portals a:has-text("Open Titan EA (web)")', 'href') === 'https://client.titandentaldesign.com/EA/index.html', 'in-house cases open Titan’s web version and its EA (beta) — renamed Titan EA in Nov 2026');
   await owner.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }; });
   await owner.evaluate(() => { const a = document.querySelector('#drawer .portals a[href*="titandentaldesign.com/EA"]'); a.addEventListener('click', e => e.preventDefault(), { once: true }); a.click(); });
   await owner.waitForFunction(() => window.__copied, null, { timeout: 5000 }).catch(() => {});
@@ -1562,6 +1562,41 @@ async function openByName(p, name) {
   check(await owner.evaluate(() => !MAILS.unread.length && !MAILS.list.length && !document.querySelector('#mailCard')), 'NLO Cases leaves them alone: no “format the app doesn’t read” note, nothing on Today');
   check((await owner.evaluate(async () => (await B.inboxLoad()).length)) === 2, '…and leaves them in the inbox for NLO Leads');
   await owner.evaluate(async () => { for (const d of await B.inboxLoad()) await B.inboxDelete(d.id); }); // what NLO Leads does once it has them
+
+  // (6 Dec 2026) InSmile Braces — Amir: "the case tracker is not updating shipping": an InSmile case shipped and nothing moved, because
+  // InSmile's emails weren't read. Each step's email, in InSmile's real wording (made-up patient, case ID and tracking #)
+  check(/insmilebraces\.com/.test(JSON.stringify((await fsDump(['meta'])).find(d => d.name.endsWith('/meta/inbox')).fields.senders)), 'the script’s sender list includes InSmile');
+  await owner.evaluate(async () => { await B.createCase({ type: 'insmile', patient: 'Imogen Smilecraft', stage: 'submit', comments: [], createdAt: Date.now(), createdBy: meSid() }); });
+  const ismMail = (id, subject, body) => ({ id, date: Date.now(), from: 'InSmile Braces <support@insmilebraces.com>', subject,
+    text: '        *|SUBJECT|* <https://www.inbrace.com/>\nDear Dr. Akhavan,\n\n ' + body + '\n\n For immediate assistance, please contact support. InSmile\nBraces Support' });
+  const ismState = () => owner.evaluate(() => { const c = openCases().find(x => x.patient === 'Imogen Smilecraft'); return c ? { stage: c.stage, labRef: c.labRef || '', planUrl: c.planUrl || '', tracking: c.tracking || '' } : {}; });
+  const ismStep = async (m, want, box) => { (box || gas).messages.push(m); (box || gas).ctx.checkMail();
+    await owner.waitForFunction(w => (openCases().find(x => x.patient === 'Imogen Smilecraft') || {}).stage === w, want, { timeout: 20000 }).catch(() => {}); return ismState(); };
+  let im = await ismStep(ismMail('i1', 'K7Q2ZP: New Case Submission', 'Thank you for submitting a new patient case for Imogen S. (Case ID:\nK7Q2ZP), on December 1, 2026.\n   After reviewing your prescription, a new Smile Design will be created for your review.'), 'submitted');
+  check(im.stage === 'submitted' && im.labRef === 'K7Q2ZP', 'InSmile “New Case Submission” → Submitted to lab, with InSmile’s case ID');
+  im = await ismStep(ismMail('i2', 'K7Q2ZP: Smile Design Waiting for Approval', 'The Smile Design for your patient, Imogen S. (Case ID: K7Q2ZP), is\nready for your review. Please log into your account to review and approve\nthe Smile Design. Review Smile Design\n<https://portal.insmilebraces.com/portal/1000/case/K7Q2ZP>'), 'dra', gas2);
+  check(im.stage === 'dra' && im.planUrl === 'https://portal.insmilebraces.com/portal/1000/case/K7Q2ZP', '“Smile Design Waiting for Approval” (from the records inbox) → Dr. A action, with the Review Smile Design link');
+  im = await ismStep(ismMail('i3', 'K7Q2ZP: Case Approval', 'Thank you for approving the Smile Design for Imogen S. (Case ID:\nK7Q2ZP) on December 2, 2026.\n\n   We will begin fabricating the case!'), 'mfg');
+  check(im.stage === 'mfg', '“Case Approval” → Manufacturing');
+  const ismShip = ismMail('i4', 'K7Q2ZP: Case Shipped', 'The case for Imogen S. (Case ID: K7Q2ZP) has been shipped and is on its\nway to 1 Main St, Gainesville, FL 32607, United States.\n\n Keep track of your package at: *1Z999AA10299990015\n<http://wwwapps.ups.com/WebTracking/track?track.x=Track&trackNums=1Z999AA10299990015>.\n*');
+  // (the inbox is polled from here, not from a page: a page polling it can hold up the other apps mid-claim — see the 3D printer section)
+  const ismInboxEmpty = async () => { const t0 = Date.now(); let n = (await fsDump(['inbox'])).length; while (n && Date.now() - t0 < 60000) { await sleep(1000); n = (await fsDump(['inbox'])).length; } return n === 0; };
+  im = await ismStep(ismShip, 'shipped');
+  check(im.stage === 'shipped' && im.tracking === '1Z999AA10299990015' && await ismInboxEmpty(), '“Case Shipped” → Shipped, with the UPS tracking #, and the email leaves the inbox');
+  // the records inbox's copy of the same email comes in at its own script's next check (every 10 minutes, so not at the same moment)
+  const ismHist = () => owner.evaluate(async () => { const c = openCases().find(x => x.patient === 'Imogen Smilecraft'); return c ? (await B.caseLog(c.id)).filter(h => h.a === 'email').length : -1; }).catch(() => -1);
+  const ismH0 = await ismHist();
+  gas2.messages.push(Object.assign({}, ismShip, { id: 'ri4', date: Date.now() })); gas2.ctx.checkMail();
+  const ismGone = await ismInboxEmpty(); im = await ismState();
+  check(ismGone && im.stage === 'shipped' && im.tracking === '1Z999AA10299990015' && await owner.evaluate(() => !MAILS.list.length) && ismH0 === 4 && (await ismHist()) === 4,
+    'the same email from the other mailbox changes nothing more (no second tracking #, no second history line) and leaves the inbox; nothing waits on Today');
+  im = await ismStep(ismMail('i5', 'K7Q2ZP: Item Request Shipped', 'Your item request for Imogen S. (Case ID: K7Q2ZP) has been shipped and\nis on its way to 1 Main St.\n\n Keep track of your package at: *1Z999AA10299990016'), 'shipped');
+  await owner.waitForFunction(() => MAILS.unread.length === 1, null, { timeout: 20000 }).catch(() => {});
+  check(im.tracking === '1Z999AA10299990015' && await owner.evaluate(() => MAILS.unread.length === 1), 'an item request (parts) changes nothing on the case: it stays unread, listed under Team & security');
+  await owner.evaluate(async () => { for (const d of await B.inboxLoad()) await B.inboxDelete(d.id); }); await sleep(500);
+  await openByName(owner, 'Imogen Smilecraft'); await owner.waitForSelector('#histBox .hist:has-text("InSmile email")', { timeout: 20000 }).catch(() => {});
+  check(/InSmile email\s*moved it to Shipped and saved the tracking #/.test(await owner.textContent('#histBox')), 'history says the InSmile email moved it to Shipped and saved the tracking #');
+  await owner.click('[data-act=closeDrawer] >> nth=0').catch(() => {});
 
   // (8 Oct 2026) "when the case gets delayed (not shipped by the expected time) please also send a email to Questions@… to let the front
   // desk know" — "want to make sure the email goes out automatically": the app leaves a sealed note, records@'s script emails it
