@@ -269,5 +269,76 @@ try {
   check(vm.runInContext('mailFp', ctx)({ co: 'partners', kind: 'shipped', name: 'Emma S.', tracking: '1Z' }) === 'partners|shipped|emma s||1Z||', 'other updates keep the fingerprint they had (dismissed ones stay dismissed)');
 } catch (e) { check(false, 'the Zoom invite checks stopped: ' + e.message); }
 
+console.log('\n# InSmile Braces (6 Dec 2026): each step’s email, in the real format (made-up patients and numbers)');
+try {
+  const FROM = 'InSmile Braces <support@insmilebraces.com>';
+  const foot = '\n\n Visit Knowledge Base\n<https://portal.insmilebraces.com/portal/knowledgebase> in the InSmile\nBraces Portal for practice support materials.\n\n For immediate assistance, please contact support. InSmile\nBraces Support\n Monday - Friday ~ 9am - 5pm PST\n (800) 977-0744';
+  const ism = (subject, body, extra) => Object.assign({ from: FROM, subject, text: '        *|SUBJECT|* <https://www.inbrace.com/>\nDear Dr. Akhavan,\n\n ' + body + foot, date: Date.UTC(2026, 11, 3, 22, 44) }, extra || {});
+  const shipA = ism('QX7Z2B: Case Shipped', 'The case for Wendy Q. (Case ID: QX7Z2B) has been shipped and is on its\nway to 1 Main St, Gainesville, FL 32607, United States.\n\n Keep track of your package at: *1Z999AA10200000015\n<http://wwwapps.ups.com/WebTracking/track?HTMLVersion=5.0&loc=en_US&track.x=Track&trackNums=1Z999AA10200000015>.\n*\n\n Shipping usually takes business days.');
+  const shipB = ism('QX7Z2B: Case Shipped', 'Your case for Wendy Q. (Case ID: QX7Z2B) is on its way to 1 Main\nSt, Gainesville, FL 32607, United States.\n\n Keep track of your package at: 1Z999AA10200000016\n<http://wwwapps.ups.com/WebTracking/track?trackNums=1Z999AA10200000016>.\n\n Shipping takes approximately 2 business days.');
+  const plan = ism('QX7Z2B: Smile Design Waiting for Approval', 'The Smile Design for your patient, Wendy Q. (Case ID: QX7Z2B), is\nready for your review. Please log into your account to review and approve\nthe Smile Design. Review Smile Design\n<https://portal.insmilebraces.com/portal/1000/case/QX7Z2B>\nYour review and approval are required to begin case fabrication.');
+  const appr = ism('QX7Z2B: Case Approval', 'Thank you for approving the Smile Design for Wendy Q. (Case ID:\nQX7Z2B) on November 9, 2026.\n\n   We will begin fabricating the case!');
+  const sub = ism('QX7Z2B: New Case Submission', 'Thank you for submitting a new patient case for Wendy Q. (Case ID:\nQX7Z2B), on November 3, 2026.\n   After reviewing your prescription and verifying the patient\'s submitted\nrecords, a new Smile Design will be created for your review.\n\n We will notify you when the Smile Design for Wendy is ready.');
+  const cancel = ism('QX7Z2B: Case Cancelled', 'We have processed the case cancellation for Wendy Q. (Case ID: QX7Z2B) for\nthe following reason:\n\n "Other: Please submit this case as a Refinement instead of as a new case.\n"\n   If you believe this action has been taken in error, please contact\nInSmile Braces Support.');
+  const item = ism('QX7Z2B: Item Request Shipped', 'Your item request for Wendy Q. (Case ID: QX7Z2B) has been shipped and\nis on its way to 1 Main St, Gainesville, FL 32607, United States.\n\n Keep track of your package at: *1Z999AA10200000017\n<http://wwwapps.ups.com/WebTracking/track?trackNums=1Z999AA10200000017>.\n*');
+  const news = ism('Thanksgiving Holiday Hours', 'Our office will be closed on Thursday and Friday. Orders placed for Wendy Q. (Case ID: QX7Z2B) ship Monday.');
+
+  const sendersHas = vm.runInContext('MAIL_SENDERS', ctx).includes('insmilebraces.com');
+  check(sendersHas, 'the robots pass InSmile’s emails along (insmilebraces.com is on the sender list the owner’s app keeps)');
+
+  const a = one(shipA), b = one(shipB);
+  check(!!a && a.co === 'insmile' && a.kind === 'shipped' && a.name === 'Wendy Q.' && a.ref === 'QX7Z2B' && a.tracking === '1Z999AA10200000015',
+    '“Case Shipped” → shipped, “Wendy Q.”, InSmile’s case ID and the UPS # (bold marks in the plain text taken off)');
+  check(!!b && b.kind === 'shipped' && b.tracking === '1Z999AA10200000016', '…and the other wording (“Your case for … is on its way”)');
+  const noTxt = one(Object.assign({}, shipA, { text: '', html: '<p>The case for Wendy Q. (Case ID: QX7Z2B) has been shipped.</p><p>Keep track of your package at: <a href="http://wwwapps.ups.com/WebTracking/track?trackNums=1Z999AA10200000018"><b>1Z999AA10200000018</b></a>.</p>' }));
+  check(!!noTxt && noTxt.kind === 'shipped' && noTxt.tracking === '1Z999AA10200000018', 'read from the HTML when there’s no plain text');
+
+  const w = kase({ type: 'insmile', patient: 'Wendy Quill', stage: 'mfg' });
+  const oliv = kase({ type: 'oliv', patient: 'Wendy Quinn', stage: 'mfg' });
+  const m1 = match(a, [oliv, w]);
+  check(m1.c === w, 'matched to the patient’s InSmile case (an Oliv patient with the same first name and initial is never picked)');
+  const e1 = T.mailEffect(w, a);
+  check(e1.to === 'shipped' && e1.set.tracking === '1Z999AA10200000015' && e1.set.labRef === 'QX7Z2B', '…which moves to Shipped with the tracking # and keeps InSmile’s case ID');
+
+  const pe = one(plan), we = kase({ type: 'insmile', patient: 'Wendy Quill', stage: 'submitted' });
+  const ep = T.mailEffect(we, pe);
+  check(!!pe && pe.kind === 'plan' && ep.to === 'dra' && ep.set.planUrl === 'https://portal.insmilebraces.com/portal/1000/case/QX7Z2B', '“Smile Design Waiting for Approval” → Dr. A action, with the Review Smile Design link');
+  const peHtml = one(Object.assign({}, plan, { text: '', html: '<p>The Smile Design for your patient, Wendy Q. (Case ID: QX7Z2B), is ready for your review.</p><a href="https://portal.insmilebraces.com/portal/1000/case/QX7Z2B">Review Smile Design</a>' }));
+  check(!!peHtml && peHtml.planUrl === 'https://portal.insmilebraces.com/portal/1000/case/QX7Z2B', '…the link read from the HTML button too');
+  const peOdd = Object.assign({}, pe, { planUrl: 'https://insmile-portal.example.com/case/QX7Z2B' });
+  check(!T.mailEffect(we, peOdd).set.planUrl, '…and a link that isn’t InSmile’s own site is never saved');
+
+  const ae = one(appr), wd = kase({ type: 'insmile', patient: 'Wendy Quill', stage: 'dra' });
+  check(!!ae && ae.kind === 'approved' && T.mailEffect(wd, ae).to === 'mfg', '“Case Approval” → Manufacturing');
+  check(T.mailEffect(kase({ type: 'insmile', patient: 'Wendy Quill', stage: 'shipped' }), ae).to === null, '…never back from a later step');
+
+  const se = one(sub), ws = kase({ type: 'insmile', patient: 'Wendy Quill', stage: 'submit' });
+  check(!!se && se.kind === 'received' && T.mailEffect(ws, se).to === 'submitted', '“New Case Submission” → Submitted to lab (the name read past “for submitting a new patient case for”)');
+
+  const ce = one(cancel), ec = T.mailEffect(wd, ce);
+  check(!!ce && ce.kind === 'hold' && ce.reason === 'Cancelled by InSmile: Please submit this case as a Refinement instead of as a new case.' && ce.holdDate === '12/3/2026',
+    '“Case Cancelled” → a lab hold with InSmile’s reason and the day it came');
+  check(!ec.to && ec.set.labHold && /Cancelled by InSmile/.test(ec.set.labHold.reason), '…which flags the case and moves nothing');
+
+  const noComma = one(ism('QX7Z2B: Smile Design Waiting for Approval', 'The Smile Design for your patient Wendy Q. (Case ID: QX7Z2B) is ready for your review.'));
+  check(!!noComma && noComma.name === 'Wendy Q.', 'the name is read without “your patient” even with no comma after it');
+  check(T.mailParse(item).length === 0, 'an item request (parts for a case) isn’t read as the case shipping');
+  check(T.mailParse(news).length === 0, 'a newsletter isn’t read, even one that mentions a case ID');
+
+  const w2 = kase({ type: 'insmile', patient: 'Wendy Quinlan', stage: 'mfg' });
+  const two = match(one(shipA), [w, w2]);
+  check(!two.c && two.many && two.many.length === 2, 'two open InSmile patients “Wendy Q.”: it waits on Today with both offered');
+  const saved = kase({ type: 'insmile', patient: 'Wendy Quill', stage: 'mfg', labRef: 'ZZ9ZZ9' });
+  check(match(one(shipA), [saved]).none === true, 'a case with another InSmile case ID saved is never picked');
+  const byId = kase({ type: 'insmile', patient: 'Gwendolyn Quill', stage: 'mfg', labRef: 'qx7z2b' });
+  check(match(one(shipA), [byId]).c === byId, 'once the case ID is saved, the next emails find the case by it (even if the name was typed another way)');
+  const inbrace = kase({ type: 'inbrace', patient: 'Wendy Quill', stage: 'mfg' });
+  check(match(one(shipA), [inbrace]).c === inbrace, 'an older InBrace case is matched too (InSmile took the system over)');
+  const done = Object.assign(kase({ type: 'insmile', patient: 'Wendy Quill', stage: 'milestones', status: 'done' }), { closedAt: at - 3 * 864e5 });
+  check(match(one(shipA), [], [done]).done === true, 'a shipped notice for a case completed in the last two weeks: nothing to do');
+  const fp = vm.runInContext('mailFp', ctx);
+  check(fp(Object.assign({}, a, { key: 'x' })) === fp(Object.assign(one(shipA), { key: 'y' })), 'the same email in both mailboxes is one update');
+} catch (e) { check(false, 'the InSmile checks stopped: ' + e.message); }
+
 console.log('\nPASS ' + pass + '  FAIL ' + fail);
 process.exit(fail ? 1 : 0);
