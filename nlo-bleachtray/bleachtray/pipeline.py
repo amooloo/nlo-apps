@@ -171,6 +171,9 @@ def scan_edge_zone(mesh, A, mm=1.0):
     return geodesic_dilate(mesh, A, on_edge, mm)
 
 
+LONG_SPACE_MAX = 24.0     # mm: the longest space (about three teeth) the gum line is carried across to the teeth behind
+
+
 def connect_line_pieces(mesh, A, mask, max_gap=6.0, width=0.8, min_piece=300):
     """The band the trim line follows must be one piece: where neighbouring teeth do not touch (an open
     contact, spacing, a small gap the ridge step did not call a missing tooth) the tooth mask falls into
@@ -662,6 +665,13 @@ def process(scan_path, out_dir, name=None, params=None, models=None, label_overr
     # one band: open contacts and small gaps are bridged along the gum between the teeth, so the gum line
     # is one loop round the arch (not one loop per island of teeth, of which the longest was kept)
     line_mask, n_bridges = connect_line_pieces(mesh, A, line_mask)
+    # (12/08/2026: a tooth must never be left off the model for standing behind a long space. Islands of teeth still
+    # apart after the bridges of up to 6 mm - a lone molar behind two missing teeth - are joined along the ridge by a
+    # longer, wider bridge; until now the line came out in two pieces, the longest was used and the molar was dropped.)
+    line_mask, n_long = connect_line_pieces(mesh, A, line_mask, max_gap=LONG_SPACE_MAX, width=2.0)
+    if n_long:
+        log(f"[{name}] gum line carried along the ridge across {n_long} long space{'s' if n_long > 1 else ''} to the teeth behind")
+        rep["line_long_bridges"] = n_long
     if n_bridges:
         log(f"[{name}] gum line carried across {n_bridges} gap{'s' if n_bridges > 1 else ''} between teeth that do not touch")
         rep["line_bridges"] = n_bridges

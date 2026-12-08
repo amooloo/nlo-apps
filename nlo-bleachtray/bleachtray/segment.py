@@ -574,7 +574,18 @@ def edentulous_gaps(mesh, labels, info, min_gap=3.0, renumber_gap=5.0, tooth_wid
                 u = np.clip(((V[cand, :2] - ca) @ d) / L, 0.0, 1.0)
                 level = za + (zb - za) * u
                 crest = float(np.percentile(V[cand, 2], 95))
-                keep = V[cand, 2] >= np.minimum(level, crest - 2.0)
+                # (12/08/2026: the crest station by station along the space, not one crest for all of it. Across a long
+                # space - two teeth gone, the ridge resorbed into a saddle - the middle lies more than 2 mm under the
+                # ridge's highest part beside the teeth: it fell out, the band came in two halves that did not meet,
+                # the gum line in two pieces, and the model stopped at the space with the molar behind it left off.)
+                um = (V[cand, :2] - ca) @ d
+                st = np.clip(np.floor(um).astype(int) - int(np.floor(um.min())), 0, None)
+                top = np.full(st.max() + 1, -np.inf)
+                np.maximum.at(top, st, V[cand, 2])
+                for _ in range(2):                                 # (each station with its two neighbours: no steps)
+                    top = np.maximum(top, np.maximum(np.r_[top[1:], top[-1]], np.r_[top[0], top[:-1]]))
+                local = np.where(np.isfinite(top[st]), np.minimum(top[st], crest), crest)
+                keep = V[cand, 2] >= np.minimum(level, local - 2.0)
                 ridge[cand[keep]] = True
                 n_ridge = int(keep.sum())
             gaps.append(dict(side=int(side), after_position=int(pa + shift), gap_mm=round(gap, 1), missing=missing, ridge_vertices=n_ridge))

@@ -285,6 +285,13 @@ first pass found them, and the gum-line step (11/15) then took them away.
   On the staff's cases they moved gum lines the staff had accepted (a median 0.05 mm, 90% of the line under 0.2 mm),
   and "tooth by colour" took pale gum beside two molars for tooth - so they wait for the doctor's word.
   `NLO_VT_FINISH=1` on a PC switches them on. Permanent dentition only.
+- **A tooth behind a long space stays on the model** (the doctor's case of 12/08/2026: a lone lower molar behind two
+  missing teeth, painted in by the staff, and the model still stopped at the space with the beam pointing at nothing -
+  "the gum line came out in 2 pieces and only the longest was used"). The ridge band that carries the trim line
+  across a space (`segment.edentulous_gaps`) took the top 2 mm under the ridge's highest point: on a resorbed saddle the
+  middle fell out and the band came in two halves. It now follows the crest station by station. Behind it, islands of
+  teeth still apart are joined along the ridge by a longer bridge (`pipeline.LONG_SPACE_MAX`, 24 mm), so a tooth that
+  is labelled is never dropped from the model for standing alone.
 - **`tools/test_lessons_teeth.py`** replays every corrected lesson under `training/` through today's split and counts
   the teeth not found, cut short, run together and not-a-tooth against what the staff sent. Run it after any change to
   the split. On the 14 permanent-dentition arches checked while this was made (194 teeth): real teeth taken away by the
