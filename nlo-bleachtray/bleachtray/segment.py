@@ -1332,10 +1332,15 @@ def arch_boundaries(s, z, hw, conc_facial, arch, p_ip=None, b=0.25, prominence=0
         for i in range(1, len(edges) - 1):   # interior boundaries only
             a, c = edges[i - 1], edges[i + 1]
             wl, wr = edges[i] - a, c - edges[i]
-            for w, mid in ((wl, 0.5 * (a + edges[i])), (wr, 0.5 * (edges[i] + c))):
+            # (the segment on the left of boundary i-1 lies between boundaries i-2 and i-1, the one on its right between
+            # i-1 and i. Both used to take the pair (i-1, i): a sliver at the very end of the arch - a bit of pad behind
+            # the last molar - then threw away the real contact one tooth further in, the long tooth this left was split
+            # again, and round it went until a whole side of back teeth was one tooth. 11/18/2026 in Virtual Tech;
+            # brought over to Tray Maker 12/08/2026)
+            for w, mid, pair in ((wl, 0.5 * (a + edges[i]), (i - 2, i - 1)), (wr, 0.5 * (edges[i] + c), (i - 1, i))):
                 if w < 0.5 * expected_width(mid, arch) and i - 1 < len(bounds):
                     # drop the weaker of this segment's two boundaries (never the arch ends)
-                    cand = [j for j in (i - 1, i) if 0 <= j < len(bounds)]
+                    cand = [j for j in pair if 0 <= j < len(bounds)]
                     j = min(cand, key=lambda j: score[np.argmin(np.abs(sgrid - bounds[j]))])
                     if log: log(f"  merge {w:.1f} mm segment at s={mid:+.1f} (expected {expected_width(mid, arch)} mm)")
                     bounds.pop(j); changed = True
