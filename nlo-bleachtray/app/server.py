@@ -958,7 +958,7 @@ def _run(job):
                             ids[str(k_)] = [int(v_[0]), bool(v_[1])] if isinstance(v_, (list, tuple)) else [int(v_), False]
                     entry["tooth_ids"] = ids
                     log(f"teeth numbered by hand: {len(ids)} on this scan")
-                    if path not in fixed and not (me.get("add") or me.get("remove") or me.get("relabel") or me.get("contact") or me.get("uncontact") or me.get("nosplit") or me.get("unnosplit")):
+                    if path not in fixed and not (me.get("add") or me.get("remove") or me.get("relabel") or me.get("missed") or me.get("drop") or me.get("contact") or me.get("uncontact") or me.get("nosplit") or me.get("unnosplit")):
                         try:
                             st_ = np.load(os.path.join(job["dir"], f"{job['scans'][k0]['name']}_state.npz"))
                             if remap is None:
@@ -1042,7 +1042,7 @@ def _run(job):
                 job["progress"] = dict(frac=round((i + frac) / n, 3), label=label, scan=k, of=len(job["scans"]), step=i, steps=n)
             if scan["path"] in edits_by_path and scan["path"] not in overrides:
                 k0, me = edits_by_path[scan["path"]]
-                if me.get("add") or me.get("remove") or me.get("relabel") or me.get("contact") or me.get("uncontact") or me.get("nosplit") or me.get("unnosplit"):
+                if me.get("add") or me.get("remove") or me.get("relabel") or me.get("missed") or me.get("drop") or me.get("contact") or me.get("uncontact") or me.get("nosplit") or me.get("unnosplit"):
                     progress(0.02, "applying your brush fixes")
                     old_lab = fixed.get(scan["path"])
                     if old_lab is None:
@@ -1563,6 +1563,43 @@ def _apply_mask_edit(job, k=0, edit=None, remap=None):
         if len(rem):
             mask[rem] = False
     A = aux["A"]
+    # "Missed tooth" dots (12/08/2026; Virtual Tech's spheres, seed_split.claim): a dot put on a tooth the app left as
+    # gum - a last molar mostly - finds that tooth: the surface round the dot, grown over the tooth's own surface and
+    # stopped by the crease at the gum line, the groove to the next tooth and the teeth already there. What it finds
+    # joins the tooth mask and is split with the rest; a dot that finds nothing says so in the log.
+    missed_note = None
+    # ... and the red spheres of the same tool: a tooth the app found that is to be left out (a wisdom tooth half
+    # through, a tooth the tray is not to cover) - the whole tooth under the sphere goes to the gum
+    drp = np.array(edit.get("drop", []), dtype=int)
+    if remap is not None and len(remap) == len(st["labels"]) and len(drp):
+        drp = remap[drp[(drp >= 0) & (drp < len(remap))]]; drp = drp[drp >= 0]
+    out_n = 0
+    for v in drp[(drp >= 0) & (drp < nV)]:
+        if labels[int(v)] > 0:
+            mask[np.asarray(labels) == labels[int(v)]] = False; out_n += 1
+    mis = np.array(edit.get("missed", []), dtype=int)
+    if remap is not None and len(remap) == len(st["labels"]) and len(mis):
+        mis = remap[mis[(mis >= 0) & (mis < len(remap))]]; mis = mis[mis >= 0]
+    mis = mis[(mis >= 0) & (mis < nV)]
+    if len(mis):
+        try:
+            from bleachtray import seed_split
+            from bleachtray.mesh_utils import smooth_field
+            Vm, Fm = np.asarray(mesh.vertices), np.asarray(mesh.faces)
+            groove = smooth_field(A, p_ip, 1) + seed_split.GROOVE_H * np.clip(smooth_field(A, aux["Hs"], 2), 0, 2.0)
+            lab_now = np.where(mask, np.maximum(np.asarray(labels, dtype=np.int64), 1), 0)
+            found = 0
+            for v in mis:
+                if mask[int(v)]:
+                    found += 1; continue                   # already tooth (painted in the same Apply)
+                got = seed_split.claim(Vm, Fm, lab_now, int(v), groove)
+                if len(got) >= 30:
+                    mask[got] = True; lab_now[got] = int(lab_now.max()) + 1; found += 1
+            if len(rem):
+                mask[rem] = False                          # (the Gum brush still has the last word)
+            missed_note = f"missed-tooth dots: {found} of {len(mis)} found a tooth there" + ("" if found == len(mis) else " - where one found nothing, paint the tooth with the Tooth brush")
+        except Exception as ex:  # noqa
+            missed_note = f"missed-tooth dots skipped: {ex}"
     mask = clean_mask(mask, A)
     arch = scan.get("arch") or job["params"].get("arch") or detect_arch(mesh, os.path.basename(scan["path"]))
     # the doctor's contact dots (this edit's and the ones kept from earlier) decide where crowded teeth split
@@ -1578,7 +1615,9 @@ def _apply_mask_edit(job, k=0, edit=None, remap=None):
         nn = remap[nn[(nn >= 0) & (nn < len(remap))]]; nn = nn[nn >= 0]
     nos |= set(int(i) for i in nn)
     nos -= set(int(i) for i in np.asarray(edit.get("unnosplit", []), dtype=int))
-    log_lines = []
+    log_lines = [missed_note] if missed_note else []
+    if out_n:
+        log_lines.append(f"spheres: {out_n} tooth/teeth left out (missed-tooth dots apart)")
     labels2 = separate_teeth(mesh, mask, p_ip, A, aux, arch, log=log_lines.append, contacts=sorted(dots), nosplits=sorted(nos))
     if len(rel_v):
         # the picked colours are the page's labels (the earlier run's): each maps to the new label it mostly became;
@@ -1592,7 +1631,7 @@ def _apply_mask_edit(job, k=0, edit=None, remap=None):
             labels2[v] = newid[int(k)]
         log_lines.append(f"tooth colour painted on {len(rel_v)} vertices ({len(newid)} teeth picked)")
     for ln in log_lines:
-        if "contact dots" in ln or "no-split dots" in ln or "tooth colour" in ln or "loose pieces" in ln:
+        if "contact dots" in ln or "no-split dots" in ln or "tooth colour" in ln or "loose pieces" in ln or "missed-tooth dots" in ln or ln.startswith("spheres:"):
             job.setdefault("log", []).append(f"[{scan['name']}] {ln}")
     return labels2
 
@@ -1895,7 +1934,7 @@ async def rerun(jid: str, edits: str = Form("{}"), params: str = Form("{}")):
         # one edit per scan file (the upper's and the lower's strokes come in one Apply); a re-run without
         # any painted vertex is just a re-run: it must not count as a brush correction
         mes = me if isinstance(me, list) else ([me] if me else [])
-        mes = [e for e in mes if isinstance(e, dict) and ("p1path" in e or "pontics" in e or any(e.get(k) for k in ("add", "remove", "relabel", "cut", "noreservoir", "blockout", "unblockout", "takeoff", "notbracket", "reservoir", "contact", "uncontact", "nosplit", "unnosplit", "outlines", "p1span", "unp1span", "p1end", "unp1end", "p1six", "unp1six", "teeth")))]
+        mes = [e for e in mes if isinstance(e, dict) and ("p1path" in e or "pontics" in e or any(e.get(k) for k in ("add", "remove", "relabel", "missed", "drop", "cut", "noreservoir", "blockout", "unblockout", "takeoff", "notbracket", "reservoir", "contact", "uncontact", "nosplit", "unnosplit", "outlines", "p1span", "unp1span", "p1end", "unp1end", "p1six", "unp1six", "teeth")))]
     except Exception:
         mes = []
     # strokes are vertex numbers of the scan file as the page showed it: while the case is waiting or being made, the

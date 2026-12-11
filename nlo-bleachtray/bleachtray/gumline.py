@@ -23,6 +23,9 @@ from scipy.spatial import cKDTree
 
 from .mesh_utils import smooth_field
 
+SPACE_MIN = 2.5       # mm between the tooth in front and the last tooth: from this on it is a space (a tooth gone)
+SURE_BACK = 0.6       # of the points of a last tooth past its allowed length: this share surely tooth and it is crown, not pad
+
 # typical crown heights (mm) by position from the midline: central, lateral, canine, premolars, molars
 CROWN_H = {"upper": [10.5, 9.0, 10.0, 8.0, 7.5, 7.0, 7.0, 7.0], "lower": [9.0, 9.0, 10.5, 8.0, 8.0, 7.0, 7.0, 7.0]}
 AS_STORAGE = r"C:\Users\Public\Documents\Alliedstar\Connect\storage\cases"
@@ -103,6 +106,9 @@ def refine_gumline(mesh, labels, info, A, aux, p_tooth, arch, seed_frac=0.45, se
     d_in = csg.dijkstra(G, indices=np.where(~mask)[0], min_only=True, limit=erode_mm + 0.5)   # depth inside the mask
     seed = np.zeros(n, bool)
     gum = ~cand
+    noseed = np.zeros(n, bool)       # behind the last teeth: left for the crease to decide (no seed is put back there)
+    toothish, gumish = tooth_coloured(mesh, labels, A)
+    sure = (ps > seed_p) & (toothish if toothish is not None else True)     # surely tooth: by the detector and, where the scan has colour, by its colour
     for t, (s, pos) in info.items():
         m = labels == t
         if not m.any():
@@ -129,13 +135,49 @@ def refine_gumline(mesh, labels, info, A, aux, p_tooth, arch, seed_frac=0.45, se
         pp = (V[labels == prev][:, :2] - cents[prev]) @ d
         m0 = np.percentile(pp, 97)
         wprev = m0 - np.percentile(pp, 3)
-        cap = min(wprev + distal_slack, distal_max)
         proj = (V[:, :2] - cents[prev]) @ d
         lat = np.abs((V[:, :2] - cents[prev]) @ np.array([-d[1], d[0]]))
-        zone = (proj > m0 + cap) & (lat < 12.0) & cand
+        # (12/08/2026, the staff's corrected cases: this rule took real back teeth away, two ways.
+        # It measured from the back of the tooth in front - with a space between the two (a tooth gone) the whole last
+        # tooth lay "past the pad" and went to the gum: both 7s of one lower, a lone molar of another. Now the length
+        # runs from where the last tooth itself begins when a space lies in front of it.
+        # And a last tooth longer than the one in front (two lower molars of 13 mm behind 9 mm teeth) lost its back half:
+        # the sure-gum zone began inside the crown and the cut ran through its fissure. Where the detector is sure of
+        # what lies past the length - and, on a colour scan, it is tooth-coloured - that is crown, not pad: the rule
+        # stands aside and the crease decides. On the 27 last teeth of the corrected cases checked, the part past the
+        # length was "surely tooth" on 82-85% of its points for those two molars and on 0-39% for every pad.)
+        own = float(np.percentile(proj[labels == last], 3))      # where the last tooth itself begins
+        space = own - m0 >= SPACE_MIN                             # a space in front of it: a tooth gone
+        start = own if space else m0
+        long_ = distal_max - distal_slack if space else wprev     # (across a space the tooth in front says nothing of this one's length: a molar's)
+        cap = min(long_ + distal_slack, distal_max)
+        zone = (proj > start + cap) & (lat < 12.0) & cand
+        past = zone & (labels == last)
+        if past.sum() >= 150 and sure[past].mean() >= SURE_BACK:
+            continue
         gum |= zone
         seed &= ~zone
-        seed &= ~((labels == last) & (proj > m0 + 0.75 * min(wprev, 10.5)))
+        back = (labels == last) & (proj > start + 0.75 * min(long_, 10.5))
+        seed &= ~back
+        noseed |= back | zone
+    # every tooth of the first pass keeps a seed of its own. The seeds above are the top of each label: where the label
+    # takes in the pad rising behind a last lower molar, the "top" is the pad's, the crown below it got no seed, and the
+    # whole molar went to the gum - a tooth without a seed cannot survive the cut. A tooth left without one is seeded
+    # from its surest points instead (well inside it, the detector sure of them, tooth-coloured where the scan has
+    # colour) - and a "tooth" that is gum-coloured through and through (a pad, a flap) gets none and goes, as before.
+    for t in info:
+        m = labels == t
+        if not m.any() or seed[m].any():
+            continue
+        inner = m & ~gum & ~noseed & (d_in >= erode_mm)
+        if gumish is not None and inner.any() and gumish[inner].mean() > 0.6:
+            continue                                   # gum-coloured: not a tooth
+        ok = inner & (ps > seed_p) & (toothish if toothish is not None else True)
+        if ok.sum() < 20:                              # the detector less sure of this one: its surest third
+            pool = np.where(inner & (ps > 0.6) & (toothish if toothish is not None else True))[0]
+            if len(pool) >= 20:
+                ok = np.zeros(n, bool); ok[pool[ps[pool] >= np.percentile(ps[pool], 67)]] = True
+        seed |= ok
     if not seed.any() or not gum.any():
         return labels, info
     conc = np.maximum(Hs[i], Hs[j])
@@ -417,6 +459,95 @@ def scanner_outline(mesh, raw_vertices, A, first_mask, storage=None, log=print, 
         return None
 
 
+def tooth_coloured(mesh, labels, A, cut=0.5, min_split=0.05):
+    """(tooth-coloured, gum-coloured) per scan point, by this scan's own colours - each None for a scan without colour or
+    one whose gum and tooth colours are too alike to go by. Pinkness is (red - green) / brightness (gum_colour.pink_of);
+    the tooth colour is measured on the labels well inside the teeth, the gum colour well out on the gum."""
+    rgb = mesh.metadata.get("rgb") if getattr(mesh, "metadata", None) else None
+    if rgb is None or len(rgb) != len(labels):
+        return None, None
+    try:
+        from .gum_colour import pink_of
+        V = np.asarray(mesh.vertices); A = A.tocsr(); pink = pink_of(rgb)
+        e = sp.triu(A).tocoo(); cross = (labels[e.row] > 0) != (labels[e.col] > 0)
+        if not cross.any():
+            return None, None
+        d = cKDTree(V[np.unique(np.r_[e.row[cross], e.col[cross]])]).query(V)[0]
+        mt, mg = (labels > 0) & (d > 2.5), (labels == 0) & (d > 1.0)
+        if mt.sum() < 200 or mg.sum() < 200:
+            return None, None
+        tc, gc = float(np.median(pink[mt])), float(np.median(pink[mg]))
+        if gc - tc < min_split:
+            return None, None
+        ps = smooth_field(A, pink, 3)
+        score = (ps - tc) / (gc - tc)               # 0 = this scan's tooth colour, 1 = its gum colour
+        return score < cut, score > 0.75
+    except Exception:  # noqa
+        return None, None
+
+
+def keep_real_teeth(mesh, first, new, A, p_tooth, lost_frac=0.75, min_mm2=6.0, log=print):
+    """The safety net behind the gum-line cut: a tooth of the first pass that the cut took away (three quarters of it or
+    more) gets back the part it lost that is tooth - tooth-coloured on a colour scan, surely tooth by the detector on
+    one without. The staff's corrected cases showed whole last molars and the back halves of first molars going to the
+    gum here; the rule in refine_gumline is put right, and this stands behind it: no real tooth leaves by this step.
+    -> (labels, teeth given back)"""
+    V, F = np.asarray(mesh.vertices), np.asarray(mesh.faces)
+    toothish, _ = tooth_coloured(mesh, first, A)
+    sure = toothish if toothish is not None else (smooth_field(A, p_tooth, 4) > 0.85)
+    area = np.bincount(F.ravel(), weights=np.repeat(np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1) / 6, 3), minlength=len(V))
+    out = new.copy(); back = []
+    G = A.tocsr()
+    for t in np.unique(first[first > 0]):
+        m = first == t
+        lost = m & (new == 0)
+        if lost.sum() < lost_frac * m.sum():
+            continue
+        cand = np.where(lost & sure)[0]
+        if not len(cand):
+            continue
+        nc, comp = csg.connected_components(G[cand][:, cand], directed=False)
+        sz = np.bincount(comp, weights=area[cand], minlength=nc)
+        take = cand[sz[comp] >= min_mm2]
+        if area[take].sum() < 0.5 * area[lost].sum() and area[take].sum() < 15.0:
+            continue                                   # what it lost is mostly gum: the cut was right
+        out[take] = t
+        back.append(int(t))
+    if back:
+        by = "the scan's colour" if toothish is not None else "the detection"
+        log(f"{len(back)} tooth/teeth the gum-line step had cut short or left out put back (what they had lost is tooth, by {by})")
+    return out, back
+
+
+def finish(mesh, labels, aux, log=print):
+    """The finishing steps Virtual Tech runs after the split, in its order (segment_case.py), so both apps split a scan the
+    same way: tooth edges cleaned (teeth_polish: the gum's own rim off the teeth, loose bits and small holes tidied), tooth
+    left to the gum joined to its tooth by the scan's colour (gum_colour.tooth_by_colour: exposed necks, the back of a last
+    molar cut short), and the gum line of every tooth put in the crease by a minimum cut (gum_cut). Each step on its own:
+    one that fails is skipped and the labels it was given go on. -> (labels, report)"""
+    V, F = np.asarray(mesh.vertices), np.asarray(mesh.faces)
+    rep = {}
+    try:
+        from . import teeth_polish as TP
+        labels, r = TP.polish(V, F, labels, aux["Hs"]); rep["edges"] = r
+        log(f"tooth edges cleaned: {r.get('left', 0)} mm2 of gum rim left the teeth, {r.get('loose', 0)} mm2 of loose bits, {r.get('holes', 0)} mm2 of holes filled")
+    except Exception as ex:  # noqa
+        log(f"tooth-edge clean-up skipped: {ex}")
+    rgb = mesh.metadata.get("rgb") if getattr(mesh, "metadata", None) else None
+    if rgb is not None and len(rgb) == len(labels):
+        try:
+            from . import gum_colour
+            labels, r = gum_colour.tooth_by_colour(V, F, labels, gum_colour.pink_of(rgb), log=log); rep["colour"] = r
+        except Exception as ex:  # noqa
+            log(f"teeth by colour skipped: {ex}")
+    try:
+        from . import gum_cut
+        labels, rep["gum_cut"] = gum_cut.gum_line(V, F, labels, aux["Hs"], log=log)
+    except Exception as ex:  # noqa
+        log(f"gum line in the crease skipped: {ex}")
+    return np.asarray(labels), rep
+
+
 def improve(mesh, labels, A, aux, p_tooth, arch, raw_vertices=None, storage=None, use_scanner=True, log=print, wait_until=None):
     """First-pass labels in, improved labels out, plus a small report. Never raises: on any problem the labels that
     came in are returned."""
@@ -428,6 +559,9 @@ def improve(mesh, labels, A, aux, p_tooth, arch, raw_vertices=None, storage=None
         _, _, info = edentulous_gaps(mesh, labels, info, log=quiet)
         info, _ = number_by_type(mesh, labels, info, "lower" if str(arch).startswith("lower") else "upper", log=quiet)
         new, _ = refine_gumline(mesh, labels, info, A, aux, p_tooth, arch)
+        new, back = keep_real_teeth(mesh, labels, new, A, p_tooth, log=log)
+        if back:
+            rep["teeth_put_back"] = len(back)
         n0, n1 = int((labels > 0).sum()), int((new > 0).sum())
         if len(np.unique(new[new > 0])) >= max(1, len(np.unique(labels[labels > 0])) - 2) and n1 > 0.6 * n0:
             rep.update(refined=True, tooth_points_before=n0, tooth_points_after=n1)

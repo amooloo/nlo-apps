@@ -251,6 +251,54 @@ in there, and a case opened seconds before it is uploaded to Tray Maker may not 
 made the old way. Remove it with `Unregister-ScheduledTask -TaskName 'NLO AS Connect maps' -Confirm:$false`.
 (Sharing each PC's `Connect\storage\cases` folder and listing them in `NLO_AS_STORAGE`, `;` between them, also works.)
 
+## Back teeth, and a Spheres step (12/08/2026 - test branch `tray-maker-back-teeth`)
+
+The doctor, 12/08/2026: "use what you built in Virtual Tech to enhance the Tray Maker - staff is running into issues when
+the posterior teeth are not being recognized ... segmentation is generally not 100", and: "a sphere stage would be good to
+identify teeth that we want to include". Replaying the staff's own corrected cases showed where the back teeth went: the
+first pass found them, and the gum-line step (11/15) then took them away.
+
+- **Last teeth no longer leave at the gum-line step** (`gumline.refine_gumline`). Its rule for the pad behind the last
+  tooth ("no longer than the tooth in front, plus a little") measured from the back of the tooth in front: with a space
+  between the two (a tooth gone) the whole last tooth lay "past the pad" and went to the gum - both 7s of one lower, a
+  lone molar of another. The length now runs from where the last tooth itself begins when a space of 2.5 mm or more
+  lies in front of it. And a last tooth longer than the one in front lost its back half (two 13 mm lower molars behind
+  9 mm teeth): where the detector is sure of what lies past the length - and it is tooth-coloured on a colour scan -
+  the rule stands aside and the crease decides (that part was "surely tooth" on 82-85% of its points for those two
+  molars, on 0-39% for every pad among the 27 last teeth checked).
+- **Every tooth keeps a seed.** The cut keeps a tooth only where it has a sure "this is crown" seed; the seeds were the
+  top of each label, and where a last lower molar's label took in the pad rising behind it, the top was the pad's - the
+  crown got none and the whole molar went. A tooth left without a seed is now seeded from its surest points (well
+  inside it, tooth-coloured on a colour scan); one that is gum-coloured through and through gets none and still goes.
+- **A safety net** (`gumline.keep_real_teeth`): a tooth the cut took away (three quarters of it or more) gets back what
+  it lost that is tooth (by the scan's colour; by the detection on a scan without colour). The log says so.
+- **The split fix Virtual Tech has had since 11/18** (`segment.arch_boundaries`): a sliver at the very end of the arch
+  could throw away the real contact one tooth further in, over and over, until a whole side of back teeth was one
+  tooth (in the log: "merge 4.0 mm segment at s=-50.0" again and again). This one applies to Phase I cases too.
+- **Spheres** - a new tool on the Segmentation tab (Virtual Tech's spheres; `seed_split.claim`): every tooth the app
+  found carries a white sphere. Shift-click a tooth that has none (left plain): a green sphere, and Apply finds that
+  whole tooth from it, down to the gum line - no painting. Shift-click a tooth that has one: its sphere turns red and
+  Apply leaves that tooth out (a wisdom tooth half through, a tooth the tray is not to cover). Click again to take
+  either back; the log says what each did ("missed-tooth dots: 1 of 1 found a tooth there", "spheres: 1 tooth left out").
+- **Virtual Tech's finishing steps are in, but off** (`gumline.finish`; `teeth_polish.py`, `gum_colour.py`, `gum_cut.py`
+  copied over unchanged): tooth edges cleaned, tooth left to the gum joined by colour, the gum line put in the crease.
+  On the staff's cases they moved gum lines the staff had accepted (a median 0.05 mm, 90% of the line under 0.2 mm),
+  and "tooth by colour" took pale gum beside two molars for tooth - so they wait for the doctor's word.
+  `NLO_VT_FINISH=1` on a PC switches them on. Permanent dentition only.
+- **A tooth behind a long space stays on the model** (the doctor's case of 12/08/2026: a lone lower molar behind two
+  missing teeth, painted in by the staff, and the model still stopped at the space with the beam pointing at nothing -
+  "the gum line came out in 2 pieces and only the longest was used"). The ridge band that carries the trim line
+  across a space (`segment.edentulous_gaps`) took the top 2 mm under the ridge's highest point: on a resorbed saddle the
+  middle fell out and the band came in two halves. It now follows the crest station by station. Behind it, islands of
+  teeth still apart are joined along the ridge by a longer bridge (`pipeline.LONG_SPACE_MAX`, 24 mm), so a tooth that
+  is labelled is never dropped from the model for standing alone.
+- **`tools/test_lessons_teeth.py`** replays every corrected lesson under `training/` through today's split and counts
+  the teeth not found, cut short, run together and not-a-tooth against what the staff sent. Run it after any change to
+  the split. On the 14 permanent-dentition arches checked while this was made (194 teeth): real teeth taken away by the
+  gum-line step 3 -> 0, cut in half 4 -> 2 (the two left are not at the back), gum lines the staff had accepted
+  unchanged. One "tooth" the staff had left out is kept now: a lone molar behind a long space - a real tooth; a red
+  sphere takes it out when the tray is not to cover it.
+
 ## Printing (print folder + PreForm)
 
 Two things leave the app when a case is **sent**:
