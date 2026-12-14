@@ -97,12 +97,19 @@
 //      a name, chart #, date, note or picture, and anything date-, phone- or ID-shaped is scrubbed here anyway.
 //      Out: {ok, summary, findings[], check[]}. Nothing is cached or stored; only counts are logged. Counts toward the
 //      per-minute limit and the daily cap like a question. Deploy this BEFORE using the button in the X-Ray Reader.
+// v2.8.1 (14 Dec 2026, Claude for Dr. A): NEW ROUTES POST /kb-search and POST /kb-section, read-only and keyed.
+//      They let NLO Connect (Dr. A's Claude connector) read the same live manual AISA answers from, so Claude's
+//      answers follow the current protocols with no copy to keep up to date. Header X-KB-Key must match the
+//      secret KB_READ_KEY (or the admin key). /kb-search {query} → the passages AISA's own search picks (no
+//      Gemini call, not counted toward the daily cap). /kb-section {section?, offset?} → the list of sections,
+//      or one section's text in pages of ~30,000 characters. Only lengths and timings are logged, never the query.
+//      Set KB_READ_KEY in Settings → Variables and Secrets before these work; until then they answer 503.
 // Earlier history: v2.3 (KB version visibility), v2.2 (follow-up-aware
 // search, /health), v2.1 (/purge-stale, polite deletes, CORS exact
 // match), v2.0 (streaming, answer cache).
 // ====================================================================
 
-const WORKER_VERSION = '2.8.0';
+const WORKER_VERSION = '2.8.1';
 
 // ---------- Model (fallback — the live choice is saved from the portal) ----------
 const MODEL = 'gemini-3.8-flash';
@@ -187,6 +194,16 @@ export default {
       // NLO X-Ray Reader's "AI summary": one tracing's numbers → a paragraph for the chart (public like /ask; never stored or logged)
       if (path === '/ceph-summary' && request.method === 'POST') {
         return await handleCephSummary(request, env, ctx, origin);
+      }
+
+      // ---------- Read-only manual access for NLO Connect (X-KB-Key header) ----------
+      if ((path === '/kb-search' || path === '/kb-section') && request.method === 'POST') {
+        const auth = checkKbKey(request, env);
+        if (auth === 'unset') return jsonResponse({ error: 'KB_READ_KEY is not set on this worker yet.' }, 503, origin);
+        if (!auth) return jsonResponse({ error: 'Unauthorized: send the KB read key in the X-KB-Key header.' }, 401, origin);
+        if (rateLimit(request)) return jsonResponse({ error: 'Too many requests, please wait a moment.' }, 429, origin);
+        if ((parseInt(request.headers.get('Content-Length') || '0', 10) || 0) > 20000) return jsonResponse({ error: 'Request too large' }, 413, origin);
+        return path === '/kb-search' ? await handleKbSearch(request, env, ctx, origin) : await handleKbSection(request, env, ctx, origin);
       }
 
       // ---------- Admin (X-Admin-Key header only) ----------
@@ -1504,6 +1521,23 @@ function checkAdmin(request, env) {
   return !!storedKey && !!authKey && authKey === storedKey;
 }
 
+// Constant-time-ish compare for the KB read key (also accepts the admin key).
+function safeEq(a, b) {
+  a = String(a || ''); b = String(b || '');
+  if (!a || !b || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function checkKbKey(request, env) {
+  const sent = request.headers.get('X-KB-Key') || '';
+  const kbKey = env.KB_READ_KEY || env['KB-READ-KEY'] || '';
+  const adminKey = env['ADMIN-KEY'] || env['ADMIN_KEY'] || '';
+  if (!kbKey && !adminKey) return 'unset';
+  if (!sent) return kbKey ? false : 'unset';
+  return safeEq(sent, kbKey) || safeEq(sent, adminKey);
+}
+
 function rateLimit(request) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const now = Date.now();
@@ -2217,4 +2251,123 @@ async function handleCephSummary(request, env, ctx, origin) {
   if (!out.summary) return jsonResponse({ ok: false, error: 'The AI sent back nothing. Try again.' }, 502, origin);
   logEvent(ctx, { evt: 'ceph', ok: true, ...stats, words: out.summary.split(' ').length, findings: out.findings.length, checks: out.check.length, model: live.model, ms: Date.now() - t0 });
   return jsonResponse({ ok: true, summary: out.summary, findings: out.findings, check: out.check }, 200, origin);
+}
+
+// ====================================================================
+// READ-ONLY MANUAL ACCESS (/kb-search, /kb-section) for NLO Connect
+// ====================================================================
+function kbBody(text) {
+  return String(text || '').replace(/^\[[^\]\n]{1,300}\]\s*/, '').trim();
+}
+function kbTop(path) {
+  return String(path || '').split(' › ')[0].trim();
+}
+async function kbMeta(env) {
+  let v = null;
+  try { v = await getKbVersion(env); } catch (e) {}
+  return { version: (v && v.version) || null, lastUpdated: (v && v.lastUpdated) || null, trainedAt: (v && v.trainedAt) || null };
+}
+
+async function handleKbSearch(request, env, ctx, origin) {
+  const t0 = Date.now();
+  let body;
+  try { body = await request.json(); } catch (e) { return jsonResponse({ error: 'Invalid JSON body' }, 400, origin); }
+  const query = String((body && body.query) || '').replace(/\s+/g, ' ').trim();
+  if (!query) return jsonResponse({ error: 'Send {"query": "..."}.' }, 400, origin);
+  if (query.length > 500) return jsonResponse({ error: 'Query is over 500 characters.' }, 400, origin);
+  const r = await retrieve({ question: query, history: [] }, env);
+  const excerpts = (r.chosen || []).map(c => ({
+    section: c.path || pathOf(c.text) || '',
+    text: kbBody(c.text),
+    score: typeof c.rr === 'number' ? Math.round(c.rr * 1000) / 1000 : null,
+    exact: !!c.exact,
+    followsPrevious: !!c.neighbor
+  })).filter(e => e.text);
+  logEvent(ctx, { ev: 'kb_search', qlen: query.length, n: excerpts.length, top: r.topScore, low: !!r.lowConfidence, ms: Date.now() - t0 });
+  return jsonResponse({
+    kb: await kbMeta(env), worker: WORKER_VERSION,
+    lowConfidence: !!r.lowConfidence, degraded: !!r.degraded, spellFixed: r.spellFixed || null,
+    sources: r.sources || [], excerpts
+  }, 200, origin);
+}
+
+// All chunks of the live index, in manual order: [{path, text}]
+async function kbAllChunks(env) {
+  const idx = await getIndexState(env);
+  const out = [];
+  for (const label of idx.fileIndex) {
+    const rec = idx.labels[label];
+    if (!rec) continue;
+    const arr = await getChunkStore(env, label, rec.gen);
+    if (!Array.isArray(arr)) continue;
+    for (const t of arr) out.push({ label, path: pathOf(t), text: t });
+  }
+  return out;
+}
+
+function kbSectionMatches(want, top) {
+  const w = String(want || '').trim().toLowerCase().replace(/^§\s*/, '').replace(/^section\s+/, '');
+  if (!w) return false;
+  const t = top.toLowerCase();
+  const num = t.match(/^section\s+([0-9]+[a-z]?)\b/);
+  if (/^[0-9]+[a-z]?$/.test(w)) return !!num && num[1] === w;
+  return t.includes(w);
+}
+
+async function handleKbSection(request, env, ctx, origin) {
+  const t0 = Date.now();
+  let body;
+  try { body = await request.json(); } catch (e) { body = {}; }
+  const want = String((body && body.section) || '').trim().slice(0, 200);
+  const offset = Math.max(0, parseInt((body && body.offset) || 0, 10) || 0);
+  const all = await kbAllChunks(env);
+  if (!all.length) return jsonResponse({ error: 'The manual is not indexed on this worker.' }, 503, origin);
+  const meta = await kbMeta(env);
+
+  // Ordered list of top-level sections with chunk counts.
+  const order = []; const counts = {};
+  for (const c of all) {
+    const top = kbTop(c.path) || '(untitled)';
+    if (!(top in counts)) { counts[top] = 0; order.push(top); }
+    counts[top]++;
+  }
+  if (!want) {
+    logEvent(ctx, { ev: 'kb_section_list', n: order.length, ms: Date.now() - t0 });
+    return jsonResponse({ kb: meta, worker: WORKER_VERSION, sections: order.map(s => ({ section: s, parts: counts[s] })) }, 200, origin);
+  }
+  let hits = order.filter(s => kbSectionMatches(want, s));
+  if (!hits.length) {
+    // Fall back to sub-sections (e.g. an SOP name inside a section)
+    const sub = [];
+    for (const c of all) if (c.path && c.path.toLowerCase().includes(want.toLowerCase()) && !sub.includes(c.path)) sub.push(c.path);
+    if (sub.length === 1) hits = sub;
+    else if (sub.length > 1) {
+      const tops = [...new Set(sub.map(kbTop))];
+      if (tops.length === 1) hits = [sub[0]];
+      else return jsonResponse({ kb: meta, worker: WORKER_VERSION, ambiguous: true, error: 'More than one part of the manual matches. Pick one.', choices: sub.slice(0, 25) }, 200, origin);
+    }
+  }
+  if (!hits.length) return jsonResponse({ kb: meta, worker: WORKER_VERSION, error: 'No section matches "' + want + '".', sections: order }, 404, origin);
+  if (hits.length > 1) return jsonResponse({ kb: meta, worker: WORKER_VERSION, ambiguous: true, error: 'More than one section matches. Pick one.', choices: hits }, 200, origin);
+  const target = hits[0];
+  const isTop = order.includes(target);
+  const parts = all.filter(c => isTop ? kbTop(c.path) === target : c.path === target);
+
+  // Join chunk bodies, dropping a first paragraph that repeats the end of the one before (chunk overlap).
+  let text = ''; let prevLast = '';
+  let lastSub = '';
+  for (const c of parts) {
+    let b = kbBody(c.text);
+    const paras = b.split(/\n{2,}/);
+    if (prevLast && paras.length > 1 && paras[0].trim() === prevLast) paras.shift();
+    prevLast = paras.length ? paras[paras.length - 1].trim() : '';
+    b = paras.join('\n\n');
+    if (c.path && c.path !== lastSub && c.path !== target) { text += (text ? '\n\n' : '') + '## ' + c.path; lastSub = c.path; }
+    text += (text ? '\n\n' : '') + b;
+  }
+  const PAGE = 30000;
+  const page = text.slice(offset, offset + PAGE);
+  const next = offset + PAGE < text.length ? offset + PAGE : null;
+  logEvent(ctx, { ev: 'kb_section', len: page.length, total: text.length, ms: Date.now() - t0 });
+  return jsonResponse({ kb: meta, worker: WORKER_VERSION, section: target, offset, totalChars: text.length, nextOffset: next, text: page }, 200, origin);
 }

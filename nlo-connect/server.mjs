@@ -32,6 +32,8 @@ export function loadConfig(env = process.env) {
     rptKey: JSON.parse(need('RPT_KEY')), // {kid, pub, priv} - NLO Connect's own key pair (meta/rptKey holds the public half)
     tokenVer: Number(env.TOKEN_VERSION || 1), // raise it to sign out every connection at once
     tz: env.TZ_OFFICE || 'America/New_York',
+    aisaUrl: (env.AISA_URL || 'https://aisa-worker.akhavan-ak.workers.dev').replace(/\/+$/, ''), // AISA's worker: the live office manual
+    aisaKey: env.AISA_KB_KEY || '', // the worker's KB_READ_KEY (read-only manual access)
     redirects: (env.REDIRECTS || 'https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback').split(',').map(s => s.trim()).filter(Boolean),
   };
 }
@@ -497,6 +499,28 @@ export function makeApp(cfg, store, opts = {}) {
       followUps: (act.followUps || []).filter(m), resolvedLast30Days: (act.resolvedLast30Days || []).filter(m) });
   });
 
+  /* ----- AISA: the office manual, read live from AISA's worker (read only) ----- */
+  const aisa = async (route, body) => {
+    if (!cfg.aisaKey) return { error: 'The AISA manual is not connected yet: AISA_KB_KEY is not set on NLO Connect (run deploy.sh, then add the same key to the AISA worker as KB_READ_KEY).' };
+    let r;
+    try { r = await fetchFn(cfg.aisaUrl + route, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-KB-Key': cfg.aisaKey }, body: JSON.stringify(body || {}) }); }
+    catch (e) { return { error: 'Could not reach AISA: ' + ((e && e.message) || e) }; }
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (r.status === 401) return { error: 'AISA refused the key: the AISA worker\'s KB_READ_KEY must match NLO Connect\'s AISA_KB_KEY.' };
+    if (r.status === 404 && j && j.error && !j.sections) return { error: 'AISA does not have the read-only manual routes yet: paste the new aisa-worker.js (2.8.1 or later) into Cloudflare.' };
+    if (!r.ok && !(j && (j.sections || j.choices))) return { error: (j && j.error) || ('AISA answered ' + r.status) };
+    return j;
+  };
+  tool('kb_search', 'Search the NLO office manual (the AISA knowledge base the staff use, read live, so always the current version) for how the office does things: A/R and collections steps, payment plans, insurance, scheduling, front desk and clinical protocols, SOPs, policies, fees, phone scripts. Returns the manual\'s own passages with their section names, plus the manual version. Quote or follow the passages and name the section; if lowConfidence is true, say the manual may not cover it. Read only.', {
+    query: S('What to look up, in plain words (up to 500 characters)')
+  }, ['query'], async a => {
+    const q = String(a.query || '').trim(); if (!q) return { error: 'Say what to look up.' };
+    return aisa('/kb-search', { query: q.slice(0, 500) });
+  });
+  tool('kb_section', 'Read a whole section of the NLO office manual (AISA knowledge base, live) when a search passage is not enough. With no section, lists the manual\'s sections. Section by number ("14"), name ("Collections Protocol") or sub-section name. Long sections come in pages: pass nextOffset as offset for the next page. Read only.', {
+    section: S('Section number or name (optional; leave out to list sections)'), offset: { type: 'integer', minimum: 0, description: 'Where to continue a long section (nextOffset from the last page)' }
+  }, [], async a => aisa('/kb-section', { section: String(a.section || '').trim(), offset: a.offset || 0 }));
+
   /* ----- MCP over Streamable HTTP (JSON responses) ----- */
   const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
   async function rpc(m, user) {
@@ -505,7 +529,7 @@ export function makeApp(cfg, store, opts = {}) {
     if (m.id === undefined) return null; // a notification
     if (m.method === 'initialize') return ok({ protocolVersion: VERSIONS.includes(m.params && m.params.protocolVersion) ? m.params.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: 'nlo-connect', version: '1.0.0' },
-      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar and NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity). Patients are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Changes go into NLO Cases when it is open on an office computer.' });
+      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity) and the AISA office manual (read only). Patients are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: T.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })) });
     if (m.method === 'tools/call') {

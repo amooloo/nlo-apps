@@ -29,7 +29,9 @@ have() { gcloud secrets describe "$1" >/dev/null 2>&1; }
 have nlo-connect-rpt-key || node setup-keys.mjs rpt | gcloud secrets create nlo-connect-rpt-key --data-file=- --replication-policy=automatic
 have nlo-connect-signing-key || node setup-keys.mjs signing | gcloud secrets create nlo-connect-signing-key --data-file=- --replication-policy=automatic
 if ! have nlo-connect-google-secret; then read -rsp "OAuth client secret (not shown): " GS; echo; printf '%s' "$GS" | gcloud secrets create nlo-connect-google-secret --data-file=- --replication-policy=automatic; unset GS; fi
-for s in nlo-connect-rpt-key nlo-connect-signing-key nlo-connect-google-secret; do
+# the read key for AISA's office manual (the same value goes into the AISA worker as KB_READ_KEY; see the end)
+have nlo-connect-aisa-key || node -e "process.stdout.write(require('crypto').randomBytes(36).toString('base64url'))" | gcloud secrets create nlo-connect-aisa-key --data-file=- --replication-policy=automatic
+for s in nlo-connect-rpt-key nlo-connect-signing-key nlo-connect-google-secret nlo-connect-aisa-key; do
   gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$SA" --role roles/secretmanager.secretAccessor >/dev/null
 done
 
@@ -38,7 +40,11 @@ RPT_KEY=$(gcloud secrets versions access latest --secret nlo-connect-rpt-key) AC
 
 gcloud run deploy "$SVC" --source . --region "$REGION" --service-account "$SA" --max-instances 1 --min-instances 0 --allow-unauthenticated \
   --set-env-vars "PROJECT_ID=$PROJECT,PUBLIC_URL=$URL,ALLOW_EMAILS=$EMAIL,GOOGLE_CLIENT_ID=$CID" \
-  --set-secrets "GOOGLE_CLIENT_SECRET=nlo-connect-google-secret:latest,SIGNING_KEY=nlo-connect-signing-key:latest,RPT_KEY=nlo-connect-rpt-key:latest"
+  --set-secrets "GOOGLE_CLIENT_SECRET=nlo-connect-google-secret:latest,SIGNING_KEY=nlo-connect-signing-key:latest,RPT_KEY=nlo-connect-rpt-key:latest,AISA_KB_KEY=nlo-connect-aisa-key:latest"
 echo
 echo "Done. In Claude: Settings > add a custom connector with this address:"
 echo "  $URL/mcp"
+echo
+echo "AISA office manual: if you haven't yet, add the AISA read key to the AISA worker in Cloudflare"
+echo "(Workers > aisa-worker > Settings > Variables and Secrets > Add, type Secret, name KB_READ_KEY)."
+echo "To show the key to copy:  gcloud secrets versions access latest --secret nlo-connect-aisa-key; echo"
