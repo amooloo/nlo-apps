@@ -45,7 +45,7 @@ delivery for this patient … you're not gonna do anything that is like irrevers
    `https://nlo-connect-1050188201609.us-east1.run.app/oauth/google`. Keep the client ID and secret for step 2.
 2. **Deploy.** Open Cloud Shell in the same project, then:
    `git clone https://github.com/amooloo/nlo-apps && cd nlo-apps/nlo-connect && git checkout nlo-connect && ./deploy.sh`
-3. **Publish the new rules.** Open NLO Cases as the owner → Team & security → "One-time update: security rules" → copy,
+3. **Publish the new rules.** Merge the `nlo-connect` branch so the new NLO Cases page is live, then open NLO Cases as the owner → Team & security → "One-time update: security rules" → copy,
    publish, Check again. From then on every save writes its report copy, and your app writes the copies for every open case.
 4. **Add it to Claude.** Settings → add a custom connector with the address
    `https://nlo-connect-1050188201609.us-east1.run.app/mcp`, then sign in with your Google account.
