@@ -57,6 +57,16 @@ const store = {
   async list(col) { return [...db].filter(([k]) => k.startsWith(col + '/') && k.split('/').length === 2).map(([k, v]) => ({ id: k.split('/')[1], data: structuredClone(v) })); },
   async create(col, id, data, tf = []) { const k = col + '/' + id; if (db.has(k)) throw new Error('exists'); const d = structuredClone(data); tf.forEach(f => { d[f] = Date.now(); }); db.set(k, d); },
   async since(col, f, ms) { return (await this.list(col)).filter(d => d.data[f] >= ms); },
+  async commit(writes) { // all or nothing, preconditions first (as Firestore's :commit)
+    const bad = () => { const e = new Error('firestore 400'); e.status = 400; return e; };
+    for (const w of writes) { const has = db.has(w.path); if ((w.updateTime && (!has || w.updateTime !== 't' + (ver.get(w.path) || 0))) || (w.exists === true && !has) || (w.exists === false && has)) throw bad(); }
+    return writes.map(w => {
+      let d = w.mask ? structuredClone(db.get(w.path) || {}) : structuredClone(w.data || {});
+      if (w.mask) w.mask.forEach(f => { const k = f.split('.').map(x => x.replace(/^`|`$/g, '')); let src = w.data, dst = d; for (let i = 0; i < k.length - 1; i++) { src = src[k[i]]; dst = dst[k[i]] = dst[k[i]] || {}; } dst[k.at(-1)] = structuredClone(src[k.at(-1)]); });
+      (w.serverTime || []).forEach(f => { d[f] = Date.now(); }); Object.keys(w.inc || {}).forEach(f => { d[f] = (Number(d[f]) || 0) + w.inc[f]; });
+      db.set(w.path, d); ver.set(w.path, ++tick); return 't' + tick;
+    });
+  },
 };
 const putReport = async (id, body) => { const box = await AppCrypto.sealTo(kp.pub, TE.encode(JSON.stringify(Object.assign({ v: 1, case: id }, body))), 'rpt:' + id); db.set('rpt/' + id, { kid: 'k1', epk: box.epk, iv: box.iv, ct: box.ct, at: Date.now() }); };
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
@@ -271,5 +281,127 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   assert.equal(kt.length, 2); assert.ok(kt.every(x => x.annotations.readOnlyHint === true));
   assert.match((await call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })).instructions, /kb_search/);
   ok('AISA manual: live search and sections through the key, read only; clear errors when the key is missing or wrong');
+}
+{ // NLO Inventory: the cart, the order email and "It's ordered", checked against the Inventory app's own code (run here as the page runs it)
+  const invSrc = repo + 'nlo-inventory-src/src/';
+  const appCode = ['core.js', 'units.js', 'who.js', 'ops.js', 'marislist.js', 'cart.js'].map(f => fs.readFileSync(invSrc + f, 'utf8')).join('\n;\n');
+  const runApp = (st) => {
+    const ctx = vm.createContext({ console, navigator: { userAgent: '' }, window: {}, document: { querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() { } }, localStorage: { getItem() { return null; }, setItem() { } }, setTimeout, clearTimeout, Intl, Date, Math, JSON, structuredClone });
+    vm.runInContext(appCode + '\nfunction vendorByName(n) { if (!n) return null; return S.D.vendors.find(v => v.name === n) || S.D.vendors.find(v => vendorNamesSimilar(v.name, n)) || null; }\nfunction itemById(id) { return S.D.items.find(i => i.id === id) || null; }\nthis.A = { S, setB: b => { B = b; } };', ctx);
+    const A = ctx.A, alerts = [];
+    A.S.D.vendors = st.vendors; A.S.D.items = st.items; A.S.D.cart = st.lines; A.S.D.cartOk = st.ok; A.S.ml.info = st.ml;
+    A.setB({ me: { staffId: 'own', role: 'owner', name: 'Amir Akhavan' }, isOwner: () => true, alert: e => alerts.push(...e), patchItems: async () => { },
+      cart: async fn => { const list = structuredClone(st.lines).map(x => ctx.withLineId(x)), ok = structuredClone(st.ok), also = {}; const next = fn(list, ok, also); if (next === undefined) return;
+        const live = new Set(next.map(c => c.lineId)); Object.keys(ok).forEach(k => { if (!live.has(k)) delete ok[k]; }); st.lines = JSON.parse(JSON.stringify(next)); st.ok = ok; st.orders = also.orders || []; A.S.D.cart = st.lines; A.S.D.cartOk = st.ok; } });
+    return { ctx, st, alerts };
+  };
+  const ISO = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g;
+  const norm = (lines, ok) => { const ls = structuredClone(lines).sort((a, b) => (a.itemId + a.qty).localeCompare(b.itemId + b.qty)), map = {}; ls.forEach((c, i) => { map[c.lineId] = 'L' + i; c.lineId = 'L' + i; });
+    const o = {}; Object.keys(ok || {}).forEach(k => { o[map[k] || k] = ok[k]; }); return JSON.parse(JSON.stringify({ lines: ls, ok: o }).replace(ISO, 'T')); };
+  const normOrder = o => { const x = JSON.parse(JSON.stringify(o).replace(ISO, 'T')); delete x.id; delete x.up; delete x.upBy; delete x.dateOrdered; return x; };
+
+  const items = [{ id: 'g1', name: 'Nitrile gloves M', unit: 'box', buyUnit: 'case', perBuy: 10, qty: 3, min: 10, sources: [{ vendor: 'Patterson Dental', sku: '123-4567', price: 8.5 }, { vendor: 'Henry Schein', sku: 'HS-9', price: 9 }] },
+    { id: 'b1', name: 'Bite wings', unit: 'pack', sku: 'BW1', price: 12.25, src: 'https://www.pattersondental.com/item/x', qty: 1, min: 2 }];
+  const vendors = [{ id: 'v1', name: 'Patterson Dental', acct: '020-001454', rep: 'Shannon Becker', repEmail: 'shannon@example.com', email: 'orders@example.com' }, { id: 'v2', name: 'Henry Schein', email: 'hs@example.com' }];
+  const ml = { vendors: [{ id: 'm1', name: 'Patterson', say: true }, { id: 'm2', name: 'Henry Schein' }] };
+  const kimLine = { lineId: 'c-old1', itemId: 'b1', name: 'Bite wings', sku: 'BW1', vendor: 'Patterson Dental', price: 12.25, unit: 'pack', qty: 2, addedBy: 'Kim R.', addedById: 's2', addedAt: '2026-12-13T15:00:00.000Z' };
+  items.forEach(i => db.set('invItems/' + i.id, structuredClone(i))); vendors.forEach(v => db.set('invVendors/' + v.id, structuredClone(v)));
+  db.set('invMl/info', structuredClone(ml)); db.set('invState/settings', { alertsOn: true }); db.set('invState/rev', { n: 41 });
+  db.set('invState/cart', { lines: [structuredClone(kimLine)], ok: {} });
+  db.set('roster/own', { name: 'Amir Akhavan', active: true, role: 'owner' });
+  const app = runApp({ lines: [structuredClone(kimLine)], ok: {}, items: structuredClone(items), vendors: structuredClone(vendors), ml: structuredClone(ml) });
+
+  assert.match((await call('tools/call', { name: 'cart_add', arguments: { item: 'g1', qty: 2, confirmed: true } })).content[0].text, /old database/); // (not moved over yet)
+  db.set('invMeta/moved', { at: 1, from: 'nlo-inventory' });
+  assert.match((await tool('cart_add', { item: 'g1', qty: 2, confirmed: false })).error, /confirm/);
+  assert.equal(db.get('invState/cart').lines.length, 1);
+  const a1 = await tool('cart_add', { item: 'g1', qty: 2, confirmed: true });
+  assert.match(a1.done, /Put 2 cases of Nitrile gloves M in the cart, from Patterson Dental/); assert.equal(a1.line.price, 85); assert.equal(a1.line.okByDrA, true);
+  await app.ctx.cartAdd(app.ctx.itemById('g1'), 2);
+  assert.deepEqual(norm(db.get('invState/cart').lines, db.get('invState/cart').ok), norm(app.st.lines, app.st.ok));
+  const a2 = await tool('cart_add', { item: 'g1', qty: 1, confirmed: true }); assert.match(a2.done, /now 3 cases/);
+  await app.ctx.cartAdd(app.ctx.itemById('g1'), 1);
+  assert.deepEqual(norm(db.get('invState/cart').lines, db.get('invState/cart').ok), norm(app.st.lines, app.st.ok));
+  assert.equal(db.get('invState/rev').n, 43); assert.equal(db.get('invState/cart').upBy, 'own'); assert.ok(db.get('invState/cart').up);
+  // the app itself sees Dr. A's OK on Claude's line, and none on Kim's
+  { const c = db.get('invState/cart'); assert.ok(app.ctx.okOf(c.lines.find(x => x.itemId === 'g1'), c.ok)); assert.equal(app.ctx.okOf(c.lines.find(x => x.itemId === 'b1'), c.ok), null); }
+  assert.match((await tool('cart_add', { item: 'g1', qty: 1, vendor: 'Henry Schein', confirmed: true })).error, /already in the cart from Patterson/);
+  assert.match((await tool('cart_add', { item: 'g1', qty: 1, vendor: 'Ormco', confirmed: true })).error, /not set up with that vendor/);
+  assert.match((await tool('cart_add', { item: 'nope', qty: 1, confirmed: true })).error, /No supply/);
+  ok('cart_add: only with confirmed, as Dr. A (his OK on), the same lines and OKs the app\'s own Add to cart makes');
+
+  const sr = (await tool('inventory_search', { q: 'nitrile' })).items; assert.equal(sr.length, 1); assert.equal(sr[0].id, 'g1'); assert.equal(sr[0].inCart, 3); assert.equal(sr[0].boughtIn, 'case of 10 boxes'); assert.equal(sr[0].sources[1].pricePerBuyUnit, 90);
+  assert.equal((await tool('inventory_search', { q: 'HS-9' })).items[0].id, 'g1');
+  const ct = await tool('inventory_cart'); assert.equal(ct.vendors.length, 1); assert.equal(ct.vendors[0].orderEmail, 'shannon@example.com'); assert.equal(ct.vendors[0].total, 279.5);
+  assert.deepEqual(ct.vendors[0].lines.map(l => [l.name, l.okByDrA]).sort(), [['Bite wings', false], ['Nitrile gloves M', true]]);
+  const em = await tool('order_email', { vendor: 'patterson' });
+  assert.equal(em.to, 'shannon@example.com'); assert.equal(em.subject, 'Order — Next Level Orthodontics (acct 020-001454)'); assert.equal(em.total, 279.5);
+  app.st.lines = structuredClone(db.get('invState/cart').lines); app.st.ok = structuredClone(db.get('invState/cart').ok); app.ctx.A.S.D.cart = app.st.lines; app.ctx.A.S.D.cartOk = app.st.ok;
+  const appText = app.ctx.orderText('Patterson Dental', app.st.lines.filter(c => c.vendor === 'Patterson Dental'), { owner: true, name: 'Amir Akhavan' });
+  assert.equal(em.body, appText);
+  assert.match(em.body, /^Hello Shannon,/); assert.match(em.body, /Mari’s List pricing/); assert.match(em.body, /Dr\. Amir Akhavan, Next Level Orthodontics$/);
+  const appLinks = app.ctx.placeLinks('Patterson Dental', app.st.lines, { owner: true, name: 'Amir Akhavan' }); assert.ok(appLinks.mailto.startsWith('mailto:shannon@example.com?subject=' + encodeURIComponent(em.subject) + '&body=' + encodeURIComponent(em.body)));
+  const em1 = await tool('order_email', { vendor: 'Patterson Dental', lines: [em.lines.find(l => l.name === 'Bite wings').lineId] }); assert.equal(em1.lines.length, 1); assert.equal(em1.total, 24.5);
+  assert.match((await tool('order_email', { vendor: 'Ormco' })).error, /No cart lines/);
+  ok('order_email: word for word the email the app\'s Email button writes (to, subject, body, Mari\'s List line, signed Dr. Amir Akhavan), and sends nothing');
+
+  const before = structuredClone(db.get('invState/cart'));
+  const snapArgs = em.lines.map(l => ({ lineId: l.lineId, qty: l.name === 'Bite wings' ? 1 : l.qty }));
+  assert.match((await tool('mark_ordered', { vendor: 'Patterson Dental', lines: snapArgs, confirmed: false })).error, /confirmed/);
+  assert.match((await tool('mark_ordered', { vendor: 'Patterson Dental', lines: [{ lineId: snapArgs[0].lineId, qty: 99 }], confirmed: true })).error, /in the cart now/);
+  const realCommit = store.commit; store.commit = async () => { const e = new Error('firestore 400'); e.status = 400; throw e; };
+  assert.match((await tool('mark_ordered', { vendor: 'Patterson Dental', lines: snapArgs, confirmed: true })).error, /changed the cart a moment ago/); store.commit = realCommit;
+  assert.deepEqual(db.get('invState/cart'), before);
+  const mo = await tool('mark_ordered', { vendor: 'Patterson Dental', lines: snapArgs, orderNumber: ' PO-77 ', confirmed: true });
+  assert.equal(mo.status, 'open'); assert.equal(mo.total, 267.25); assert.equal(mo.leftInCart, 1); assert.match(mo.done, /Marked ordered from Patterson Dental by email: 1 pack Bite wings; 3 cases Nitrile gloves M/);
+  const order = db.get('invOrders/' + mo.order); assert.equal(order.dateOrdered, today); assert.equal(order.orderedBy, 'Dr. A'); assert.equal(order.orderedById, 'own'); assert.equal(order.method, 'email'); assert.equal(order.orderNumber, 'PO-77');
+  // the app's own placeOrder with the same lines makes the same order, leaves the same cart and sends the same alert
+  const snap = app.ctx.placeSnap(app.st.lines).map(x => { const y = Object.assign({}, x); if (y.itemId === 'b1') { y.qty = 1; y.okd = app.ctx.okOf(y, app.st.ok); } return y; });
+  const appOrder = await app.ctx.placeOrder('Patterson Dental', snap, { method: 'email', orderNumber: ' PO-77 ' });
+  assert.deepEqual(normOrder(order), normOrder(JSON.parse(JSON.stringify(appOrder))));
+  assert.deepEqual(norm(db.get('invState/cart').lines, db.get('invState/cart').ok), norm(app.st.lines, app.st.ok));
+  const al = [...db].filter(([k]) => k.startsWith('invAlerts/')).map(([, v]) => v); assert.equal(al.length, 1);
+  const x1 = Object.assign({}, al[0]), x2 = JSON.parse(JSON.stringify(app.alerts.find(e => e.t === 'ordered'))); [x1, x2].forEach(x => { delete x.at; delete x.id; delete x.up; delete x.upBy; delete x.ordered; }); assert.deepEqual(x1, x2);
+  assert.equal(db.get('invItems/g1').lastOrderedVendorId, 'Patterson Dental'); assert.equal(db.get('invItems/g1').name, 'Nitrile gloves M'); assert.equal(db.get('invItems/g1').qty, 3); // (stock untouched)
+  assert.equal(db.get('invState/rev').n, 44);
+  assert.equal((await tool('inventory_orders')).orders.find(o => o.id === mo.order).orderNumber, 'PO-77');
+  ok('mark_ordered: only with confirmed; the same order, cart and alert as the app\'s "It\'s ordered", in one step (nothing changes if the cart moved meanwhile)');
+
+  const un = await tool('undo_change', { request: mo.request, confirmed: true }); assert.equal(un.status, 'done'); assert.match(un.note, /not taken back/);
+  assert.equal(db.get('invOrders/' + mo.order).status, 'voided'); assert.equal(db.get('invOrders/' + mo.order).trail.at(-1).t, 'voided');
+  const back = db.get('invState/cart').lines; assert.equal(back.length, 2); assert.equal(back.find(c => c.itemId === 'b1').qty, 2); assert.equal(back.find(c => c.itemId === 'g1').qty, 3);
+  assert.match((await tool('undo_change', { request: mo.request, confirmed: true })).error, /changed since/);
+  ok('undo_change on an order: the order is voided and its lines are back in the cart (once)');
+
+  const c1 = await tool('cart_change', { item: 'g1', qty: 0, confirmed: true }); assert.match(c1.done, /Took Nitrile gloves M out/);
+  assert.ok(!db.get('invState/cart').lines.some(c => c.itemId === 'g1'));
+  const lg = db.get('invLog/m' + new Date().toISOString().slice(0, 7) + '~own'); assert.equal(Object.values(lg.e)[0].action, 'removed'); assert.equal(Object.values(lg.e)[0].byId, 'own');
+  const u1 = await tool('undo_change', { request: c1.request, confirmed: true }); assert.equal(u1.status, 'done'); assert.equal(db.get('invState/cart').lines.find(c => c.itemId === 'g1').qty, 3);
+  const c2 = await tool('cart_change', { item: 'b1', qty: 5, confirmed: true }); assert.equal(c2.line.okByDrA, true); assert.equal(db.get('invState/cart').lines.find(c => c.itemId === 'b1').trail.at(-1).t, 'qty');
+  const c3 = await tool('cart_change', { item: 'b1', qty: 6, confirmed: true });
+  assert.match((await tool('undo_change', { request: c2.request, confirmed: true })).error, /changed again/);
+  assert.equal((await tool('undo_change', { request: c3.request, confirmed: true })).status, 'done'); assert.equal(db.get('invState/cart').lines.find(c => c.itemId === 'b1').qty, 5);
+  const a3 = await tool('cart_add', { item: 'b1', qty: 1, confirmed: true }); await tool('undo_change', { request: a3.request, confirmed: true }); assert.equal(db.get('invState/cart').lines.find(c => c.itemId === 'b1').qty, 5);
+  assert.match((await tool('cart_change', { item: 'zzz', qty: 1, confirmed: true })).error, /not in the cart/);
+  const rc = await tool('recent_changes', { limit: 30 }); assert.ok(rc.changes.some(x => x.app === 'NLO Inventory' && /Marked ordered/.test(x.change)));
+  assert.equal((await tool('change_status', { request: mo.request })).app, 'NLO Inventory');
+  ok('cart_change: set or take out a line (the log keeps who took it out); undo puts it back, and leaves it alone if it changed again');
+
+  const tl = (await call('tools/list', {})).tools, w = ['cart_add', 'cart_change', 'mark_ordered'];
+  w.forEach(nm => { const t2 = tl.find(x => x.name === nm); assert.equal(t2.annotations.readOnlyHint, false); assert.ok(t2.inputSchema.required.includes('confirmed')); });
+  ['inventory_cart', 'order_email'].forEach(nm => assert.equal(tl.find(x => x.name === nm).annotations.readOnlyHint, true));
+  assert.ok(!tl.some(x => /delete|remove|send/.test(x.name))); // (no tool sends an email: Claude sends it from Dr. A's Gmail on his yes)
+  ok('MCP: the inventory write tools all need confirmed; reading the cart and writing the email are read only; no tool sends or deletes');
+}
+{ // what NLO Connect sends Firestore for those steps (the REST :commit body)
+  const { firestore } = await import('../server.mjs'); let seen = null;
+  const fs2 = firestore('nlo-cases', async () => 'tok', async (url, o) => { seen = { url, body: JSON.parse(o.body) }; return { status: 200, ok: true, json: async () => ({ writeResults: [{ updateTime: 'u1' }, { updateTime: 'u2' }] }) }; });
+  const r = await fs2.commit([{ path: 'invState/cart', data: { lines: [], upBy: 's' }, updateTime: '2026-12-14T00:00:00.1Z', serverTime: ['up'] }, { path: 'invState/rev', data: { upBy: 's' }, mask: ['upBy'], serverTime: ['up'], inc: { n: 1 } }]);
+  assert.deepEqual(r, ['u1', 'u2']); assert.match(seen.url, /documents:commit$/);
+  const [w1, w2] = seen.body.writes;
+  assert.equal(w1.update.name, 'projects/nlo-cases/databases/(default)/documents/invState/cart'); assert.deepEqual(w1.currentDocument, { updateTime: '2026-12-14T00:00:00.1Z' }); assert.equal(w1.updateMask, undefined);
+  assert.deepEqual(w2.updateMask, { fieldPaths: ['upBy'] }); assert.deepEqual(w2.updateTransforms, [{ fieldPath: 'up', setToServerValue: 'REQUEST_TIME' }, { fieldPath: 'n', increment: { integerValue: '1' } }]);
+  assert.ok(!JSON.stringify(seen.body).includes('delete'));
+  ok('Firestore: one :commit, the cart only if nobody changed it since it was read, the counter moved by one, no deletes');
 }
 srv.close(); console.log('all', n, 'passed');

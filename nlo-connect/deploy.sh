@@ -19,14 +19,15 @@ echo "Address: $URL"
 gcloud services enable run.googleapis.com secretmanager.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com firestore.googleapis.com
 
 # its own service account, with a role that can read, add and update Firestore documents - no delete permission at all
-# (update is for Office Calendar entries only; the code changes nothing else, and keeps each entry's earlier copy)
+# (update is for Office Calendar entries and NLO Inventory's cart and orders - the cart, a new order, "It's ordered" - only;
+#  the code changes nothing else there, and logs each change so it can be undone)
 PERMS=datastore.entities.get,datastore.entities.list,datastore.entities.create,datastore.entities.update,datastore.databases.getMetadata
 gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || gcloud iam service-accounts create "$SVC" --display-name "NLO Connect"
 if gcloud iam roles describe nloConnect --project "$PROJECT" >/dev/null 2>&1; then
   gcloud iam roles update nloConnect --project "$PROJECT" --permissions "$PERMS" >/dev/null
 else
   gcloud iam roles create nloConnect --project "$PROJECT" --title "NLO Connect" \
-    --description "Read NLO data; add change requests and their log; add and change Office Calendar entries. Never deletes." --permissions "$PERMS"
+    --description "Read NLO data; add change requests and their log; add and change Office Calendar entries; NLO Inventory cart and orders. Never deletes." --permissions "$PERMS"
 fi
 gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$SA" --role "projects/$PROJECT/roles/nloConnect" --condition=None >/dev/null
 
@@ -36,7 +37,8 @@ have nlo-connect-rpt-key || node setup-keys.mjs rpt | gcloud secrets create nlo-
 have nlo-connect-signing-key || node setup-keys.mjs signing | gcloud secrets create nlo-connect-signing-key --data-file=- --replication-policy=automatic
 if ! have nlo-connect-google-secret; then read -rsp "OAuth client secret (not shown): " GS; echo; printf '%s' "$GS" | gcloud secrets create nlo-connect-google-secret --data-file=- --replication-policy=automatic; unset GS; fi
 # the read key for AISA's office manual (the same value goes into the AISA worker as KB_READ_KEY; see the end)
-have nlo-connect-aisa-key || node -e "process.stdout.write(require('crypto').randomBytes(36).toString('base64url'))" | gcloud secrets create nlo-connect-aisa-key --data-file=- --replication-policy=automatic
+NEW_AISA=0; have nlo-connect-aisa-key || NEW_AISA=1
+[ "$NEW_AISA" = 0 ] || node -e "process.stdout.write(require('crypto').randomBytes(36).toString('base64url'))" | gcloud secrets create nlo-connect-aisa-key --data-file=- --replication-policy=automatic
 for s in nlo-connect-rpt-key nlo-connect-signing-key nlo-connect-google-secret nlo-connect-aisa-key; do
   gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$SA" --role roles/secretmanager.secretAccessor >/dev/null
 done
@@ -50,7 +52,11 @@ gcloud run deploy "$SVC" --quiet --source . --region "$REGION" --service-account
 echo
 echo "NLO Connect is deployed. (First time only: in Claude, add a custom connector with the address $URL/mcp)"
 echo
-echo "LAST STEP: copy the key on the next line, then in Cloudflare open aisa-worker > Settings > Variables and Secrets >"
-echo "Add > type Secret, name KB_READ_KEY, paste it, Deploy."
-echo
-gcloud secrets versions access latest --secret nlo-connect-aisa-key; echo
+if [ "$NEW_AISA" = 1 ]; then
+  echo "LAST STEP: copy the key on the next line, then in Cloudflare open aisa-worker > Settings > Variables and Secrets >"
+  echo "Add > type Secret, name KB_READ_KEY, paste it, Deploy."
+  echo
+  gcloud secrets versions access latest --secret nlo-connect-aisa-key; echo
+else
+  echo "Done. In Claude, reconnect NLO Connect (Settings > Connectors) so the new tools show up."
+fi

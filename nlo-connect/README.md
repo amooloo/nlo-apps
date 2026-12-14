@@ -30,10 +30,19 @@ delivery for this patient … you're not gonna do anything that is like irrevers
   if someone edited it again since). An entry Claude added is taken off in the Office Calendar itself.
 - **No deletes.** Its Google role can read, add and update Firestore documents, with no delete permission at all, and
   there are no delete tools. (Google can't limit the update permission to one collection, so the code does: the only
-  update it makes is to an Office Calendar entry.)
+  update it makes is to an Office Calendar entry, and to NLO Inventory's cart and orders as below.)
 - **Staff Hub: names and roles only**, from the roster copy Staff Hub keeps in `nlo-cases` (`hubRoster/live`). HR records
   and candidates stay in `nlo-staff-hub`, which NLO Connect can't reach.
-- **Read only:** Inventory, Time Clock, Staff Hub's roster and the Staff Meeting Hub (action items, decisions, meetings).
+- **NLO Inventory: the cart and placing orders** (Amir, 14 Dec 2026: "Need you to be able to add to the cart and send
+  emails for the ones I approve (place the order) and then move them ordered."). Done the way the app's own buttons do it
+  (`invcart.mjs` is ported from `nlo-inventory-src`, and the tests run the app's own code beside it): `cart_add` and
+  `cart_change` as Dr. A (his adds carry his OK); `order_email` writes the vendor's email word for word as the app's Email
+  button does, and sends nothing; Claude shows Dr. A the whole email and sends it from his Gmail only on his yes to it;
+  `mark_ordered` then does what "It's ordered" does: the lines leave the cart and become one open order, stamped as ordered
+  by Dr. A, in one step with the change counter the alert script watches (and the "ordered" alert email when alerts are on).
+  Every one needs `confirmed: true` after his yes, is logged sealed, and `undo_change` takes it back (an order is voided and
+  its lines go back in the cart). Stock counts, receiving, vendors and prices stay with the app.
+- **Read only:** Time Clock, Staff Hub's roster and the Staff Meeting Hub (action items, decisions, meetings).
 - The Office Calendar and the Staff Meeting Hub work here once each is moved onto the NLO Cases system (its Admin
   settings → "Move to the NLO Cases system"). Until then their data is in the older `nlo-inventory` database, outside this
   project, and the tools say so instead of reading it.
@@ -45,7 +54,8 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `cases_overview` | Open cases by kind and stage; deliveries in 7 days; dates passed with the case open; not shipped yet |
 | `find_cases`, `upcoming`, `case_details` | Look cases up |
 | `change_case`, `change_status`, `undo_change`, `recent_changes` | The case changes above |
-| `inventory_low_stock`, `inventory_search`, `inventory_orders` | NLO Inventory |
+| `inventory_low_stock`, `inventory_search`, `inventory_orders`, `inventory_cart` | NLO Inventory (read) |
+| `cart_add`, `cart_change`, `order_email`, `mark_ordered` | NLO Inventory's cart and placing an order (`undo_change` and `recent_changes` cover these too) |
 | `timeclock_today` | Who clocked in today |
 | `staff_list` | Staff names and roles (Staff Hub) |
 | `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub |

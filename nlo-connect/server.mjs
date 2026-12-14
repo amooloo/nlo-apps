@@ -14,11 +14,16 @@
 //   replaced. Each request is logged here (old and new value) and can be undone with undo_change.
 // - Office Calendar: Claude can add events and tasks and change them (never delete); each change keeps the entry's earlier
 //   copy in the log, and undo_change puts it back. Staff Hub's roster (names and roles) and the Staff Meeting Hub: read only.
-// - Inventory and Time Clock are read only.
+// - NLO Inventory (14 Dec 2026, Amir: "Need you to be able to add to the cart and send emails for the ones I approve (place the
+//   order) and then move them ordered."): Claude can add to the cart and change a cart line, write the vendor's order email
+//   exactly as the app's Email button does (Claude sends it from Dr. A's Gmail only on his yes to that email), and mark the lines
+//   ordered as "It's ordered" does. Each change only with his confirmation, logged, and undo_change takes it back. No patient data
+//   there. Nothing else in Inventory changes (stock counts, receiving, vendors, prices stay with the app). Time Clock is read only.
 // No dependencies: Node 20's own http, fetch and WebCrypto.
 import http from 'node:http';
 import { sign, verify, s256, randId, importPrivJwk, openFrom, openJSONFrom, sealJSONTo, fromFields, toFields } from './lib.mjs';
 import { gunzipSync } from 'node:zlib';
+import * as IC from './invcart.mjs';
 
 /* ---------- settings (env; the secrets come from Secret Manager at deploy) ---------- */
 export function loadConfig(env = process.env) {
@@ -80,6 +85,21 @@ export function firestore(project, tokenFn, fetchFn = fetch) {
     async replace(path, data, updateTime, timeFields = []) {
       const fields = toFields(data); timeFields.forEach(k => { fields[k] = { timestampValue: new Date().toISOString() }; });
       return call('PATCH', base + '/' + path + '?currentDocument.updateTime=' + encodeURIComponent(updateTime), { fields });
+    },
+    // several writes that go in together or not at all (NLO Inventory's cart, its orders and its change counter, as the app's
+    // own transactions do). Each: { path, data, mask (only these fields), exists (true: must be there / false: must be new),
+    // updateTime (only if nobody changed it since), serverTime: [fields], inc: { field: n } }. Never a delete.
+    async commit(writes) {
+      const w = writes.map(x => {
+        const o = { update: { name: root + '/' + x.path, fields: toFields(x.data || {}) } };
+        if (x.mask) o.updateMask = { fieldPaths: x.mask };
+        if (x.updateTime) o.currentDocument = { updateTime: x.updateTime }; else if (x.exists !== undefined) o.currentDocument = { exists: x.exists };
+        const tr = (x.serverTime || []).map(f => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' })).concat(Object.keys(x.inc || {}).map(f => ({ fieldPath: f, increment: { integerValue: String(x.inc[f]) } })));
+        if (tr.length) o.updateTransforms = tr;
+        return o;
+      });
+      const j = await call('POST', 'https://firestore.googleapis.com/v1/' + root + ':commit', { writes: w });
+      return ((j && j.writeResults) || []).map(r => r.updateTime || '');
     },
     async since(col, field, ms) {
       const j = await call('POST', 'https://firestore.googleapis.com/v1/' + root + ':runQuery', { structuredQuery: {
@@ -227,22 +247,25 @@ export function makeApp(cfg, store, opts = {}) {
     const req = String(a.request || ''); if (!/^c[0-9a-f]{32}$/.test(req)) return { error: 'Not a request id.' };
     const e = await logEntry(req); if (!e) return { error: 'No such request.' };
     if (e.app === 'calendar') return { request: req, app: 'Office Calendar', title: e.title, status: 'done', at: e.at };
+    if (e.app === 'inventory') return { request: req, app: 'NLO Inventory', change: e.what, status: 'done', at: e.at };
     const o = await outcome(req);
     return { request: req, patient: e.patient, field: FIELDS[e.field], from: e.fromLabel, to: e.toLabel, sentAt: e.at,
       status: !o ? 'waiting for NLO Cases to be open on an office computer' : o.ok ? 'done' : 'not applied', why: o && !o.ok ? whyText(o.why) : undefined };
   });
-  tool('recent_changes', 'The changes Claude made or sent (NLO Cases and the Office Calendar), newest first, with old and new values and whether each went in.', { limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], async a => {
+  tool('recent_changes', 'The changes Claude made or sent (NLO Cases, the Office Calendar and the NLO Inventory cart and orders), newest first, with old and new values and whether each went in.', { limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], async a => {
     const docs = (await store.list('cxlog', 2000)).sort((x, y) => (y.data.at || 0) - (x.data.at || 0)).slice(0, a.limit || 20), out = [];
     for (const d of docs) { const e = await logEntry(d.id); if (!e) continue;
+      if (e.app === 'inventory') { out.push({ request: d.id, at: e.at, app: 'NLO Inventory', change: e.what, undoOf: e.undoOf || undefined, status: 'done' }); continue; }
       if (e.app === 'calendar') { out.push({ request: d.id, at: e.at, app: 'Office Calendar', title: e.title, change: !e.before ? 'added' : e.undoOf ? 'undone' : 'changed', before: e.before ? calRow(e.event, e.before) : undefined, after: calRow(e.event, e.after), status: 'done' }); continue; }
       const o = await outcome(d.id);
       out.push({ request: d.id, at: e.at, patient: e.patient, field: FIELDS[e.field], from: e.fromLabel, to: e.toLabel, undoOf: e.undoOf || undefined, status: !o ? 'waiting' : o.ok ? 'done' : 'not applied', why: o && !o.ok ? whyText(o.why) : undefined }); }
     return { changes: out };
   });
-  tool('undo_change', 'Put back what a change replaced: a case field that went in, or an Office Calendar entry Claude changed. ONLY after Dr. A confirms, with confirmed: true. If someone changed the field again since, NLO Cases leaves it alone.', {
+  tool('undo_change', 'Put back what a change replaced: a case field that went in, an Office Calendar entry Claude changed, an NLO Inventory cart line Claude added or changed, or an order Claude marked ordered (the order is voided and its lines go back in the cart; an email already sent to the vendor is not taken back). ONLY after Dr. A confirms, with confirmed: true. If someone changed it again since, it is left alone.', {
     request: S('The request id of the change to undo'), confirmed: { type: 'boolean' } }, ['request', 'confirmed'], async (a, user) => {
     if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm the undo first, then call again with confirmed: true.' };
     const req = String(a.request || ''), e = /^c[0-9a-f]{32}$/.test(req) ? await logEntry(req) : null; if (!e) return { error: 'No such request.' };
+    if (e.app === 'inventory') return invUndo(user, req, e);
     if (e.app === 'calendar') {
       if (!e.before) return { error: 'That entry was added by Claude; to take it off, remove it in the Office Calendar.' };
       const d = await store.get('calEvents/' + e.event); if (!d) return { error: 'That entry is no longer on the Office Calendar.' };
@@ -426,14 +449,158 @@ export function makeApp(cfg, store, opts = {}) {
     const items = (await store.list('invItems')).map(d => d.data).filter(i => !i.archived && Number(i.min) > 0 && Number(i.qty) <= Number(i.min));
     return { count: items.length, items: items.map(i => ({ name: i.name, onHand: i.qty, min: i.min, unit: i.unit || '', vendor: i.vendor || '', category: i.cat || '', location: i.location || '' })).sort((a, b) => String(a.name).localeCompare(String(b.name))) };
   });
-  tool('inventory_search', 'Find NLO Inventory supplies by name, SKU, category or vendor (read only).', { q: S('What to look for') }, ['q'], async a => {
-    const q = String(a.q || '').toLowerCase(); const items = (await store.list('invItems')).map(d => d.data).filter(i => !i.archived && [i.name, i.sku, i.cat, i.vendor].some(v => String(v || '').toLowerCase().includes(q)));
-    return { count: items.length, items: items.slice(0, 50).map(i => ({ name: i.name, sku: i.sku || '', onHand: i.qty, min: i.min, unit: i.unit || '', vendor: i.vendor || '', category: i.cat || '', location: i.location || '', price: i.price })) };
+  tool('inventory_search', 'Find NLO Inventory supplies by name, SKU, category or vendor (read only). Gives each supply\'s id (for cart_add), what it is bought in, the vendors that sell it and how many are in the cart now.', { q: S('What to look for') }, ['q'], async a => {
+    const q = String(a.q || '').toLowerCase(), [docs, cart] = await Promise.all([store.list('invItems'), store.get('invState/cart')]);
+    const inCart = {}; IC.listOf(cart && cart.data.lines).forEach(c => { if (c && c.itemId) inCart[c.itemId] = (inCart[c.itemId] || 0) + (Number(c.qty) || 0); });
+    const items = docs.map(d => Object.assign({}, d.data, { id: d.data.id || d.id })).filter(i => !i.archived && [i.name, i.sku, i.cat, i.vendor].concat(IC.allSources(i).map(s => (s.vendor || '') + ' ' + (s.sku || ''))).some(v => String(v || '').toLowerCase().includes(q)));
+    return { count: items.length, items: items.slice(0, 50).map(i => ({ id: i.id, name: i.name, sku: i.sku || '', onHand: i.qty, min: i.min, unit: i.unit || '', vendor: i.vendor || '', category: i.cat || '', location: i.location || '', price: i.price,
+      boughtIn: IC.perBuy(i) > 1 ? IC.buyUnit(i) + ' of ' + IC.qtyUnit(IC.perBuy(i), IC.countUnit(i)) : IC.countUnit(i),
+      sources: IC.allSources(i).map(s => ({ vendor: s.vendor || '', sku: s.sku || '', pricePerBuyUnit: IC.buyPriceOf(i, s) })), inCart: inCart[i.id] || 0 })) };
   });
   tool('inventory_orders', 'NLO Inventory supply orders that are open or backordered (read only).', {}, [], async () => {
     const os = (await store.list('invOrders')).map(d => Object.assign({ id: d.id }, d.data)).filter(o => o.status === 'open' || o.status === 'backordered');
-    return { count: os.length, orders: os.map(o => ({ vendor: o.vendor || '', status: o.status, orderedAt: o.orderedAt || o.at || '', expected: o.expected || '', lines: Array.isArray(o.items) ? o.items.length : 0 })) };
+    return { count: os.length, orders: os.map(o => ({ id: o.id, vendor: o.vendor || '', status: o.status, orderedAt: o.orderedAt || o.at || '', orderedBy: o.orderedBy || '', method: o.method || '', orderNumber: o.orderNumber || '',
+      expected: o.expectedDelivery || o.expected || '', lines: Array.isArray(o.items) ? o.items.length : 0 })) };
   });
+
+  /* ----- NLO Inventory: the cart, the order email and "It's ordered" (Amir, 14 Dec 2026: "Need you to be able to add to the
+     cart and send emails for the ones I approve (place the order) and then move them ordered.") Done as the app's own buttons do
+     them (invcart.mjs), as Dr. A: his adds carry his OK; an order leaves the cart and is saved in one step with the change counter
+     the alert script watches. The email itself goes from Dr. A's Gmail, sent by Claude only after he says yes to that email. ----- */
+  // NLO Inventory is in this project once it was moved over (the app checks invMeta/moved is there, backend.js)
+  const invMoved = async () => { if (!await store.get('invMeta/moved')) throw new Error('NLO Inventory is still in its old database. Move it from its Admin settings to use it here.'); };
+  const invStamp = async () => ({ by: 'Dr. A', byId: await ownerSid(), at: new Date(now()).toISOString() });
+  const invRev = sid => ({ path: 'invState/rev', data: { upBy: sid }, mask: ['upBy'], serverTime: ['up'], inc: { n: 1 } });
+  const invCartWrite = (cart, lines, ok, sid) => Object.assign({ path: 'invState/cart', data: { lines: IC.clean(lines) || [], ok: IC.clean(ok) || {}, upBy: sid }, serverTime: ['up'] }, cart ? { updateTime: cart.updateTime } : { exists: false });
+  const invLogWrite = (entry, sid) => { const mon = entry.date.slice(0, 7); return { path: 'invLog/m' + mon + '~' + sid, data: { e: { [entry.id]: IC.clean(Object.assign({}, entry, { byId: sid })) }, mon, who: sid, upBy: sid }, mask: ['e.`' + entry.id + '`', 'mon', 'who', 'upBy'], serverTime: ['up'] }; };
+  async function invCart() { const c = await store.get('invState/cart'); const d = c ? c.data : {}; return { doc: c, lines: IC.listOf(d.lines).map(x => IC.withLineId(Object.assign({}, x))), ok: Object.assign({}, d.ok && typeof d.ok === 'object' ? d.ok : {}) }; }
+  async function invItem(id) { id = String(id || ''); if (!/^[A-Za-z0-9_.:-]{1,120}$/.test(id)) return null; const d = await store.get('invItems/' + id); return d && !d.data.archived ? Object.assign({}, d.data, { id: d.data.id || d.id }) : null; }
+  async function invCommit(writes) { try { return await store.commit(writes); } catch (e) { if ([400, 409, 412].includes(e.status)) { const x = new Error('stale'); x.stale = true; throw x; } throw e; } }
+  async function invLog(user, req, body) {
+    await store.create('cxlog', req, Object.assign({ kid: cfg.rptKey.kid }, await sealJSONTo(cfg.rptKey.pub, Object.assign({ req, app: 'inventory', by: user, at: new Date(now()).toISOString() }, body), 'cxlog:' + req)), ['at']);
+  }
+  const STALE = { error: 'Someone changed the cart a moment ago; nothing was changed. Read it again (inventory_cart) and try again.' };
+  const lineRow = (c, ok) => ({ lineId: c.lineId, itemId: c.itemId || '', name: c.name || '', sku: c.sku || '', qty: Number(c.qty) || 0, unit: c.unit || 'ea', per: IC.linePer(c) > 1 ? IC.linePer(c) + ' ' + (c.countUnit || 'ea') + ' each' : undefined,
+    price: Number(c.price) || 0, lineTotal: IC.round2((Number(c.qty) || 0) * (Number(c.price) || 0)), addedBy: c.addedBy || '', addedAt: c.addedAt || '', note: c.note || undefined, okByDrA: !!IC.okOf(c, ok) });
+  const vendorKey = (lines, name) => { const vs = [...new Set(lines.map(c => c.vendor || ''))]; const n = String(name == null ? '' : name).trim(); return vs.find(v => v === n) ?? vs.find(v => v.toLowerCase() === n.toLowerCase()) ?? (n ? vs.find(v => v && IC.vendorNamesSimilar(v, n)) : undefined); };
+
+  tool('inventory_cart', 'NLO Inventory\'s shared cart, by vendor: each line (lineId, supply, qty, price, who added it, whether Dr. A OK\'d it), each vendor\'s total and how that vendor takes orders (read only).', {}, [], async () => {
+    const [{ lines, ok }, vendors] = await Promise.all([invCart(), store.list('invVendors').then(l => l.map(d => d.data))]), by = {};
+    lines.forEach(c => { (by[c.vendor || ''] = by[c.vendor || ''] || []).push(c); });
+    return { lines: lines.length, vendors: Object.keys(by).map(vn => { const v = IC.vendorByName(vendors, vn) || {}, ls = by[vn];
+      return { vendor: vn || '(no vendor)', orderEmail: v.repEmail || v.email || '', website: v.portal || '', phone: v.tollFree || v.phone || '', account: v.acct || '',
+        lines: ls.map(c => lineRow(c, ok)), total: IC.round2(ls.reduce((a, c) => a + (Number(c.qty) || 0) * (Number(c.price) || 0), 0)) }; }) };
+  });
+  tool('cart_add', 'NLO Inventory: add a supply to the cart, as the app\'s Add to cart does for Dr. A (his OK goes on with it). qty is in what the supply is bought in (inventory_search: boughtIn). If it is already in the cart, the qty is added to its line. ONLY after Dr. A confirms the exact supply and quantity, with confirmed: true. Logged; undo_change takes it back out.', {
+    item: S('The supply id from inventory_search'), qty: { type: 'number', exclusiveMinimum: 0, maximum: 999, description: 'How many, in what it is bought in' }, vendor: S('Which vendor (one of the supply\'s sources); leave out for its usual one'),
+    note: S('A note on the line (optional)'), confirmed: { type: 'boolean' } }, ['item', 'qty', 'confirmed'], async (a, user) => {
+    if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm this exact supply and quantity first, then call again with confirmed: true.' };
+    await invMoved();
+    const qty = IC.round2(a.qty); if (!(qty > 0 && qty <= 999)) return { error: 'Give a quantity above 0.' };
+    const item = await invItem(a.item); if (!item) return { error: 'No supply with that id (use inventory_search).' };
+    let vendor;
+    if (a.vendor) { const src = IC.allSources(item).find(s => s.vendor === a.vendor) || IC.allSources(item).find(s => IC.vendorNamesSimilar(s.vendor, a.vendor));
+      if (!src) return { error: item.name + ' is not set up with that vendor. Its vendors: ' + (IC.allSources(item).map(s => s.vendor).filter(Boolean).join(', ') || 'none') + '.' }; vendor = src.vendor || a.vendor; }
+    const s = await invStamp(), { doc, lines, ok } = await invCart();
+    const ex = lines.find(c => c && c.itemId === item.id);
+    if (ex && vendor && (ex.vendor || '') !== vendor) return { error: item.name + ' is already in the cart from ' + (ex.vendor || 'no vendor') + '. Change that line in NLO Inventory, or add it from there.' };
+    const before = ex ? JSON.parse(JSON.stringify(ex)) : null, okBefore = ex && ok[ex.lineId] ? Object.assign({}, ok[ex.lineId]) : null;
+    const line = IC.cartAddTo(lines, ok, item, qty, s, { vendor, note: a.note ? String(a.note).trim().slice(0, 300) : '' });
+    try { await invCommit([invCartWrite(doc, lines, ok, s.byId), invRev(s.byId)]); } catch (e) { if (e.stale) return STALE; throw e; }
+    const req = 'c' + randId(16), what = (before ? 'Added ' : 'Put ') + IC.qtyUnit(qty, line.unit) + ' of ' + line.name + ' ' + (before ? 'to its cart line (now ' + IC.qtyUnit(line.qty, line.unit) + ')' : 'in the cart') + (line.vendor ? ', from ' + line.vendor : '');
+    await invLog(user, req, { kind: 'cart', what, lineId: line.lineId, before, okBefore, after: IC.clean(line), okAfter: ok[line.lineId] });
+    return { request: req, done: what, line: lineRow(line, ok) };
+  }, true);
+  tool('cart_change', 'NLO Inventory: change how many of a supply are in the cart (0 takes its line out), as the app does for Dr. A. ONLY after Dr. A confirms the exact change, with confirmed: true. Logged; undo_change puts it back.', {
+    item: S('The supply id (inventory_cart: itemId)'), qty: { type: 'number', minimum: 0, maximum: 999, description: 'The new quantity, in what it is bought in; 0 takes it out of the cart' }, confirmed: { type: 'boolean' } }, ['item', 'qty', 'confirmed'], async (a, user) => {
+    if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm this exact change first, then call again with confirmed: true.' };
+    await invMoved();
+    const qty = Math.max(0, IC.round2(a.qty) || 0), s = await invStamp(), { doc, lines, ok } = await invCart();
+    const i = lines.findIndex(c => c && c.itemId === String(a.item || '')); if (i < 0) return { error: 'That supply is not in the cart.' };
+    const before = JSON.parse(JSON.stringify(lines[i])), okBefore = ok[before.lineId] ? Object.assign({}, ok[before.lineId]) : null;
+    if ((Number(before.qty) || 0) === qty) return { error: 'It already has that quantity.' };
+    let after = null, writes, what;
+    if (!qty) { lines.splice(i, 1); delete ok[before.lineId]; what = 'Took ' + before.name + ' out of the cart (' + IC.qtyUnit(before.qty, before.unit) + ')';
+      writes = [invCartWrite(doc, lines, ok, s.byId), invLogWrite(IC.removedLogEntry(before, s), s.byId), invRev(s.byId)]; }
+    else { after = IC.cartSetQtyIn(lines, ok, before.itemId, qty, s); what = 'Changed ' + before.name + ' in the cart from ' + IC.qtyUnit(before.qty, before.unit) + ' to ' + IC.qtyUnit(qty, before.unit);
+      writes = [invCartWrite(doc, lines, ok, s.byId), invRev(s.byId)]; }
+    try { await invCommit(writes); } catch (e) { if (e.stale) return STALE; throw e; }
+    const req = 'c' + randId(16);
+    await invLog(user, req, { kind: 'cart', what, lineId: before.lineId, before, okBefore, after: after ? IC.clean(after) : null, okAfter: after ? ok[after.lineId] : null });
+    return { request: req, done: what, line: after ? lineRow(after, ok) : undefined };
+  }, true);
+  tool('order_email', 'NLO Inventory: the order email for one vendor\'s cart lines, word for word what the app\'s Email button writes (to, subject, body, signed by Dr. A), and the lines it covers (read only; nothing is sent). Show Dr. A the whole email and the total; only on his yes to that exact email, send it from his Gmail (akhavan.ak@gmail.com is where the app\'s emails have gone from), then call mark_ordered with these same lines.', {
+    vendor: S('The vendor, as inventory_cart shows it'), lines: { type: 'array', items: { type: 'string' }, description: 'Only these lineIds (default: all of that vendor\'s lines)' } }, ['vendor'], async a => {
+    const [{ lines, ok }, vendors, ml, people] = await Promise.all([invCart(), store.list('invVendors').then(l => l.map(d => d.data)), store.get('invMl/info'), store.list('roster', 500)]);
+    const vn = vendorKey(lines, a.vendor); if (vn === undefined) return { error: 'No cart lines for that vendor. In the cart: ' + ([...new Set(lines.map(c => c.vendor || '(no vendor)'))].join(', ') || 'nothing') + '.' };
+    let ls = lines.filter(c => (c.vendor || '') === vn);
+    if (Array.isArray(a.lines) && a.lines.length) { const want = new Set(a.lines.map(String)); ls = ls.filter(c => want.has(c.lineId)); if (ls.length !== want.size) return { error: 'Some of those lines are not in the cart for ' + (vn || 'no vendor') + ' (read inventory_cart again).' }; }
+    const v = IC.vendorByName(vendors, vn) || { name: vn }, owner = people.find(d => d.data.role === 'owner'), mail = IC.orderEmail(v, vn, ls, owner && owner.data.name, IC.mlOrderSay(ml && ml.data, vn));
+    const total = IC.round2(ls.reduce((s2, c) => s2 + (Number(c.qty) || 0) * (Number(c.price) || 0), 0));
+    return { vendor: vn, to: mail.to, subject: mail.subject, body: mail.body, total, lines: ls.map(c => ({ lineId: c.lineId, qty: Number(c.qty) || 0, name: c.name, okByDrA: !!IC.okOf(c, ok) })),
+      note: mail.to ? 'Nothing is sent. Show Dr. A this email and the total; send it only on his yes, then mark_ordered with these lines.' : 'There is no email saved for ' + (vn || 'this vendor') + ' in NLO Inventory (Vendors). Ask Dr. A where it should go, or how he wants to order.' };
+  });
+  tool('mark_ordered', 'NLO Inventory: mark cart lines as ordered, as the app\'s "It\'s ordered" does: they leave the cart and become one open order for that vendor, stamped as ordered by Dr. A today, in one step. Call it after the order went out (for an email: after it was sent), with the lines order_email gave. ONLY with Dr. A\'s yes, with confirmed: true. Logged; undo_change voids the order and puts the lines back in the cart.', {
+    vendor: S('The vendor, as inventory_cart shows it'), lines: { type: 'array', minItems: 1, items: { type: 'object', properties: { lineId: S('Cart line id'), qty: { type: 'number', exclusiveMinimum: 0 } }, required: ['lineId', 'qty'], additionalProperties: false }, description: 'The lines and quantities ordered (from order_email)' },
+    method: S('How it was ordered (default email)', { enum: ['email', 'online', 'call', 'text', 'rep', 'other'] }), orderNumber: S('The vendor\'s order number, if there is one'), expected: S('Expected delivery, YYYY-MM-DD (optional)'), note: S('A note on the order (optional)'),
+    confirmed: { type: 'boolean' } }, ['vendor', 'lines', 'confirmed'], async (a, user) => {
+    if (a.confirmed !== true) return { error: 'Ask Dr. A first, then call again with confirmed: true.' };
+    await invMoved();
+    if (a.expected && !(dateOk(a.expected) && a.expected)) return { error: 'Use YYYY-MM-DD for the expected delivery.' };
+    const s = await invStamp(), [{ doc, lines, ok }, settings] = await Promise.all([invCart(), store.get('invState/settings')]);
+    const vn = vendorKey(lines, a.vendor); if (vn === undefined) return { error: 'No cart lines for that vendor (read inventory_cart again).' };
+    const snap = [], before = [];
+    for (const x of a.lines) {
+      const c = lines.find(l => l.lineId === String(x.lineId)); const q = IC.round2(x.qty);
+      if (!c || (c.vendor || '') !== vn) return { error: 'A line is no longer in the cart for ' + (vn || 'no vendor') + '; someone may have just ordered it. Read inventory_cart again.' };
+      if (!(q > 0) || q > (Number(c.qty) || 0)) return { error: c.name + ' has ' + IC.qtyUnit(c.qty, c.unit) + ' in the cart now, not ' + q + '. Read it again and redo the email.' };
+      const l = Object.assign({}, c, { qty: q }); l.okd = IC.okOf(l, ok) || null; snap.push(l);
+      before.push({ line: JSON.parse(JSON.stringify(c)), ok: ok[c.lineId] ? Object.assign({}, ok[c.lineId]) : null, qty: q });
+    }
+    const r = IC.placeIn(lines, ok, vn, snap, { method: a.method || 'email', orderNumber: a.orderNumber, expected: a.expected, note: a.note ? String(a.note).slice(0, 500) : '' }, s, todayIn(cfg.tz, now()));
+    if (!r) return { error: 'Those cart lines are gone; someone may have just ordered them.' };
+    const order = IC.clean(r.order), t = now(), items = (await Promise.all([...new Set(order.items.map(l => l.itemId).filter(Boolean))].map(id => store.get('invItems/' + id)))).filter(Boolean);
+    const writes = [invCartWrite(doc, r.lines, ok, s.byId), { path: 'invOrders/' + order.id, data: Object.assign({}, order, { upBy: s.byId }), exists: false, serverTime: ['up'] }]
+      .concat(items.map(d => ({ path: 'invItems/' + d.id, data: { lastOrderedVendorId: order.vendor || '', lastOrderedTimestamp: t, upBy: s.byId }, mask: ['lastOrderedVendorId', 'lastOrderedTimestamp', 'upBy'], exists: true, serverTime: ['up'] })));
+    if (settings && settings.data.alertsOn === true) writes.push({ path: 'invAlerts/a' + randId(10), data: Object.assign(IC.clean(IC.orderedAlert(order, t)), { upBy: s.byId }), exists: false, serverTime: ['up'] });
+    writes.push(invRev(s.byId));
+    let res; try { res = await invCommit(writes); } catch (e) { if (e.stale) return STALE; throw e; }
+    const total = IC.round2(order.items.reduce((x, l) => x + (Number(l.lineTotal) || 0), 0)), req = 'c' + randId(16);
+    const what = 'Marked ordered from ' + (vn || 'no vendor') + ' by ' + order.method + ': ' + order.items.map(l => IC.qtyUnit(l.qty, l.unit) + ' ' + l.name).join('; ') + ' (' + IC.money(total) + ')';
+    await invLog(user, req, { kind: 'order', what, order: order.id, orderUpdateTime: res[1] || '', vendor: vn, lines: before });
+    return { request: req, done: what, order: order.id, status: 'open', dateOrdered: order.dateOrdered, total, leftInCart: r.lines.filter(c => (c.vendor || '') === vn).length };
+  }, true);
+  async function invUndo(user, req, e) {
+    await invMoved();
+    const s = await invStamp(), { doc, lines, ok } = await invCart(), same = (x, y) => JSON.stringify(IC.clean(x)) === JSON.stringify(IC.clean(y));
+    const nreq = 'c' + randId(16);
+    if (e.kind === 'cart') {
+      const i = lines.findIndex(c => c.lineId === e.lineId), cur = i >= 0 ? lines[i] : null;
+      if (e.after ? !(cur && same(cur, e.after)) : !!cur || lines.some(c => e.before && c.itemId === e.before.itemId)) return { error: 'That cart line was changed again since (or ordered), so it was left alone.' };
+      const writes = [];
+      if (!e.before) { lines.splice(i, 1); delete ok[e.lineId]; writes.push(invLogWrite(IC.removedLogEntry(cur, s), s.byId)); }
+      else { const back = JSON.parse(JSON.stringify(e.before)); if (cur) lines[i] = back; else lines.push(back); if (e.okBefore) ok[e.lineId] = e.okBefore; else delete ok[e.lineId]; }
+      try { await invCommit([invCartWrite(doc, lines, ok, s.byId)].concat(writes, [invRev(s.byId)])); } catch (x) { if (x.stale) return STALE; throw x; }
+      const what = 'Undid: ' + e.what;
+      await invLog(user, nreq, { kind: 'cart', what, lineId: e.lineId, before: cur ? IC.clean(cur) : null, okBefore: e.okAfter || null, after: e.before, okAfter: e.okBefore || null, undoOf: req });
+      return { request: nreq, undoes: req, done: what, status: 'done' };
+    }
+    if (e.kind === 'order') {
+      const od = await store.get('invOrders/' + e.order); if (!od) return { error: 'That order is gone.' };
+      if (od.data.status !== 'open' || (e.orderUpdateTime && od.updateTime !== e.orderUpdateTime)) return { error: 'That order was changed since (received, edited or voided), so it was left alone. Change it in NLO Inventory.' };
+      e.lines.forEach(b => {
+        const c = lines.find(x => x.itemId === b.line.itemId && IC.linePer(x) === IC.linePer(b.line));
+        if (c) { c.qty = IC.round2((Number(c.qty) || 0) + b.qty); c.trail = IC.trailAdd(c.trail, 'more', s, { qty: b.qty }); ok[c.lineId] = IC.okStamp(c, s); }
+        else { const l = Object.assign(JSON.parse(JSON.stringify(b.line)), { qty: b.qty }); if (lines.some(x => x.lineId === l.lineId)) l.lineId = 'c-' + IC.uid(); lines.push(l); ok[l.lineId] = IC.okStamp(l, s); }
+      });
+      const voided = { status: 'voided', dateVoided: s.at, voidedBy: s.by, voidedById: s.byId, trail: IC.clean(IC.trailAdd(od.data.trail, 'voided', s, { note: 'Undone in Claude' })), upBy: s.byId };
+      try { await invCommit([invCartWrite(doc, lines, ok, s.byId), { path: 'invOrders/' + e.order, data: voided, mask: Object.keys(voided), updateTime: od.updateTime, serverTime: ['up'] }, invRev(s.byId)]); } catch (x) { if (x.stale) return { error: 'Someone changed the cart or that order a moment ago; nothing was changed. Try again.' }; throw x; }
+      const what = 'Undid: ' + e.what + '. The order is voided and its lines are back in the cart.';
+      await invLog(user, nreq, { kind: 'undo-order', what, order: e.order, undoOf: req });
+      return { request: nreq, undoes: req, done: what, status: 'done', note: 'An email already sent to the vendor is not taken back; tell them if the order should not go ahead.' };
+    }
+    return { error: 'That change cannot be undone here.' };
+  }
   tool('timeclock_today', 'NLO Time Clock: who has clocked in today and their last punch (read only).', {}, [], async () => {
     const [p, people] = await Promise.all([store.since('tcPunch', 'at', startOfDayMs(cfg.tz, now())), roster()]), name = sid => (people.find(x => x.sid === sid) || {}).name || 'Unknown';
     const by = {}; p.map(d => d.data).sort((a, b) => a.at - b.at).forEach(x => { (by[x.sid] = by[x.sid] || []).push(x); });
@@ -529,7 +696,7 @@ export function makeApp(cfg, store, opts = {}) {
     if (m.id === undefined) return null; // a notification
     if (m.method === 'initialize') return ok({ protocolVersion: VERSIONS.includes(m.params && m.params.protocolVersion) ? m.params.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: 'nlo-connect', version: '1.0.0' },
-      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity) and the AISA office manual (read only). Patients are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
+      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity) and the AISA office manual (read only). Patients are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: T.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })) });
     if (m.method === 'tools/call') {
