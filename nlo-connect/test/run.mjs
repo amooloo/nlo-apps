@@ -161,13 +161,28 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   db.set('hubRoster/live', { people: { a: { name: 'Sam Lee', role: 'Assistant', status: 'active', dob: '1990-01-01', pay: 20 }, b: { name: 'Old Hand', role: 'Assistant', status: 'former' } }, updatedAt: Date.now() });
   const st = await tool('staff_list'); assert.deepEqual(st.staff, [{ name: 'Sam Lee', role: 'Assistant' }]);
   db.set('mtgActions/a1', { text: 'Order new chairs', owner: 's1', due: plus(4), status: 'open' }); db.set('mtgActions/a2', { text: 'Old', status: 'done' });
-  db.set('mtgDecisions/d1', { text: 'Fridays close at 2', date: plus(-3) }); db.set('mtgMeetings/m1', { date: plus(-3), status: 'done', agenda: [{ title: 'Holiday hours' }] });
+  db.set('mtgDecisions/d1', { text: 'Fridays close at 2', date: plus(-3) }); db.set('mtgActions/r9', { text: 'Holiday hours', status: 'done' }); db.set('mtgMeetings/m1', { meta: { date: plus(-3), title: 'Team meeting', status: 'done' }, run: { queue: ['r:r9', 'numbers'], attendance: { s1: true } }, minutes: { text: 'We agreed the hours.' } });
   const ac = await tool('meeting_actions'); assert.equal(ac.count, 1); assert.equal(ac.actions[0].owner, 'Sam Lee');
-  assert.equal((await tool('meeting_decisions')).decisions[0].text, 'Fridays close at 2'); assert.deepEqual((await tool('meetings')).meetings[0].agenda, ['Holiday hours']);
+  assert.equal((await tool('meeting_decisions')).decisions[0].text, 'Fridays close at 2'); { const mt = (await tool('meetings')).meetings[0]; assert.equal(mt.date, plus(-3)); assert.equal(mt.status, 'done'); assert.ok(JSON.stringify(mt.topics).includes('Holiday hours')); assert.ok(!JSON.stringify(mt).includes('[object Object]')); }
   db.set('calEvents/hr1', { type: 'hr', title: 'Write-up', startDate: plus(1), endDate: plus(1) });
   db.set('calEvents/p1', { type: 'pto', staffName: 'Kim Ray', title: 'x', notes: 'private', startDate: plus(2), endDate: plus(3) });
   db.set('calEvents/e1', { type: 'event', title: 'Lunch and learn', startDate: plus(1), endDate: plus(1), time: '12:00', notes: '', createdAt: 1, _by: 's1' });
-  const cl = await tool('calendar_list'); assert.deepEqual(cl.entries.map(e => e.event), ['e1', 'p1']); assert.equal(cl.entries[1].notes, undefined);
+  const cl = await tool('calendar_list'); assert.deepEqual(cl.entries.filter(e => e.event).map(e => e.event), ['e1', 'p1']); assert.equal(cl.entries.find(e => e.event === 'p1').notes, undefined);
+  { const md = plus(5).slice(5);
+    db.set('hubRoster/live', { people: { a: { name: 'Sam Lee', first: 'Sam', active: true }, b: { name: 'Old Hand', active: false } }, dates: { a: { bday: md }, b: { bday: md } }, updatedAt: Date.now() });
+    db.set('calState/staff', { x: { name: 'Pat Doe', birthday: '1985-' + plus(6).slice(5), active: true } });
+    db.set('calState/settings', { closures: { [plus(7)]: 'Winter Holidays' }, blackoutDates: {} });
+    const key = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ck = await crypto.subtle.importKey('raw', key, { name: 'AES-GCM' }, false, ['encrypt']);
+    const feed = { v: 1, ok: true, timeOff: [{ id: 't1', employeeName: 'Kim Ray', start: plus(8), end: plus(9), hours: 16 }], holidays: [{ date: plus(10), label: 'Christmas Eve', source: 'custom' }] };
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('tofeed') }, ck, new TextEncoder().encode(JSON.stringify(feed)));
+    const b64 = u => Buffer.from(u).toString('base64');
+    db.set('cadMirror/tofeed', { key: b64(key) }); db.set('toFeed/live', { iv: b64(iv), ct: b64(new Uint8Array(ct)) });
+    const c2 = await tool('calendar_list', { to: plus(14) }), titles = c2.entries.map(e => e.title);
+    assert.ok(titles.includes("Sam's birthday")); assert.ok(!titles.some(t => t.startsWith('Old'))); assert.ok(titles.includes("Pat's birthday"));
+    assert.ok(titles.includes('Winter Holidays')); assert.ok(titles.includes('Christmas Eve')); assert.ok(titles.includes('Out: Kim'));
+    assert.ok(!JSON.stringify(c2).includes('1985'));
+    const c3 = await tool('calendar_list', { q: 'winter', to: plus(14) }); assert.ok(c3.entries.some(e => e.title === 'Winter Holidays')); }
   assert.match((await tool('calendar_add', { type: 'event', title: 'Team photo', startDate: plus(6), confirmed: false })).error, /confirm/);
   assert.match((await tool('calendar_add', { type: 'pto', title: 'x', startDate: plus(6), confirmed: true })).error, /Only events and tasks/);
   const ad = await tool('calendar_add', { type: 'event', title: 'Team photo', startDate: plus(6), time: '09:30', confirmed: true });

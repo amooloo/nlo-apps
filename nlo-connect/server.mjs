@@ -48,7 +48,10 @@ export function metadataToken(fetchFn = fetch) {
 export function firestore(project, tokenFn, fetchFn = fetch) {
   const root = `projects/${project}/databases/(default)/documents`, base = 'https://firestore.googleapis.com/v1/' + root;
   const call = async (method, url, body) => {
-    const r = await fetchFn(url, { method, headers: { Authorization: 'Bearer ' + await tokenFn(), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const go = async () => fetchFn(url, { method, headers: { Authorization: 'Bearer ' + await tokenFn(), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    let r;
+    try { r = await go(); } catch (e) { if (method !== 'GET') throw e; await new Promise(f => setTimeout(f, 400)); r = await go(); }
+    if (method === 'GET' && (r.status === 429 || r.status >= 500)) { await new Promise(f => setTimeout(f, 400)); r = await go(); }
     if (r.status === 404) return null;
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error('firestore ' + r.status); e.status = r.status; throw e; }
@@ -274,12 +277,83 @@ export function makeApp(cfg, store, opts = {}) {
     const list = (await store.list('mtgDecisions')).map(d => d.data).sort((p, q) => String(q.date || '').localeCompare(String(p.date || '')));
     return { decisions: list.slice(0, a.limit || 20).map(x => ({ date: x.date || '', text: String(x.text || '') })) };
   });
-  tool('meetings', 'Staff Meeting Hub: staff meetings with their date, status and agenda, newest first (read only).', { limit: { type: 'integer', minimum: 1, maximum: 50 } }, [], async a => {
+  tool('meetings', 'Staff Meeting Hub: staff meetings with their date, title, status, the topics taken up (and what came of each) and the minutes, newest first; for a meeting still collecting topics, the topics waiting for it (read only).', { limit: { type: 'integer', minimum: 1, maximum: 50 } }, [], async a => {
     await moved('mtgMeta/moved', 'The Staff Meeting Hub');
-    const list = (await store.list('mtgMeetings')).map(d => d.data).sort((p, q) => String(q.date || '').localeCompare(String(p.date || '')));
-    return { meetings: list.slice(0, a.limit || 10).map(x => ({ date: x.date || '', status: x.status || '', agenda: Array.isArray(x.agenda) ? x.agenda.map(i => typeof i === 'string' ? i : String((i && (i.title || i.text)) || '')).filter(Boolean) : String(x.agenda || '') })) };
+    const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    const arr = v => Array.isArray(v) ? v : Object.values(obj(v));
+    const [ms, acts, inbox] = await Promise.all([store.list('mtgMeetings'), store.list('mtgActions'), store.list('mtgInbox')]);
+    const A = new Map(acts.map(d => [d.id, d.data])), I = new Map(inbox.map(d => [d.id, d.data]));
+    const dateOf = d => String(obj(d.data.meta).date || d.data.date || d.id || '');
+    const topic = k => {
+      k = String(k || '');
+      if (k === 'numbers') return 'The numbers (KPIs, spending, month-end)';
+      if (k === 'team') return 'Team (time off, new hires)';
+      const id = k.slice(2), x = k.startsWith('r:') ? A.get(id) : k.startsWith('i:') ? I.get(id) : null;
+      return x ? String(x.text || '').slice(0, 300) : '';
+    };
+    const list = ms.slice().sort((p, q) => dateOf(q).localeCompare(dateOf(p))).slice(0, a.limit || 10);
+    const out = list.map(d => {
+      const m = obj(d.data.meta), run = obj(d.data.run), outs = obj(run.outcomes);
+      const keys = []; arr(run.queue).forEach(k => { if (typeof k === 'string' && !keys.includes(k)) keys.push(k); });
+      Object.keys(outs).forEach(k => { if (!keys.includes(k)) keys.push(k); });
+      const topics = keys.map(k => { const o = obj(outs[k]); return { topic: topic(k), kind: k.startsWith('r:') ? 'action review' : k.startsWith('i:') ? 'raised item' : 'standing', outcome: String(o.type || '') }; }).filter(t => t.topic);
+      const mins = obj(d.data.minutes);
+      return { date: dateOf(d), title: String(m.title || ''), status: String(m.status || ''), attendance: arr(run.attendance).length || undefined,
+        topics, minutes: mins.text ? String(mins.text).slice(0, 4000) : '' };
+    });
+    const collecting = out.find(x => x.status === 'collecting');
+    if (collecting && !collecting.topics.length) {
+      collecting.waitingTopics = inbox.map(d => d.data).filter(x => x && x.text && x.status !== 'closed').map(x => String(x.text).slice(0, 300)).slice(0, 60);
+    }
+    return { meetings: out };
   });
 
+
+  /* What the Office Calendar shows without storing it as entries: staff birthdays (Staff Hub's dates, else the
+     calendar's staff list; first name only, never the year), holidays and office closures (NLO Time Off's feed, else the
+     handbook's fixed holidays, plus the calendar's own closures in Settings) and who is out (NLO Time Off's feed). */
+  const ymdOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const nthWd = (y, m, wd, n) => { const d = new Date(y, m, 1); d.setDate(1 + ((wd - d.getDay() + 7) % 7) + 7 * (n - 1)); return d; };
+  const lastWd = (y, m, wd) => { const d = new Date(y, m + 1, 0); d.setDate(d.getDate() - ((d.getDay() - wd + 7) % 7)); return d; };
+  function fixedHols(y) {
+    const o = {}, thx = nthWd(y, 10, 4, 4), b = new Date(thx), a = new Date(thx); b.setDate(thx.getDate() - 1); a.setDate(thx.getDate() + 1);
+    o[ymdOf(new Date(y, 0, 1))] = "New Year's Day"; o[ymdOf(lastWd(y, 4, 1))] = 'Memorial Day'; o[ymdOf(new Date(y, 6, 4))] = 'Independence Day';
+    o[ymdOf(nthWd(y, 8, 1, 1))] = 'Labor Day'; o[ymdOf(b)] = 'Day Before Thanksgiving'; o[ymdOf(thx)] = 'Thanksgiving Day'; o[ymdOf(a)] = 'Day After Thanksgiving';
+    o[ymdOf(new Date(y, 11, 25))] = 'Christmas Day'; return o;
+  }
+  const first = n => { const t = String(n || '').split(' (')[0].trim(); return /^dr\.?\s/i.test(t) ? t : t.split(' ')[0]; };
+  async function timeOffFeed() {
+    const k = await store.get('cadMirror/tofeed'), f = await store.get('toFeed/live');
+    const key = k && k.data && k.data.key, iv = f && f.data && f.data.iv, ct = f && f.data && f.data.ct;
+    if (!key || !iv || !ct) return null;
+    const b = x => Buffer.from(String(x), 'base64');
+    const ck = await crypto.subtle.importKey('raw', b(key), { name: 'AES-GCM' }, false, ['decrypt']);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(iv), additionalData: new TextEncoder().encode('tofeed') }, ck, b(ct));
+    const j = JSON.parse(new TextDecoder().decode(pt)); return j && Array.isArray(j.timeOff) ? j : null;
+  }
+  async function calDerived(from, to) {
+    const rows = [], notes = [], y0 = +from.slice(0, 4), y1 = +to.slice(0, 4), inR = d => d >= from && d <= to;
+    const [hub, staffDoc, setDoc] = await Promise.all([store.get('hubRoster/live'), store.get('calState/staff'), store.get('calState/settings')]);
+    const ppl = (hub && hub.data.people) || {}, dates = (hub && hub.data.dates) || {}, staff = (staffDoc && staffDoc.data) || {};
+    const today = todayIn(cfg.tz, now()), active = p => !!p && p.active !== false && !(p.end && p.end <= today);
+    const seen = {};
+    const addBday = (name, md) => { if (!/^\d{2}-\d{2}$/.test(md) || seen[name + md]) return; seen[name + md] = 1;
+      for (let y = y0; y <= y1; y++) { const d = y + '-' + md; if (inR(d)) rows.push({ type: 'bday', title: name + "'s birthday", startDate: d, endDate: d, canChange: false }); } };
+    Object.keys(ppl).forEach(pid => { const p = ppl[pid], dd = dates[pid]; if (active(p) && dd && typeof dd.bday === 'string') addBday(first(p.nick || p.first || p.name), dd.bday); });
+    Object.keys(staff).forEach(id => { const s = staff[id]; if (!s || typeof s !== 'object' || s.active === false || s.left) return;
+      const bd = String(s.birthday || ''); if (/^\d{4}-\d{2}-\d{2}$/.test(bd) && !(ppl[id] && dates[id] && dates[id].bday)) addBday(first(s.name), bd.slice(5)); });
+    let feed = null; try { feed = await timeOffFeed(); } catch (e) { notes.push("NLO Time Off's feed could not be opened, so who is out is missing and holidays are the handbook's."); }
+    const hol = {};
+    if (feed && feed.holidays && feed.holidays.length) feed.holidays.forEach(h => { if (h && h.date) hol[String(h.date).slice(0, 10)] = h.label || 'Day off'; });
+    else for (let y = y0; y <= y1; y++) Object.assign(hol, fixedHols(y));
+    const cl = (setDoc && setDoc.data && setDoc.data.closures) || {};
+    Object.keys(cl).forEach(d => { hol[d] = cl[d] || 'Office closed'; });
+    Object.keys(hol).filter(inR).forEach(d => rows.push({ type: 'holiday', title: String(hol[d]), startDate: d, endDate: d, canChange: false }));
+    if (feed) feed.timeOff.forEach(t => { const st = String(t.start || '').slice(0, 10), en = String(t.end || t.start || '').slice(0, 10);
+      if (st && st <= to && en >= from) rows.push({ type: 'out', title: 'Out: ' + first(t.employeeName) + (t.part ? ' (part day)' : ''), startDate: st, endDate: en, canChange: false }); });
+    else if (!notes.length) notes.push("NLO Time Off's feed isn't set up, so who is out comes only from calendar entries.");
+    return { rows, note: notes.join(' ') || undefined };
+  }
   const CAL_SHOW = ['event', 'task', 'pto', 'holiday', 'lab', 'bday', 'anniv'], CAL_EDIT = ['event', 'task']; // (HR entries are never shown)
   const calRow = (id, e) => ({ event: id, type: e.type === 'pto' ? 'out' : e.type, title: e.type === 'pto' ? 'Out: ' + (e.staffName || '') : String(e.title || ''), startDate: e.startDate || '', endDate: e.endDate || e.startDate || '',
     time: e.time || '', repeats: e.recurrence || undefined, until: e.until || undefined, notes: e.type === 'pto' ? undefined : (e.notes ? String(e.notes).slice(0, 300) : undefined), done: e.type === 'task' ? !!e.done : undefined, canChange: CAL_EDIT.includes(e.type) });
@@ -291,8 +365,10 @@ export function makeApp(cfg, store, opts = {}) {
       const e = d.data, st = e.startDate || '', en = e.endDate || st;
       const rep = e.recurrence && st <= to && (!e.until || e.until >= from);
       return (rep || (st <= to && en >= from)) && (!q || String(e.title || e.staffName || '').toLowerCase().includes(q));
-    }).map(d => calRow(d.id, d.data)).sort((x, y) => (x.startDate + x.time).localeCompare(y.startDate + y.time));
-    return { from, to, count: list.length, entries: list.slice(0, 200) };
+    }).map(d => calRow(d.id, d.data));
+    const extra = await calDerived(from, to).catch(e => { console.error('calendar extras failed:', e && (e.status || e.name)); return { rows: [], note: 'Birthdays, holidays and time off could not be read just now.' }; });
+    const all = list.concat(extra.rows.filter(r => !q || r.title.toLowerCase().includes(q))).sort((x, y) => (x.startDate + (x.time || '')).localeCompare(y.startDate + (y.time || '')));
+    return { from, to, count: all.length, entries: all.slice(0, 300), note: extra.note };
   });
   async function ownerSid() { const r = (await store.list('roster', 500)).find(d => d.data.role === 'owner'); if (!r) throw new Error('No owner in the NLO Cases roster.'); return r.id; }
   function calCheck(x) {
@@ -378,7 +454,7 @@ export function makeApp(cfg, store, opts = {}) {
       const t = T.find(x => x.name === (m.params && m.params.name)); if (!t) return err(-32602, 'Unknown tool');
       try { const out = await t.handler((m.params && m.params.arguments) || {}, user);
         return ok({ content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out, isError: !!(out && out.error) }); }
-      catch (e) { return ok({ content: [{ type: 'text', text: 'NLO Connect could not do that just now: ' + String(e && e.message || e).slice(0, 200) }], isError: true }); }
+      catch (e) { console.error('tool failed:', t && t.name, e && (e.status || e.name)); return ok({ content: [{ type: 'text', text: 'NLO Connect could not do that just now: ' + String(e && e.message || e).slice(0, 200) }], isError: true }); }
     }
     return err(-32601, 'Method not found');
   }
