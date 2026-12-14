@@ -12,6 +12,8 @@
 // - Changes: only delivery date/time, due date, stage and who's assigned, one case at a time, never a delete. A change is a
 //   sealed request in the office inbox; the office app applies it like a person's save, so the case's history keeps the copy it
 //   replaced. Each request is logged here (old and new value) and can be undone with undo_change.
+// - Office Calendar: Claude can add events and tasks and change them (never delete); each change keeps the entry's earlier
+//   copy in the log, and undo_change puts it back. Staff Hub's roster (names and roles) and the Staff Meeting Hub: read only.
 // - Inventory and Time Clock are read only.
 // No dependencies: Node 20's own http, fetch and WebCrypto.
 import http from 'node:http';
@@ -52,7 +54,7 @@ export function firestore(project, tokenFn, fetchFn = fetch) {
     if (!r.ok) { const e = new Error('firestore ' + r.status); e.status = r.status; throw e; }
     return j;
   };
-  const doc = d => ({ id: d.name.split('/').pop(), data: fromFields(d.fields || {}), updated: Date.parse(d.updateTime || '') || 0 });
+  const doc = d => ({ id: d.name.split('/').pop(), data: fromFields(d.fields || {}), updated: Date.parse(d.updateTime || '') || 0, updateTime: d.updateTime || '' });
   return {
     async get(path) { const j = await call('GET', base + '/' + path); return j ? doc(j) : null; },
     async list(col, max = 5000) {
@@ -67,6 +69,11 @@ export function firestore(project, tokenFn, fetchFn = fetch) {
     async create(col, id, data, timeFields = []) {
       const fields = toFields(data); timeFields.forEach(k => { fields[k] = { timestampValue: new Date().toISOString() }; });
       return call('POST', base + '/' + col + '?documentId=' + encodeURIComponent(id), { fields });
+    },
+    // replace one document, only if nobody changed it since it was read (updateTime); used for Office Calendar entries only
+    async replace(path, data, updateTime, timeFields = []) {
+      const fields = toFields(data); timeFields.forEach(k => { fields[k] = { timestampValue: new Date().toISOString() }; });
+      return call('PATCH', base + '/' + path + '?currentDocument.updateTime=' + encodeURIComponent(updateTime), { fields });
     },
     async since(col, field, ms) {
       const j = await call('POST', 'https://firestore.googleapis.com/v1/' + root + ':runQuery', { structuredQuery: {
@@ -213,24 +220,127 @@ export function makeApp(cfg, store, opts = {}) {
   tool('change_status', 'Whether a change sent with change_case (or undo_change) went into NLO Cases, and if not, why.', { request: S('The request id change_case returned') }, ['request'], async a => {
     const req = String(a.request || ''); if (!/^c[0-9a-f]{32}$/.test(req)) return { error: 'Not a request id.' };
     const e = await logEntry(req); if (!e) return { error: 'No such request.' };
+    if (e.app === 'calendar') return { request: req, app: 'Office Calendar', title: e.title, status: 'done', at: e.at };
     const o = await outcome(req);
     return { request: req, patient: e.patient, field: FIELDS[e.field], from: e.fromLabel, to: e.toLabel, sentAt: e.at,
       status: !o ? 'waiting for NLO Cases to be open on an office computer' : o.ok ? 'done' : 'not applied', why: o && !o.ok ? whyText(o.why) : undefined };
   });
-  tool('recent_changes', 'The changes Claude sent to NLO Cases, newest first, with old and new values and whether each went in.', { limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], async a => {
+  tool('recent_changes', 'The changes Claude made or sent (NLO Cases and the Office Calendar), newest first, with old and new values and whether each went in.', { limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], async a => {
     const docs = (await store.list('cxlog', 2000)).sort((x, y) => (y.data.at || 0) - (x.data.at || 0)).slice(0, a.limit || 20), out = [];
-    for (const d of docs) { const e = await logEntry(d.id); if (!e) continue; const o = await outcome(d.id);
+    for (const d of docs) { const e = await logEntry(d.id); if (!e) continue;
+      if (e.app === 'calendar') { out.push({ request: d.id, at: e.at, app: 'Office Calendar', title: e.title, change: !e.before ? 'added' : e.undoOf ? 'undone' : 'changed', before: e.before ? calRow(e.event, e.before) : undefined, after: calRow(e.event, e.after), status: 'done' }); continue; }
+      const o = await outcome(d.id);
       out.push({ request: d.id, at: e.at, patient: e.patient, field: FIELDS[e.field], from: e.fromLabel, to: e.toLabel, undoOf: e.undoOf || undefined, status: !o ? 'waiting' : o.ok ? 'done' : 'not applied', why: o && !o.ok ? whyText(o.why) : undefined }); }
     return { changes: out };
   });
-  tool('undo_change', 'Put back the value a change replaced (one that went in). ONLY after Dr. A confirms, with confirmed: true. If someone changed the field again since, NLO Cases leaves it alone.', {
+  tool('undo_change', 'Put back what a change replaced: a case field that went in, or an Office Calendar entry Claude changed. ONLY after Dr. A confirms, with confirmed: true. If someone changed the field again since, NLO Cases leaves it alone.', {
     request: S('The request id of the change to undo'), confirmed: { type: 'boolean' } }, ['request', 'confirmed'], async (a, user) => {
     if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm the undo first, then call again with confirmed: true.' };
     const req = String(a.request || ''), e = /^c[0-9a-f]{32}$/.test(req) ? await logEntry(req) : null; if (!e) return { error: 'No such request.' };
+    if (e.app === 'calendar') {
+      if (!e.before) return { error: 'That entry was added by Claude; to take it off, remove it in the Office Calendar.' };
+      const d = await store.get('calEvents/' + e.event); if (!d) return { error: 'That entry is no longer on the Office Calendar.' };
+      const cur = Object.assign({}, d.data); delete cur._up; const was = Object.assign({}, e.after);
+      delete cur._by; delete was._by;
+      if (JSON.stringify(cur) !== JSON.stringify(was)) return { error: 'Someone changed that entry again since, so it was left alone.' };
+      const back = Object.assign({}, e.before, { _by: await ownerSid() }), nreq = 'c' + randId(16);
+      await calLog(user, nreq, e.event, e.after, back, req);
+      try { await store.replace('calEvents/' + e.event, back, d.updateTime, ['_up']); } catch (x) { if ([400, 409, 412].includes(x.status)) return { error: 'Someone changed that entry a moment ago; nothing was changed.' }; throw x; }
+      return { request: nreq, undoes: req, event: e.event, restored: calRow(e.event, back), status: 'done' };
+    }
     const o = await outcome(req); if (!o || !o.ok) return { error: 'That change did not go in, so there is nothing to undo.' };
     const r = await oneReport(e.case); if (!r) return { error: 'The case is not in NLO Connect any more.' };
     const nreq = await request(user, r, e.field, e.to, e.from, { from: e.toLabel, to: e.fromLabel }, req);
     return { request: nreq, undoes: req, patient: e.patient, field: FIELDS[e.field], from: e.toLabel, to: e.fromLabel, status: 'sent' };
+  }, true);
+
+
+  /* ----- Staff Hub's roster (names and roles only), the Staff Meeting Hub, the Office Calendar: all in this project once
+     Dr. A moved them onto the NLO Cases system (calMeta/moved, mtgMeta/moved) ----- */
+  const moved = async (path, app) => { const d = await store.get(path); if (!d || d.data.on !== true) throw new Error(app + ' is still in its old database (outside this Google project). Move it from its Admin settings ("Move to the NLO Cases system") to use it here.'); };
+  const nameOf = async () => { const people = await roster(); return sid => (people.find(p => p.sid === sid) || {}).name || ''; };
+  tool('staff_list', 'Staff Hub: the people on staff with their role (names and roles only; no HR records).', {}, [], async () => {
+    const d = await store.get('hubRoster/live'), ppl = d && d.data.people && typeof d.data.people === 'object' ? d.data.people : {};
+    const list = Object.values(ppl).filter(p => p && p.name && !/^(former|terminated|inactive|left)/i.test(String(p.status || ''))).map(p => ({ name: String(p.name), role: String(p.role || '') }));
+    return { count: list.length, staff: list.sort((a, b) => a.name.localeCompare(b.name)), asOf: d && d.data.updatedAt ? new Date(d.data.updatedAt).toISOString() : undefined };
+  });
+  tool('meeting_actions', 'Staff Meeting Hub: action items that are still open (or all), with who owns them and when they are due (read only).', { all: { type: 'boolean', description: 'true to include finished ones' } }, [], async a => {
+    await moved('mtgMeta/moved', 'The Staff Meeting Hub'); const nm = await nameOf();
+    const list = (await store.list('mtgActions')).map(d => d.data).filter(x => a.all || !/^(done|closed|complete)/i.test(String(x.status || '')));
+    return { count: list.length, actions: list.map(x => ({ text: String(x.text || x.summary || ''), owner: nm(x.owner) || String(x.ownerName || x.owner || ''), due: x.due || '', status: x.status || 'open' })).sort((p, q) => String(p.due || '9').localeCompare(String(q.due || '9'))).slice(0, 100) };
+  });
+  tool('meeting_decisions', 'Staff Meeting Hub: decisions recorded at staff meetings, newest first (read only).', { limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], async a => {
+    await moved('mtgMeta/moved', 'The Staff Meeting Hub');
+    const list = (await store.list('mtgDecisions')).map(d => d.data).sort((p, q) => String(q.date || '').localeCompare(String(p.date || '')));
+    return { decisions: list.slice(0, a.limit || 20).map(x => ({ date: x.date || '', text: String(x.text || '') })) };
+  });
+  tool('meetings', 'Staff Meeting Hub: staff meetings with their date, status and agenda, newest first (read only).', { limit: { type: 'integer', minimum: 1, maximum: 50 } }, [], async a => {
+    await moved('mtgMeta/moved', 'The Staff Meeting Hub');
+    const list = (await store.list('mtgMeetings')).map(d => d.data).sort((p, q) => String(q.date || '').localeCompare(String(p.date || '')));
+    return { meetings: list.slice(0, a.limit || 10).map(x => ({ date: x.date || '', status: x.status || '', agenda: Array.isArray(x.agenda) ? x.agenda.map(i => typeof i === 'string' ? i : String((i && (i.title || i.text)) || '')).filter(Boolean) : String(x.agenda || '') })) };
+  });
+
+  const CAL_SHOW = ['event', 'task', 'pto', 'holiday', 'lab', 'bday', 'anniv'], CAL_EDIT = ['event', 'task']; // (HR entries are never shown)
+  const calRow = (id, e) => ({ event: id, type: e.type === 'pto' ? 'out' : e.type, title: e.type === 'pto' ? 'Out: ' + (e.staffName || '') : String(e.title || ''), startDate: e.startDate || '', endDate: e.endDate || e.startDate || '',
+    time: e.time || '', repeats: e.recurrence || undefined, until: e.until || undefined, notes: e.type === 'pto' ? undefined : (e.notes ? String(e.notes).slice(0, 300) : undefined), done: e.type === 'task' ? !!e.done : undefined, canChange: CAL_EDIT.includes(e.type) });
+  tool('calendar_list', 'Office Calendar: entries between two dates (default today and the next 14 days): events, tasks, who is out, holidays, birthdays. Repeating entries are listed once with how they repeat.', {
+    from: S('YYYY-MM-DD (default today)'), to: S('YYYY-MM-DD (default 14 days on)'), q: S('Only entries whose title contains this') }, [], async a => {
+    await moved('calMeta/moved', 'The Office Calendar');
+    const from = dateOk(a.from || '') && a.from ? a.from : todayIn(cfg.tz, now()), to = dateOk(a.to || '') && a.to ? a.to : addDays(from, 14), q = String(a.q || '').toLowerCase();
+    const list = (await store.list('calEvents')).filter(d => CAL_SHOW.includes(d.data.type)).filter(d => {
+      const e = d.data, st = e.startDate || '', en = e.endDate || st;
+      const rep = e.recurrence && st <= to && (!e.until || e.until >= from);
+      return (rep || (st <= to && en >= from)) && (!q || String(e.title || e.staffName || '').toLowerCase().includes(q));
+    }).map(d => calRow(d.id, d.data)).sort((x, y) => (x.startDate + x.time).localeCompare(y.startDate + y.time));
+    return { from, to, count: list.length, entries: list.slice(0, 200) };
+  });
+  async function ownerSid() { const r = (await store.list('roster', 500)).find(d => d.data.role === 'owner'); if (!r) throw new Error('No owner in the NLO Cases roster.'); return r.id; }
+  function calCheck(x) {
+    if (x.title !== undefined && !String(x.title).trim()) return 'Give it a title.';
+    for (const k of ['startDate', 'endDate']) if (x[k] !== undefined && !(dateOk(x[k]) && x[k])) return 'Use YYYY-MM-DD for ' + k + '.';
+    if (x.time !== undefined && x.time !== '' && !timeOk(x.time)) return 'Use HH:MM, 24-hour, for the time (or leave it out for all day).';
+    return '';
+  }
+  async function calLog(user, req, id, before, after, undoOf) {
+    await store.create('cxlog', req, Object.assign({ kid: cfg.rptKey.kid }, await sealJSONTo(cfg.rptKey.pub,
+      { req, app: 'calendar', event: id, title: String(after.title || before && before.title || ''), before: before || null, after, by: user, at: new Date(now()).toISOString(), undoOf: undoOf || '' }, 'cxlog:' + req)), ['at']);
+  }
+  tool('calendar_add', 'Office Calendar: add an event or a task (not time off, HR or holidays). ONLY after Dr. A confirms the exact entry, with confirmed: true. Logged; it can be removed in the Office Calendar.', {
+    type: S('event or task', { enum: CAL_EDIT }), title: S('Title'), startDate: S('YYYY-MM-DD'), endDate: S('YYYY-MM-DD (default: same day)'), time: S('HH:MM 24-hour for an event at a time; leave out for all day'),
+    notes: S('Notes (no patient details)'), confirmed: { type: 'boolean' } }, ['type', 'title', 'startDate', 'confirmed'], async (a, user) => {
+    if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm this exact entry first, then call again with confirmed: true.' };
+    await moved('calMeta/moved', 'The Office Calendar');
+    if (!CAL_EDIT.includes(a.type)) return { error: 'Only events and tasks can be added here.' };
+    const bad = calCheck(a); if (bad) return { error: bad };
+    const end = a.endDate && a.endDate >= a.startDate ? a.endDate : a.startDate;
+    const rec = { type: a.type, title: String(a.title).trim().slice(0, 200), staffId: null, staffName: null, startDate: a.startDate, endDate: end, time: a.type === 'event' && a.time ? a.time : null,
+      notes: String(a.notes || '').trim().slice(0, 2000), recurrence: null, until: null, createdAt: now(), _by: await ownerSid() };
+    const id = 'e' + now() + Math.floor(Math.random() * 999), req = 'c' + randId(16);
+    await store.create('calEvents', id, rec, ['_up']);
+    await calLog(user, req, id, null, rec);
+    return { request: req, event: id, added: calRow(id, rec), note: 'It is on the Office Calendar now. To take it off, remove it in the Office Calendar.' };
+  }, true);
+  tool('calendar_change', 'Office Calendar: change an event or task (title, dates, time, notes). ONLY after Dr. A confirms the exact change, with confirmed: true. The earlier copy is logged and undo_change puts it back.', {
+    event: S('The entry id from calendar_list'), title: S('New title'), startDate: S('YYYY-MM-DD'), endDate: S('YYYY-MM-DD'), time: S('HH:MM 24-hour, or empty for all day'), notes: S('New notes'), confirmed: { type: 'boolean' } }, ['event', 'confirmed'], async (a, user) => {
+    if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm this exact change first, then call again with confirmed: true.' };
+    await moved('calMeta/moved', 'The Office Calendar');
+    const id = String(a.event || ''); if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return { error: 'Not an entry id.' };
+    const d = await store.get('calEvents/' + id); if (!d) return { error: 'No such entry.' };
+    if (!CAL_EDIT.includes(d.data.type)) return { error: 'Only events and tasks can be changed here.' };
+    const bad = calCheck(a); if (bad) return { error: bad };
+    const before = Object.assign({}, d.data); delete before._up;
+    const after = Object.assign({}, before);
+    if (a.title !== undefined) after.title = String(a.title).trim().slice(0, 200);
+    if (a.notes !== undefined) after.notes = String(a.notes).trim().slice(0, 2000);
+    if (a.startDate !== undefined) after.startDate = a.startDate;
+    if (a.endDate !== undefined) after.endDate = a.endDate;
+    if (after.recurrence || !after.endDate || after.endDate < after.startDate) after.endDate = after.startDate;
+    if (a.time !== undefined) after.time = after.type === 'event' && a.time ? a.time : null;
+    if (JSON.stringify(after) === JSON.stringify(before)) return { error: 'Nothing would change.' };
+    after._by = await ownerSid(); const req = 'c' + randId(16);
+    await calLog(user, req, id, before, after);
+    try { await store.replace('calEvents/' + id, after, d.updateTime, ['_up']); } catch (e) { if (e.status === 400 || e.status === 409 || e.status === 412) return { error: 'Someone changed that entry a moment ago; nothing was changed. Read it again first.' }; throw e; }
+    return { request: req, event: id, from: calRow(id, before), to: calRow(id, after), status: 'done' };
   }, true);
 
   tool('inventory_low_stock', 'NLO Inventory supplies at or below their minimum (read only).', {}, [], async () => {
@@ -261,7 +371,7 @@ export function makeApp(cfg, store, opts = {}) {
     if (m.id === undefined) return null; // a notification
     if (m.method === 'initialize') return ok({ protocolVersion: VERSIONS.includes(m.params && m.params.protocolVersion) ? m.params.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: 'nlo-connect', version: '1.0.0' },
-      instructions: 'Dr. A\'s NLO apps. Patients are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Changes go into NLO Cases when it is open on an office computer.' });
+      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub and the Office Calendar. Patients are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Changes go into NLO Cases when it is open on an office computer.' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: T.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })) });
     if (m.method === 'tools/call') {

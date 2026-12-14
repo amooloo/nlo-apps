@@ -23,9 +23,20 @@ delivery for this patient … you're not gonna do anything that is like irrevers
   replaced (Saved versions can restore it). The app refuses a value someone changed since, the last step (completing is a
   person's), a step that needs something first, and any other field. Every request is logged with its old and new value
   (`cxlog`, sealed), and `undo_change` puts the old value back.
-- **No deletes, no overwrites.** Its Google role can read and *add* Firestore documents only (no update, no delete
-  permission at all). There are no delete tools.
-- Inventory and Time Clock are read only.
+- **Office Calendar: add and change, never delete.** Claude can add an event or a task and change an event's or task's
+  title, dates, time or notes, only after Dr. A confirms. Time off, HR entries, holidays and birthdays can't be changed,
+  and HR entries aren't shown at all. Before a change, the entry's whole earlier copy goes into the sealed log; the change
+  only goes in if nobody edited the entry since it was read; `undo_change` puts the earlier copy back (and leaves it alone
+  if someone edited it again since). An entry Claude added is taken off in the Office Calendar itself.
+- **No deletes.** Its Google role can read, add and update Firestore documents, with no delete permission at all, and
+  there are no delete tools. (Google can't limit the update permission to one collection, so the code does: the only
+  update it makes is to an Office Calendar entry.)
+- **Staff Hub: names and roles only**, from the roster copy Staff Hub keeps in `nlo-cases` (`hubRoster/live`). HR records
+  and candidates stay in `nlo-staff-hub`, which NLO Connect can't reach.
+- **Read only:** Inventory, Time Clock, Staff Hub's roster and the Staff Meeting Hub (action items, decisions, meetings).
+- The Office Calendar and the Staff Meeting Hub work here once each is moved onto the NLO Cases system (its Admin
+  settings → "Move to the NLO Cases system"). Until then their data is in the older `nlo-inventory` database, outside this
+  project, and the tools say so instead of reading it.
 
 ## Tools
 
@@ -36,6 +47,9 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `change_case`, `change_status`, `undo_change`, `recent_changes` | The case changes above |
 | `inventory_low_stock`, `inventory_search`, `inventory_orders` | NLO Inventory |
 | `timeclock_today` | Who clocked in today |
+| `staff_list` | Staff names and roles (Staff Hub) |
+| `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub |
+| `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too) |
 
 ## Turning it on (Dr. A, about 15 minutes, once)
 
@@ -55,12 +69,13 @@ Changes go into NLO Cases the next time it's open on an office computer.
 ## Tests
 
 `node test/run.mjs` — no network. Checks the sealing against NLO Cases' own `core.js`, the office app's checks on a change
-(`report.js`), the whole sign-in, the tools, and a change made, checked and undone.
+(`report.js`), the whole sign-in, the tools, a case change made, checked and undone, and Office Calendar entries added,
+changed and undone.
 
 ## Not included yet
 
-- **Staff Hub** (its own project, `nlo-staff-hub`, with sealed HR and candidate records) and the older apps in
-  `nlo-inventory`'s Realtime Database: waiting on Dr. A's say-so before they're added.
+- **Staff Hub's HR and candidate records** (its own project, `nlo-staff-hub`, sealed): not included.
+- **Apps still in `nlo-inventory`'s Realtime Database** (outside the covered project): once moved, as above.
 - **Leads, A/R, Time Off, IPR Tracker, Letters**: sealed like cases; each needs its own report copy first.
 - **Vault**: never.
 - **Lab PC apps** (Tray Maker, TAD Guide, Virtual Tech): on the lab PC only, not reachable from the cloud.

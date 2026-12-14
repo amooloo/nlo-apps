@@ -50,9 +50,10 @@ vm.runInContext(rep + '\nthis.cxWhy = cxWhy; this.rptShortName = rptShortName;',
 }
 
 /* --- an in-memory Firestore --- */
-const db = new Map();
+const db = new Map(), ver = new Map(); let tick = 0;
 const store = {
-  async get(p) { const d = db.get(p); return d ? { id: p.split('/').pop(), data: structuredClone(d) } : null; },
+  async get(p) { const d = db.get(p); return d ? { id: p.split('/').pop(), data: structuredClone(d), updateTime: 't' + (ver.get(p) || 0) } : null; },
+  async replace(p, data, ut, tf = []) { if (!db.has(p) || ut !== 't' + (ver.get(p) || 0)) { const e = new Error('firestore 400'); e.status = 400; throw e; } const d = structuredClone(data); tf.forEach(f => { d[f] = Date.now(); }); db.set(p, d); ver.set(p, ++tick); },
   async list(col) { return [...db].filter(([k]) => k.startsWith(col + '/') && k.split('/').length === 2).map(([k, v]) => ({ id: k.split('/')[1], data: structuredClone(v) })); },
   async create(col, id, data, tf = []) { const k = col + '/' + id; if (db.has(k)) throw new Error('exists'); const d = structuredClone(data); tf.forEach(f => { d[f] = Date.now(); }); db.set(k, d); },
   async since(col, f, ms) { return (await this.list(col)).filter(d => d.data[f] >= ms); },
@@ -122,7 +123,7 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   const names = (await call('tools/list')).tools.map(x => x.name);
   for (const x of ['cases_overview', 'find_cases', 'upcoming', 'case_details', 'change_case', 'change_status', 'recent_changes', 'undo_change', 'inventory_low_stock', 'inventory_search', 'inventory_orders', 'timeclock_today']) assert.ok(names.includes(x), x);
   assert.ok(!names.some(x => /delete|remove/.test(x)));
-  ok('MCP: 12 tools, none that delete');
+  ok('MCP: the tools, none that delete');
 }
 {
   const o = await tool('cases_overview'); assert.equal(o.openCases, 2); assert.equal(o.deliveriesNext7Days[0].patient, 'Jane D.'); assert.equal(o.deliveryDatePassedStillOpen[0].patient, 'Omar K.'); assert.equal(o.shipToPatientNotShippedDueSoon.length, 1);
@@ -152,5 +153,36 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   const s = await tool('change_case', { case: 'case1', field: 'stage', to: 'shipped', confirmed: true }); assert.equal(s.to, 'Shipped');
   assert.ok(![...db.keys()].some(k => k.startsWith('cases/')));
   ok('a change: only after confirmed, sealed to the office inbox, logged with old and new value, checked, undone');
+}
+{
+  // not moved yet: says so and touches nothing
+  assert.match((await call('tools/call', { name: 'calendar_list', arguments: {} })).content[0].text, /old database/);
+  db.set('calMeta/moved', { on: true }); db.set('mtgMeta/moved', { on: true }); db.set('roster/own', { name: 'Dr. A', active: true, role: 'owner' });
+  db.set('hubRoster/live', { people: { a: { name: 'Sam Lee', role: 'Assistant', status: 'active', dob: '1990-01-01', pay: 20 }, b: { name: 'Old Hand', role: 'Assistant', status: 'former' } }, updatedAt: Date.now() });
+  const st = await tool('staff_list'); assert.deepEqual(st.staff, [{ name: 'Sam Lee', role: 'Assistant' }]);
+  db.set('mtgActions/a1', { text: 'Order new chairs', owner: 's1', due: plus(4), status: 'open' }); db.set('mtgActions/a2', { text: 'Old', status: 'done' });
+  db.set('mtgDecisions/d1', { text: 'Fridays close at 2', date: plus(-3) }); db.set('mtgMeetings/m1', { date: plus(-3), status: 'done', agenda: [{ title: 'Holiday hours' }] });
+  const ac = await tool('meeting_actions'); assert.equal(ac.count, 1); assert.equal(ac.actions[0].owner, 'Sam Lee');
+  assert.equal((await tool('meeting_decisions')).decisions[0].text, 'Fridays close at 2'); assert.deepEqual((await tool('meetings')).meetings[0].agenda, ['Holiday hours']);
+  db.set('calEvents/hr1', { type: 'hr', title: 'Write-up', startDate: plus(1), endDate: plus(1) });
+  db.set('calEvents/p1', { type: 'pto', staffName: 'Kim Ray', title: 'x', notes: 'private', startDate: plus(2), endDate: plus(3) });
+  db.set('calEvents/e1', { type: 'event', title: 'Lunch and learn', startDate: plus(1), endDate: plus(1), time: '12:00', notes: '', createdAt: 1, _by: 's1' });
+  const cl = await tool('calendar_list'); assert.deepEqual(cl.entries.map(e => e.event), ['e1', 'p1']); assert.equal(cl.entries[1].notes, undefined);
+  assert.match((await tool('calendar_add', { type: 'event', title: 'Team photo', startDate: plus(6), confirmed: false })).error, /confirm/);
+  assert.match((await tool('calendar_add', { type: 'pto', title: 'x', startDate: plus(6), confirmed: true })).error, /Only events and tasks/);
+  const ad = await tool('calendar_add', { type: 'event', title: 'Team photo', startDate: plus(6), time: '09:30', confirmed: true });
+  assert.equal(db.get('calEvents/' + ad.event).title, 'Team photo'); assert.equal(db.get('calEvents/' + ad.event)._by, 'own');
+  assert.match((await tool('calendar_change', { event: 'p1', title: 'y', confirmed: true })).error, /Only events and tasks/);
+  const ch = await tool('calendar_change', { event: 'e1', startDate: plus(2), time: '13:00', confirmed: true });
+  assert.equal(db.get('calEvents/e1').startDate, plus(2)); assert.equal(db.get('calEvents/e1').endDate, plus(2)); assert.equal(db.get('calEvents/e1').time, '13:00');
+  const rc = await tool('recent_changes'); assert.ok(rc.changes.some(c => c.request === ch.request && c.change === 'changed'));
+  assert.match((await tool('undo_change', { request: ad.request, confirmed: true })).error, /remove it in the Office Calendar/);
+  const un = await tool('undo_change', { request: ch.request, confirmed: true }); assert.equal(un.status, 'done');
+  assert.equal(db.get('calEvents/e1').startDate, plus(1)); assert.equal(db.get('calEvents/e1').time, '12:00'); assert.equal(db.get('calEvents/e1').title, 'Lunch and learn');
+  // someone else edits after Claude's change: undo leaves it alone
+  const ch2 = await tool('calendar_change', { event: 'e1', title: 'Lunch & learn', confirmed: true }); const e = db.get('calEvents/e1'); e.notes = 'pizza'; db.set('calEvents/e1', e); ver.set('calEvents/e1', ++tick);
+  assert.match((await tool('undo_change', { request: ch2.request, confirmed: true })).error, /changed that entry again/);
+  assert.ok(!(await call('tools/list', {})).tools.some(t => /delete|remove/i.test(t.name)));
+  ok('Staff Hub names and roles, staff meetings, Office Calendar: read, add, change and undo, never delete');
 }
 srv.close(); console.log('all', n, 'passed');

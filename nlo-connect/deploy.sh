@@ -12,11 +12,16 @@ NUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)'); URL=
 echo "Address: $URL"
 gcloud services enable run.googleapis.com secretmanager.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com firestore.googleapis.com
 
-# its own service account, with a role that can read and ADD Firestore documents - no update, no delete
+# its own service account, with a role that can read, add and update Firestore documents - no delete permission at all
+# (update is for Office Calendar entries only; the code changes nothing else, and keeps each entry's earlier copy)
+PERMS=datastore.entities.get,datastore.entities.list,datastore.entities.create,datastore.entities.update,datastore.databases.getMetadata
 gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || gcloud iam service-accounts create "$SVC" --display-name "NLO Connect"
-gcloud iam roles describe nloConnect --project "$PROJECT" >/dev/null 2>&1 || gcloud iam roles create nloConnect --project "$PROJECT" \
-  --title "NLO Connect" --description "Read NLO data; add change requests and their log. Never edits or deletes." \
-  --permissions datastore.entities.get,datastore.entities.list,datastore.entities.create,datastore.databases.getMetadata
+if gcloud iam roles describe nloConnect --project "$PROJECT" >/dev/null 2>&1; then
+  gcloud iam roles update nloConnect --project "$PROJECT" --permissions "$PERMS" >/dev/null
+else
+  gcloud iam roles create nloConnect --project "$PROJECT" --title "NLO Connect" \
+    --description "Read NLO data; add change requests and their log; add and change Office Calendar entries. Never deletes." --permissions "$PERMS"
+fi
 gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$SA" --role "projects/$PROJECT/roles/nloConnect" --condition=None >/dev/null
 
 # secrets (made once; never shown on screen)
