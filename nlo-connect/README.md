@@ -52,7 +52,7 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too) |
 | `kb_search`, `kb_section` | The AISA office manual, read live from the AISA worker (read only): search it, or read a whole section |
 
-**The AISA manual.** `kb_search` and `kb_section` ask the AISA worker (`/kb-search`, `/kb-section`, worker 2.8.1+) with a
+**The AISA manual.** `kb_search` and `kb_section` ask the AISA worker (`/kb-search`, `/kb-section`, worker 2.9.1+) with a
 read-only key, so Claude always reads the same manual version the staff's AISA answers from; nothing is copied. The key
 lives in Secret Manager as `nlo-connect-aisa-key` (made by `deploy.sh`) and in the worker as the secret `KB_READ_KEY`.
 To turn it on: paste the new `aisa-worker.js` into Cloudflare and deploy, add `KB_READ_KEY` there (`deploy.sh` prints the

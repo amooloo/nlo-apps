@@ -507,7 +507,7 @@ export function makeApp(cfg, store, opts = {}) {
     catch (e) { return { error: 'Could not reach AISA: ' + ((e && e.message) || e) }; }
     let j = null; try { j = await r.json(); } catch (e) {}
     if (r.status === 401) return { error: 'AISA refused the key: the AISA worker\'s KB_READ_KEY must match NLO Connect\'s AISA_KB_KEY.' };
-    if (r.status === 404 && j && j.error && !j.sections) return { error: 'AISA does not have the read-only manual routes yet: paste the new aisa-worker.js (2.8.1 or later) into Cloudflare.' };
+    if (!j || (r.status === 404 && j.error && !j.sections && !j.kb)) return { error: 'AISA does not have the read-only manual routes yet: paste the new aisa-worker.js (2.9.1 or later) into Cloudflare.' };
     if (!r.ok && !(j && (j.sections || j.choices))) return { error: (j && j.error) || ('AISA answered ' + r.status) };
     return j;
   };

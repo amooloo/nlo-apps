@@ -80,10 +80,11 @@ let aisaSeen = [];
 const fakeFetch = async (url, o) => {
   if (String(url).startsWith('https://aisa.test/')) {
     aisaSeen.push({ url, key: o.headers['X-KB-Key'], body: JSON.parse(o.body) });
+    if (String(url).includes('/old/')) return new Response('NLO Worker is Running!', { status: 200 }); // a worker without the routes
     if (o.headers['X-KB-Key'] !== 'kbkey') return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
     if (url.endsWith('/kb-search')) return new Response(JSON.stringify({ kb: { version: '3.21' }, lowConfidence: false, excerpts: [{ section: 'Section 14 — Collections Protocol › Day 31', text: 'Call the responsible party.', score: 0.9 }] }), { status: 200 });
     if (url.endsWith('/kb-section')) return new Response(JSON.stringify({ kb: { version: '3.21' }, sections: [{ section: 'Section 14 — Collections Protocol', parts: 67 }] }), { status: 200 });
-    return new Response(JSON.stringify({ error: 'nope' }), { status: 404 });
+    return new Response('NLO Worker is Running!', { status: 200 });
   }
   assert.equal(url, 'https://oauth2.googleapis.com/token'); assert.match(String(o.body), /client_secret=x/);
   const idt = 'h.' + Buffer.from(JSON.stringify({ iss: 'https://accounts.google.com', aud: cfg.googleId, email: googleEmail, email_verified: true, exp: Math.floor(Date.now() / 1000) + 600 })).toString('base64url') + '.s';
@@ -265,6 +266,7 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   assert.equal(aisaSeen.at(-1).url, 'https://aisa.test/kb-search'); assert.equal(aisaSeen.at(-1).body.query, 'what do we do at 31 days past due');
   assert.equal((await tool('kb_section', {})).sections[0].parts, 67); assert.deepEqual(aisaSeen.at(-1).body, { section: '', offset: 0 });
   assert.match((await tool('kb_search', { query: '  ' })).error, /look up/);
+  cfg.aisaUrl = 'https://aisa.test/old'; aisaSeen = []; assert.match((await tool('kb_search', { query: 'x' })).error, /2\.9\.1 or later/); cfg.aisaUrl = 'https://aisa.test';
   const kt = (await call('tools/list', {})).tools.filter(x => /^kb_/.test(x.name));
   assert.equal(kt.length, 2); assert.ok(kt.every(x => x.annotations.readOnlyHint === true));
   assert.match((await call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })).instructions, /kb_search/);
