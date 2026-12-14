@@ -5,9 +5,15 @@
 # and keeps the keys. Nothing here touches NLO Cases' data except meta/rptKey (the PUBLIC half of NLO Connect's key).
 set -euo pipefail
 PROJECT=nlo-cases; REGION=us-east1; SVC=nlo-connect; SA="nlo-connect@${PROJECT}.iam.gserviceaccount.com"
-read -rp "Your Google sign-in email (the only account that can use NLO Connect): " EMAIL
-read -rp "OAuth client ID (ends in .apps.googleusercontent.com): " CID
 gcloud config set project "$PROJECT" >/dev/null
+# On a re-run, reuse the email and OAuth client ID the running service already has (no typing).
+EMAIL=""; CID=""
+if CUR=$(gcloud run services describe "$SVC" --region "$REGION" --format=json 2>/dev/null); then
+  EMAIL=$(printf '%s' "$CUR" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const e=(JSON.parse(s).spec.template.spec.containers[0].env||[]);process.stdout.write((e.find(x=>x.name==="ALLOW_EMAILS")||{}).value||"")})')
+  CID=$(printf '%s' "$CUR" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const e=(JSON.parse(s).spec.template.spec.containers[0].env||[]);process.stdout.write((e.find(x=>x.name==="GOOGLE_CLIENT_ID")||{}).value||"")})')
+fi
+[ -n "$EMAIL" ] || read -rp "Your Google sign-in email (the only account that can use NLO Connect): " EMAIL
+[ -n "$CID" ] || read -rp "OAuth client ID (ends in .apps.googleusercontent.com): " CID
 NUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)'); URL="https://${SVC}-${NUM}.${REGION}.run.app"
 echo "Address: $URL"
 gcloud services enable run.googleapis.com secretmanager.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com firestore.googleapis.com
@@ -38,13 +44,13 @@ done
 # the public half of the key goes where NLO Cases reads it
 RPT_KEY=$(gcloud secrets versions access latest --secret nlo-connect-rpt-key) ACCESS_TOKEN=$(gcloud auth print-access-token) PROJECT_ID="$PROJECT" node setup-keys.mjs publish
 
-gcloud run deploy "$SVC" --source . --region "$REGION" --service-account "$SA" --max-instances 1 --min-instances 0 --allow-unauthenticated \
+gcloud run deploy "$SVC" --quiet --source . --region "$REGION" --service-account "$SA" --max-instances 1 --min-instances 0 --allow-unauthenticated \
   --set-env-vars "PROJECT_ID=$PROJECT,PUBLIC_URL=$URL,ALLOW_EMAILS=$EMAIL,GOOGLE_CLIENT_ID=$CID" \
   --set-secrets "GOOGLE_CLIENT_SECRET=nlo-connect-google-secret:latest,SIGNING_KEY=nlo-connect-signing-key:latest,RPT_KEY=nlo-connect-rpt-key:latest,AISA_KB_KEY=nlo-connect-aisa-key:latest"
 echo
-echo "Done. In Claude: Settings > add a custom connector with this address:"
-echo "  $URL/mcp"
+echo "NLO Connect is deployed. (First time only: in Claude, add a custom connector with the address $URL/mcp)"
 echo
-echo "AISA office manual: if you haven't yet, add the AISA read key to the AISA worker in Cloudflare"
-echo "(Workers > aisa-worker > Settings > Variables and Secrets > Add, type Secret, name KB_READ_KEY)."
-echo "To show the key to copy:  gcloud secrets versions access latest --secret nlo-connect-aisa-key; echo"
+echo "LAST STEP: copy the key on the next line, then in Cloudflare open aisa-worker > Settings > Variables and Secrets >"
+echo "Add > type Secret, name KB_READ_KEY, paste it, Deploy."
+echo
+gcloud secrets versions access latest --secret nlo-connect-aisa-key; echo
