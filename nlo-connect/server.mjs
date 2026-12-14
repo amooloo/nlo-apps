@@ -25,6 +25,7 @@ import http from 'node:http';
 import { sign, verify, s256, randId, importPrivJwk, openFrom, openJSONFrom, sealJSONTo, fromFields, toFields } from './lib.mjs';
 import { gunzipSync } from 'node:zlib';
 import * as IC from './invcart.mjs';
+import { addVtTools } from './vt.mjs';
 
 /* ---------- settings (env; the secrets come from Secret Manager at deploy) ---------- */
 export function loadConfig(env = process.env) {
@@ -185,6 +186,10 @@ export function makeApp(cfg, store, opts = {}) {
   const tool = (name, description, props, required, handler, write) => T.push({ name, description, inputSchema: { type: 'object', properties: props, required: required || [], additionalProperties: false },
     annotations: { readOnlyHint: !write, destructiveHint: false, idempotentHint: !write, openWorldHint: false }, handler });
   const S = (d, extra) => Object.assign({ type: 'string', description: d }, extra || {});
+  // Virtual Tech on the lab PC (vt.mjs); its log entries go in cxlog with app 'vt', sealed like the others
+  const logVt = async (id, body) => { if (body === undefined) { const d = await store.get('cxlog/' + id); if (!d) return null; try { const e = await openJSONFrom(await priv(), d.data, 'cxlog:' + id); return e && e.app === 'vt' ? e : null; } catch (x) { return null; } }
+    await store.create('cxlog', id, Object.assign({ kid: cfg.rptKey.kid }, await sealJSONTo(cfg.rptKey.pub, body, 'cxlog:' + id)), ['at']); };
+  const VT = addVtTools({ tool, S, store, cfg, priv, now, logVt });
 
   tool('cases_overview', 'NLO Cases at a glance: open cases by kind and stage, deliveries in the next 7 days, appointments past with the case still open, and ship-to-patient cases not shipped yet. Patients are first name and last initial.', {}, [], async () => {
     const list = open(await reports()), today = todayIn(cfg.tz), wk = addDays(today, 7), byKind = {}, byStage = {};
@@ -253,19 +258,21 @@ export function makeApp(cfg, store, opts = {}) {
     return { request: req, patient: e.patient, field: FIELDS[e.field], from: e.fromLabel, to: e.toLabel, sentAt: e.at,
       status: !o ? 'waiting for NLO Cases to be open on an office computer' : o.ok ? 'done' : 'not applied', why: o && !o.ok ? whyText(o.why) : undefined };
   });
-  tool('recent_changes', 'The changes Claude made or sent (NLO Cases, the Office Calendar and the NLO Inventory cart and orders), newest first, with old and new values and whether each went in.', { limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], async a => {
+  tool('recent_changes', 'The changes Claude made or sent (NLO Cases, the Office Calendar, the NLO Inventory cart and orders, and Virtual Tech plan corrections), newest first, with old and new values and whether each went in.', { limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], async a => {
     const docs = (await store.list('cxlog', 2000)).sort((x, y) => (y.data.at || 0) - (x.data.at || 0)).slice(0, a.limit || 20), out = [];
     for (const d of docs) { const e = await logEntry(d.id); if (!e) continue;
+      if (e.app === 'vt') { out.push(await VT.row(d.id, e)); continue; }
       if (e.app === 'inventory') { out.push({ request: d.id, at: e.at, app: 'NLO Inventory', change: e.what, undoOf: e.undoOf || undefined, status: 'done' }); continue; }
       if (e.app === 'calendar') { out.push({ request: d.id, at: e.at, app: 'Office Calendar', title: e.title, change: !e.before ? 'added' : e.undoOf ? 'undone' : 'changed', before: e.before ? calRow(e.event, e.before) : undefined, after: calRow(e.event, e.after), status: 'done' }); continue; }
       const o = await outcome(d.id);
       out.push({ request: d.id, at: e.at, patient: e.patient, field: FIELDS[e.field], from: e.fromLabel, to: e.toLabel, undoOf: e.undoOf || undefined, status: !o ? 'waiting' : o.ok ? 'done' : 'not applied', why: o && !o.ok ? whyText(o.why) : undefined }); }
     return { changes: out };
   });
-  tool('undo_change', 'Put back what a change replaced: a case field that went in, an Office Calendar entry Claude changed, an NLO Inventory cart line Claude added or changed, or an order Claude marked ordered (the order is voided and its lines go back in the cart; an email already sent to the vendor is not taken back). ONLY after Dr. A confirms, with confirmed: true. If someone changed it again since, it is left alone.', {
+  tool('undo_change', 'Put back what a change replaced: a case field that went in, an Office Calendar entry Claude changed, an NLO Inventory cart line Claude added or changed, or an order Claude marked ordered (the order is voided and its lines go back in the cart; an email already sent to the vendor is not taken back), or a Virtual Tech plan correction (the lab PC puts the plan back as it was). ONLY after Dr. A confirms, with confirmed: true. If someone changed it again since, it is left alone.', {
     request: S('The request id of the change to undo'), confirmed: { type: 'boolean' } }, ['request', 'confirmed'], async (a, user) => {
     if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm the undo first, then call again with confirmed: true.' };
-    const req = String(a.request || ''), e = /^c[0-9a-f]{32}$/.test(req) ? await logEntry(req) : null; if (!e) return { error: 'No such request.' };
+    const req = String(a.request || ''), e = /^[cq][0-9a-f]{32}$/.test(req) ? await logEntry(req) : null; if (!e) return { error: 'No such request.' };
+    if (e.app === 'vt') return VT.undo(user, req, e);
     if (e.app === 'inventory') return invUndo(user, req, e);
     if (e.app === 'calendar') {
       if (!e.before) return { error: 'That entry was added by Claude; to take it off, remove it in the Office Calendar.' };
@@ -810,7 +817,7 @@ export function makeApp(cfg, store, opts = {}) {
     if (m.id === undefined) return null; // a notification
     if (m.method === 'initialize') return ok({ protocolVersion: VERSIONS.includes(m.params && m.params.protocolVersion) ? m.params.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: 'nlo-connect', version: '1.0.0' },
-      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
+      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Virtual Tech (the aligner setup app on the lab PC): when Dr. A says "check <patient>", read vt_check and answer in one short summary - the setup is ready, or what is off and the exact correction you suggest. Before vt_change (or undoing one), tell Dr. A the exact teeth and amounts and wait for his yes; vt_change never makes models or exports. Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: T.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })) });
     if (m.method === 'tools/call') {

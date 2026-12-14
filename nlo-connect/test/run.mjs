@@ -447,4 +447,53 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   assert.ok(!(await call('tools/list', {})).tools.some(x => /^onboarding_/.test(x.name) && x.annotations.readOnlyHint !== true));
   ok('Onboarding: today\'s training, what is behind, waiting for sign-off and done, by first name and last initial (read only)');
 }
+
+{ // Virtual Tech on the lab PC (vt.mjs): the lab PC's sealed checks, a correction queued only with confirmed, its result, undo
+  const { gzipSync } = await import('node:zlib');
+  const { sealTo, openJSONFrom: openJ } = await import('../lib.mjs');
+  const labKp = await newKeyPair();
+  const putVt = async (key, body) => { const box = await sealTo(kp.pub, gzipSync(Buffer.from(JSON.stringify(Object.assign({ app: 'nlo-vt', v: 1, case: key }, body)))), 'vtRpt:' + key); db.set('vtRpt/' + key, { kid: 'k1', epk: box.epk, iv: box.iv, ct: box.ct, at: Date.now() }); };
+  assert.match((await tool('vt_cases')).note, /not checked in/);
+  db.set('vtLab/lab', { pub: labKp.pub, kid: 'vtabc', ver: 'vt 1.0', pc: 'Lab PC LAB', cases: 3, err: '', at: Date.now() - 60000 });
+  const kJ = 'v' + 'a'.repeat(24), kE = 'v' + 'b'.repeat(24), kE2 = 'v' + 'c'.repeat(24);
+  await putVt(kJ, { patient: 'Jarrette T.', checkedAt: '2026-12-14T16:00:00Z', filesChangedAt: '2026-12-14T15:58:00Z', checkerOk: true, checkerExit: 0, check: { ok: false, violations: [{ tooth: 'LL1', rule: 'IPR front limit 0.4', value: 0.6 }], overbite: { before: 42, after: 4.5, aim: -8.5 } } });
+  await putVt(kE, { patient: 'Emmanuel R.', checkedAt: '2026-12-14T15:10:00Z', filesChangedAt: '2026-12-14T15:05:00Z', checkerOk: true, checkerExit: 0, check: { ok: true, violations: [] } });
+  await putVt(kE2, { patient: 'Emma R.', checkedAt: '2026-12-13T15:10:00Z', filesChangedAt: '2026-12-13T15:05:00Z', checkerOk: true, checkerExit: 0, check: { ok: true } });
+  db.set('vtRpt/v' + 'd'.repeat(24), { kid: 'k1', epk: labKp.pub, iv: 'AAAAAAAAAAAAAAAA', ct: 'AAAA', at: 1 }); // (one that doesn't open is skipped)
+  const vc = await tool('vt_cases'); assert.equal(vc.lab, 'online'); assert.equal(vc.count, 3); assert.equal(vc.cases[0].patient, 'Jarrette T.');
+  assert.equal(vc.cases[0].rulesOk, false); assert.equal(vc.cases[0].rulesBroken, 1); assert.equal(vc.cases[1].rulesBroken, undefined);
+  const j = await tool('vt_check', { patient: 'jarrette' }); assert.equal(j.patient, 'Jarrette T.'); assert.equal(j.check.overbite.after, 4.5); assert.equal(j.headline.rulesBroken, 1);
+  assert.match((await tool('vt_check', { patient: 'Em' })).error, /More than one/);
+  assert.equal((await tool('vt_check', { patient: 'Emmanuel R.' })).case, kE);
+  assert.match((await tool('vt_check', { patient: 'Zed' })).error, /No checked/);
+  // a correction: only with confirmed, only real teeth and numbers, sealed to the lab PC's key, logged
+  assert.match((await tool('vt_change', { patient: 'Jarrette', changes: [{ op: 'move', tooth: 'LL1', set: { intrude: 0.5 } }], confirmed: false })).error, /yes/);
+  assert.match((await tool('vt_change', { patient: 'Jarrette', changes: [{ op: 'move', tooth: 'XX9', set: { intrude: 0.5 } }], confirmed: true })).error, /not a tooth/);
+  assert.match((await tool('vt_change', { patient: 'Jarrette', changes: [{ op: 'move', tooth: 'LL1', set: { intrude: 99 } }], confirmed: true })).error, /-45 to 45/);
+  assert.match((await tool('vt_change', { patient: 'Jarrette', changes: [{ op: 'move', tooth: 'LL1', set: { 'a b': 1 } }], confirmed: true })).error, /movement name/);
+  const sent = await tool('vt_change', { patient: 'Jarrette T.', changes: [{ op: 'move', tooth: 'll1', set: { intrude: 0.5, torque: -2 } }, { op: 'limit-intrusion', tooth: 'LR1', mm: 3 }], confirmed: true });
+  assert.equal(sent.status, 'sent'); assert.match(sent.request, /^q[0-9a-f]{32}$/);
+  const q = db.get('vtq/' + sent.request); assert.equal(q.kid, 'vtabc'); assert.ok(!JSON.stringify(q).includes('Jarrette'));
+  const qb = await openJ(await importPrivJwk(labKp.priv), q, 'vtq:' + sent.request);
+  assert.deepEqual(qb.ops, [{ op: 'move', tooth: 'LL1', set: { intrude: 0.5, torque: -2 } }, { op: 'limit-intrusion', tooth: 'LR1', mm: 3 }]); assert.equal(qb.case, kJ); assert.equal(qb.id, sent.request);
+  await assert.rejects(openJ(await importPrivJwk(labKp.priv), q, 'vtq:qother'));
+  assert.match((await tool('vt_change_status', { request: sent.request })).status, /waiting for the lab PC/);
+  assert.match((await tool('undo_change', { request: sent.request, confirmed: true })).error, /not run/);
+  // the lab PC answers (as nlo-vt-bridge.py does): first step done, second failed
+  const res = { id: sent.request, case: kJ, patient: 'Jarrette T.', ok: false, steps: [{ op: qb.ops[0], ok: true, exit: 0, out: 'Saved LL1.' }, { op: qb.ops[1], ok: false, exit: 2, out: 'LR1 has no intrusion' }], notRun: 0, after: { checkerOk: true, check: { ok: true, violations: [] } }, at: '2026-12-14T16:10:00Z' };
+  const rb = await sealTo(kp.pub, gzipSync(Buffer.from(JSON.stringify(res))), 'vtr:' + sent.request); db.set('vtr/' + sent.request, Object.assign({ kid: 'k1' }, rb)); db.delete('vtq/' + sent.request);
+  const st = await tool('vt_change_status', { request: sent.request }); assert.equal(st.status, 'not done'); assert.equal(st.steps.length, 2); assert.equal(st.planNow.rulesOk, true);
+  const rc = (await tool('recent_changes')).changes.find(x => x.request === sent.request); assert.equal(rc.app, 'Virtual Tech'); assert.equal(rc.patient, 'Jarrette T.');
+  // undo: one undo per step that went in, only with confirmed
+  assert.match((await tool('undo_change', { request: sent.request })).error || (await call('tools/call', { name: 'undo_change', arguments: { request: sent.request } })).content[0].text, /confirm|required|invalid/i);
+  const un = await tool('undo_change', { request: sent.request, confirmed: true }); assert.equal(un.status, 'sent'); assert.equal(un.undoes, sent.request);
+  const ub = await openJ(await importPrivJwk(labKp.priv), db.get('vtq/' + un.request), 'vtq:' + un.request); assert.deepEqual(ub.ops, [{ op: 'undo' }]);
+  assert.match((await tool('undo_change', { request: un.request, confirmed: true })).error, /already an undo|not run/);
+  // the lab PC goes quiet
+  db.set('vtLab/lab', Object.assign(db.get('vtLab/lab'), { at: Date.now() - 3600e3 })); const off = await tool('vt_cases'); assert.equal(off.lab, 'offline'); assert.match(off.note, /60 minutes/);
+  const tl = (await call('tools/list', {})).tools.filter(x => /^vt_/.test(x.name));
+  assert.deepEqual(tl.filter(x => x.annotations.readOnlyHint !== true).map(x => x.name), ['vt_change']);
+  assert.deepEqual(tl.find(x => x.name === 'vt_change').inputSchema.required, ['patient', 'changes', 'confirmed']);
+  ok('Virtual Tech: sealed checks from the lab PC, a correction only with confirmed (sealed to the lab PC), its result, undo');
+}
 srv.close(); console.log('all', n, 'passed');
