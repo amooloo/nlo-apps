@@ -467,8 +467,34 @@ export function makeApp(cfg, store, opts = {}) {
     let l = (v.accounts || []).filter(x => (!q || [x.patient, x.rp].some(n => String(n || '').toLowerCase().includes(q)))
       && (!a.kind || x.kind === a.kind) && (!a.bucket || x.bucket === a.bucket) && (!a.followUpDue || (x.record && x.record.followDue))
       && (!a.askDrA || (x.record && x.record.askDrA)) && (!a.credits || x.credit > 0));
-    const n = l.length; l = l.slice(0, a.limit || 50);
+    const n = l.length; l = l.slice(0, a.limit || 50).map(x => { const o = Object.assign({}, x); delete o.history; return o; });
     return Object.assign(arFresh(v), { count: n, shown: l.length, accounts: l });
+  });
+  const arNeedsV2 = v => (v.v || 1) < 2 ? { error: 'NLO A/R is still sending its older summary, without trends, account history or staff activity. Open NLO A/R once (signed in) so it writes the newer one, then ask again.' } : null;
+  tool('ar_trends', 'NLO A/R over time: one point per saved Edge report (oldest first, up to 26), each with the patient and insurance delinquency rates (worked out the same way as the A/R Trends card, against the 4% goals), past due, over 30 and over 90 days, insurance never paid and credits. Also gives the change from the first point and from about a month back to the latest. Read only.', {}, [], async () => {
+    const v = await arDigest(); if (v.error) return v; const e = arNeedsV2(v); if (e) return e;
+    const p = v.trend || [], last = p[p.length - 1] || null, d = (a, b, k) => a && b && a[k] != null && b[k] != null ? Math.round((b[k] - a[k]) * 100) / 100 : null;
+    const back = last ? p.slice().reverse().find(x => x.asOf <= new Date(new Date(last.asOf + 'T12:00:00Z').getTime() - 28 * 86400000).toISOString().slice(0, 10)) || null : null;
+    const chg = (a) => a && last ? { from: a.asOf, to: last.asOf, patientRatePts: d(a, last, 'patientRatePct'), insuranceRatePts: d(a, last, 'insuranceRatePct'), pastDue: d(a, last, 'pastDue'), over90: d(a, last, 'over90') } : null;
+    return Object.assign(arFresh(v), { goals: { patientPct: v.goals && v.goals.patientDelinquency ? v.goals.patientDelinquency.goalPct : 4, insurancePct: v.goals && v.goals.insuranceDelinquency ? v.goals.insuranceDelinquency.goalPct : 4 },
+      points: p, changeSinceFirst: chg(p[0]), changeSinceAboutAMonthAgo: chg(back) });
+  });
+  tool('ar_account_history', 'The collection steps logged on NLO A/R accounts that are past due or hold a credit: for each match, the account (first name and last initial) and its last 20 steps, oldest first, with the date, what was done (its label: call, text, letter, insurance follow-up, resolved, Dr. A sign-off, follow-up moved and so on), who did it and any amount. Notes are never included. Search by patient or responsible party. Read only.', {
+    q: S('Patient or responsible party: first name, or first name and last initial'), limit: { type: 'integer', minimum: 1, maximum: 10 }
+  }, ['q'], async a => {
+    const v = await arDigest(); if (v.error) return v; const e = arNeedsV2(v); if (e) return e; const q = String(a.q || '').trim().toLowerCase();
+    if (!q) return { error: 'Say whose account: a first name, or first name and last initial.' };
+    const l = (v.accounts || []).filter(x => [x.patient, x.rp].some(n => String(n || '').toLowerCase().includes(q)));
+    return Object.assign(arFresh(v), { count: l.length, accounts: l.slice(0, a.limit || 5).map(x => ({ patient: x.patient, rp: x.rp, kind: x.kind, pastDue: x.pastDue, credit: x.credit, bucket: x.bucket,
+      record: x.record ? { state: x.record.state, stage: x.record.stage, followUp: x.record.followUp, assignee: x.record.assignee, askDrA: x.record.askDrA } : null, stepsLogged: x.steps || 0, history: x.history || [] })) });
+  });
+  tool('ar_activity', 'Who worked NLO A/R and how: for each of the last 8 weeks (Monday start), each person\'s calls, texts, letters, insurance follow-ups and accounts resolved, counted the way the A/R This week card counts them; the follow-ups each person holds now (open, due, more than 7 days late, oldest late in days, none set); and what was resolved in the last 30 days, by person and outcome. Read only.', {
+    who: S('Only this person (first name, optional)')
+  }, [], async a => {
+    const v = await arDigest(); if (v.error) return v; const e = arNeedsV2(v); if (e) return e; const w = String(a.who || '').trim().toLowerCase();
+    const m = x => !w || String(x.who || '').toLowerCase().includes(w), act = v.activity || {};
+    return Object.assign(arFresh(v), { activityAsOf: v.today, weeks: (act.weeks || []).map(k => ({ weekOf: k.weekOf, people: (k.people || []).filter(m) })),
+      followUps: (act.followUps || []).filter(m), resolvedLast30Days: (act.resolvedLast30Days || []).filter(m) });
   });
 
   /* ----- MCP over Streamable HTTP (JSON responses) ----- */
@@ -479,7 +505,7 @@ export function makeApp(cfg, store, opts = {}) {
     if (m.id === undefined) return null; // a notification
     if (m.method === 'initialize') return ok({ protocolVersion: VERSIONS.includes(m.params && m.params.protocolVersion) ? m.params.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: 'nlo-connect', version: '1.0.0' },
-      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub and the Office Calendar. Patients are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Changes go into NLO Cases when it is open on an office computer.' });
+      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar and NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity). Patients are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Changes go into NLO Cases when it is open on an office computer.' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: T.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })) });
     if (m.method === 'tools/call') {

@@ -222,4 +222,30 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   assert.equal((await tool('ar_accounts', { askDrA: true })).count, 1); assert.equal((await tool('ar_accounts', { bucket: '91+' })).accounts[0].pastDue, 600);
   ok('NLO A/R: the page\'s sealed summary opens; goals, totals and accounts by first name and last initial');
 }
+{ // NLO A/R v2: trends, each account's steps (never notes) and who did the work
+  assert.match((await tool('ar_trends')).error, /older summary/);
+  const arCore = fs.readFileSync(repo + 'nlo-ar-src/src/core.js', 'utf8');
+  const actx = vm.createContext({ crypto: webcrypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array, JSON, String, Response, Blob, CompressionStream, DecompressionStream });
+  vm.runInContext('const TE = new TextEncoder(), TD = new TextDecoder();\n' + arCore.slice(arCore.indexOf('function b64(buf)'), arCore.indexOf('function recoveryCodeNorm')) + '\nthis.Crypto = Crypto; this.gzip = gzip;', actx);
+  const pt = (asOf, p, i, pd, o90) => ({ asOf, weekly: true, patientRatePct: p, insuranceRatePct: i, pastDue: pd, over90: o90 });
+  const body = { v: 2, app: 'nlo-ar', asOf: '2026-12-07', today: '2026-12-14', goals: { patientDelinquency: { goalPct: 4 }, insuranceDelinquency: { goalPct: 4 } },
+    trend: [pt('2026-10-05', 9.8, 32, 120000, 31000), pt('2026-11-02', 9.6, 28, 110000, 30000), pt('2026-11-30', 9.4, 25, 104000, 29800), pt('2026-12-07', 9.5, 24.5, 102624.16, 29424.63)],
+    activity: { weeks: [{ weekOf: '2026-12-07', people: [{ who: 'Sarah', calls: 12, texts: 30, letters: 4, insurance: 6, resolved: 3, other: 1, all: 56 }, { who: 'Dr. A', calls: 0, texts: 0, letters: 2, insurance: 0, resolved: 0, other: 0, all: 2 }] }],
+      followUps: [{ who: 'Sarah', open: 150, due: 130, lateOver7Days: 40, noFollowUp: 2, oldestLateDays: 33 }], resolvedLast30Days: [{ who: 'Sarah', outcome: 'Paid', accounts: 9 }] },
+    accounts: [{ patient: 'Maria G.', rp: 'Carlos L.', kind: 'patient', pastDue: 600, bucket: '91+', credit: 0, record: { state: 'open', assignee: 'Sarah' }, steps: 2,
+      history: [{ on: '2026-11-20', what: 'Letter #3 sent', who: 'Sarah' }, { on: '2026-12-01', what: 'Left a voicemail', who: 'Sarah' }] }], more: 0, at: new Date().toISOString() };
+  const box = await actx.Crypto.sealTo(kp.pub, await actx.gzip(TE.encode(JSON.stringify(body))), 'arRpt:digest');
+  db.set('arRpt/digest', { kid: 'k1', epk: box.epk, iv: box.iv, ct: box.ct, asOf: '2026-12-07', at: Date.now() });
+  const realNow = Date.now; Date.now = () => realNow() + 120000; // past the one-minute cache
+  try {
+    const tr = await tool('ar_trends');
+    assert.equal(tr.points.length, 4); assert.equal(tr.changeSinceFirst.insuranceRatePts, -7.5); assert.equal(tr.changeSinceAboutAMonthAgo.from, '2026-11-02'); assert.equal(tr.goals.patientPct, 4);
+    const h = await tool('ar_account_history', { q: 'maria' }); assert.equal(h.count, 1); assert.equal(h.accounts[0].history[1].what, 'Left a voicemail'); assert.equal(h.accounts[0].stepsLogged, 2);
+    assert.match((await tool('ar_account_history', { q: ' ' })).error, /whose account/);
+    assert.equal((await tool('ar_accounts', { q: 'maria' })).accounts[0].history, undefined);
+    const ac = await tool('ar_activity', { who: 'sarah' }); assert.equal(ac.weeks[0].people.length, 1); assert.equal(ac.weeks[0].people[0].calls, 12); assert.equal(ac.followUps[0].lateOver7Days, 40);
+    assert.ok(!(await call('tools/list', {})).tools.some(t => /^ar_/.test(t.name) && t.annotations && t.annotations.readOnlyHint === false));
+  } finally { Date.now = realNow; }
+  ok('NLO A/R: trends over time, account step history (no notes) and staff activity');
+}
 srv.close(); console.log('all', n, 'passed');

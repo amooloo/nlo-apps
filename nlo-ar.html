@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-x6xBy72GMJZ3IZCqWqrPTrZ+gX7A8Q9eGQ/pXwRCPIw=' https://www.gstatic.com/firebasejs/10.12.2/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.google.com/images/cleardot.gif; connect-src 'self' https://*.googleapis.com https://aisa-worker.akhavan-ak.workers.dev https://nlo-inventory-default-rtdb.firebaseio.com http://127.0.0.1:8080 http://127.0.0.1:9099; frame-src https://nlo-cases.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-eaDXJjCnYhJ0NQ1m+xQ9U/Mszf0hVj8QIhcYNtpxexY=' https://www.gstatic.com/firebasejs/10.12.2/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.google.com/images/cleardot.gif; connect-src 'self' https://*.googleapis.com https://aisa-worker.akhavan-ak.workers.dev https://nlo-inventory-default-rtdb.firebaseio.com http://127.0.0.1:8080 http://127.0.0.1:9099; frame-src https://nlo-cases.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#1B2F4C">
 <title>NLO A/R</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -7039,13 +7039,15 @@ function arRptBody() {
       arrangement: aa && aa.st ? s(aa.st.st, 20) : '',
       record: it ? { state: it.state, stage: s(STAGES[it.stage] || '', 30), outcome: s(OUTCOMES[it.outcome] || '', 30), followUp: s(it.follow, 10),
         followDue: !!(open && it.follow && it.follow <= t), assignee: s(staffName(it.assignee, ''), 40), askDrA: !!it.drA,
-        last: last ? { what: s(logLabel(last), 80), on: last.at ? isoOf(new Date(last.at)) : '' } : null } : null
+        last: last ? { what: s(logLabel(last), 80), on: last.at ? isoOf(new Date(last.at)) : '' } : null } : null,
+      steps: it ? (it.log || []).length : 0,
+      history: it ? (it.log || []).slice(-20).map(e => arRptStep(e)) : []
     });
   });
   accts.sort((x, y) => (y.pastDue - x.pastDue) || (y.credit - x.credit));
   const recs = openItemsList();
   return {
-    v: 1, app: 'nlo-ar', asOf: s(rep.asOf, 10), today: t, reports: (S.reports || []).filter(r => !r.locked).slice(0, 12).map(r => s(r.asOf, 10)),
+    v: 2, app: 'nlo-ar', asOf: s(rep.asOf, 10), today: t, reports: (S.reports || []).filter(r => !r.locked).slice(0, 12).map(r => s(r.asOf, 10)),
     cover: rep.cover ? { full: !!rep.cover.full, pastDue: !!rep.cover.pastDue, credit: !!rep.cover.credit, insurance: !!rep.cover.ins } : null,
     totals: sum ? {
       pastDue: { accounts: sum.pd.n, total: sum.pd.total, b0: sum.pd.b0, b31: sum.pd.b30, b61: sum.pd.b60, b91: sum.pd.b90,
@@ -7056,8 +7058,70 @@ function arRptBody() {
       book: sum.book ? { balance: sum.book.bal } : null, netDue: sum.netDue, monthEnd: sum.monthEnd || null
     } : null,
     goals: kp ? { patientDelinquency: goal(kp.pt), insuranceDelinquency: goal(kp.ins) } : null,
+    trend: arRptTrend(), activity: arRptActivity(recs),
     work: { openRecords: recs.length, followUpsDueToday: recs.filter(it => it.follow && it.follow <= t).length, waitingOnDrA: recs.filter(it => it.drA).length },
     accounts: accts.slice(0, 1500), more: Math.max(0, accts.length - 1500), at: new Date().toISOString()
+  };
+}
+/* one logged step on an account: when, what (its label, never the note), who, and any amount */
+function arRptStep(e) {
+  const o = { on: e && e.at ? isoOf(new Date(e.at)) : '', what: String(logLabel(e) || '').slice(0, 80), who: e && e.by ? String(shortName(e.by) || '').slice(0, 30) : '' };
+  if (e && e.amt != null && isFinite(Number(e.amt))) o.amount = Math.round(Number(e.amt) * 100) / 100;
+  if (e && e.date) o.date = String(e.date).slice(0, 10);
+  return o;
+}
+/* the saved reports over time (one per report date, oldest first, up to 26): the delinquency rates the way the
+   Trends card works them out, and the past-due totals each report carried */
+function arRptTrend() {
+  const from30 = S.cfg && S.cfg.kpiFrom > 1, byDay = new Map(), r2 = x => Math.round((Number(x) || 0) * 100) / 100,
+    pc = (a, b) => b ? Math.round(a / b * 1000) / 10 : null;
+  (S.reports || []).filter(r => r.sum && !r.locked).slice()
+    .sort((a, b) => (a.asOf < b.asOf ? -1 : a.asOf > b.asOf ? 1 : (a.at || 0) - (b.at || 0))).forEach(r => byDay.set(r.asOf, r));
+  return Array.from(byDay.values()).slice(-26).map(r => {
+    const m = r.sum, k = m.kp, ptN = k ? (from30 ? k.ptPd30 : k.ptPd) : null;
+    return {
+      asOf: String(r.asOf || '').slice(0, 10), weekly: !m.cover || !!m.cover.pastDue,
+      patientRatePct: k && k.ptOf ? pc(ptN, k.ptOf) : null, patientDelinquent: k ? ptN : null, patientAccounts: k ? k.ptOf : null,
+      insuranceRatePct: k && k.insOf ? pc(k.insLate, k.insOf) : null, insuranceLate: k ? k.insLate : null, insuranceAccounts: k ? k.insOf : null,
+      pastDue: r2(m.pd), over30: r2(m.b31), over90: r2(m.b90), over90Accounts: m.n91, insuranceNothingPaid: m.never, insuranceNothingPaidAmount: r2(m.neverPd),
+      credits: r2(m.cr), creditAccounts: m.crN, creditsToWork: r2(m.crWork), book: m.bal == null ? null : r2(m.bal)
+    };
+  });
+}
+/* what each person logged, week by week (Monday start, last 8 weeks), counted the way the "This week" card counts it,
+   plus who holds which follow-ups now and how late they are, and what was resolved in the last 30 days */
+function arRptActivity(recs) {
+  const K = { pt_vm: 'calls', pt_noans: 'calls', pt_spoke: 'calls', pt_text: 'texts', pt_email: 'letters', pt_letter: 'letters', done: 'resolved' };
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  const mon = new Date(day0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7)); mon.setDate(mon.getDate() - 7 * 7);
+  const t0 = mon.getTime(), weeks = new Map(), out30 = new Map(), t30 = day0.getTime() - 30 * 86400000, t = todayISO();
+  const wk = at => { const d = new Date(at); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoOf(d); };
+  const one = (w, who) => { if (!weeks.has(w)) weeks.set(w, new Map()); const m = weeks.get(w);
+    if (!m.has(who)) m.set(who, { who, calls: 0, texts: 0, letters: 0, insurance: 0, resolved: 0, other: 0, all: 0 }); return m.get(who); };
+  S.items.forEach(it => {
+    if (!it || it.locked) return;
+    (it.log || []).forEach(e => {
+      if (!e || !e.by || (e.at || 0) < t0 || e.k === 'reopen' || e.k === 'edgetask') return;
+      const who = String(shortName(e.by) || '').slice(0, 30), r = one(wk(e.at), who); r.all++;
+      if (e.k === 'ladder' && own(LAD_BY, e.step)) { const st = LAD_BY[e.step]; if (st.n) r.letters++; else r.texts++; if (st.call) r.calls++; }
+      else if (/^ins_/.test(e.k)) r.insurance++;
+      else if (K[e.k]) r[K[e.k]]++;
+      else r.other++;
+      if (e.k === 'done' && (e.at || 0) >= t30) { const o = String(OUTCOMES[e.outcome] || e.outcome || 'Other').slice(0, 40), key = who + '|' + o;
+        out30.set(key, { who, outcome: o, accounts: ((out30.get(key) || {}).accounts || 0) + 1 }); }
+    });
+  });
+  const fu = new Map(), dd = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+  (recs || []).forEach(it => {
+    const who = it.assignee ? String(shortName(it.assignee) || 'Someone else').slice(0, 30) : 'Nobody';
+    if (!fu.has(who)) fu.set(who, { who, open: 0, due: 0, lateOver7Days: 0, noFollowUp: 0, oldestLateDays: 0 }); const r = fu.get(who); r.open++;
+    if (!it.follow) { r.noFollowUp++; return; }
+    if (it.follow <= t) { r.due++; const late = dd(it.follow, t); if (late > 7) r.lateOver7Days++; if (late > r.oldestLateDays) r.oldestLateDays = late; }
+  });
+  return {
+    weeks: Array.from(weeks.entries()).sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([w, m]) => ({ weekOf: w, people: Array.from(m.values()).sort((x, y) => y.all - x.all) })),
+    followUps: Array.from(fu.values()).sort((x, y) => y.open - x.open),
+    resolvedLast30Days: Array.from(out30.values()).sort((x, y) => y.accounts - x.accounts)
   };
 }
 function openItemsList() { try { return openItems(); } catch (e) { return []; } }
