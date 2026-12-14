@@ -562,6 +562,20 @@ service cloud.firestore {
     // An account someone has worked (calls, notes, follow-up, resolved): saved like a case — sealed, and every write
     // comes with an append-only history entry ("arLog/<item>_<rev>") holding the copy it replaced.
     function arHistAfter(id, rev) { return existsAfter(/databases/$(db)/documents/arLog/$(id + '_' + string(rev))); }
+    // NLO Connect's A/R copy (14 Dec 2026): one doc, sealed to NLO Connect's own key (meta/rptKey). People with A/R write it;
+    // nobody reads it back in a browser (NLO Connect reads it on the server); never deleted.
+    match /arRpt/{id} {
+      allow read: if false;
+      allow create, update: if isAR() && id == 'digest'
+        && request.resource.data.keys().hasOnly(['kid', 'epk', 'iv', 'ct', 'asOf', 'at'])
+        && request.resource.data.kid is string && request.resource.data.kid.size() <= 40
+        && request.resource.data.epk is map && request.resource.data.epk.keys().hasOnly(['kty', 'crv', 'x', 'y'])
+        && request.resource.data.iv is string && request.resource.data.iv.size() <= 24
+        && request.resource.data.ct is string && request.resource.data.ct.size() <= 1000000
+        && request.resource.data.asOf is string && request.resource.data.asOf.size() <= 10
+        && request.resource.data.at == request.time;
+      allow delete: if false;
+    }
     match /arItems/{id} {
       function okItem() {
         let d = request.resource.data;

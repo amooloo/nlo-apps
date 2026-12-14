@@ -200,4 +200,26 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   assert.ok(!(await call('tools/list', {})).tools.some(t => /delete|remove/i.test(t.name)));
   ok('Staff Hub names and roles, staff meetings, Office Calendar: read, add, change and undo, never delete');
 }
+{ // NLO A/R: the page seals its summary with its own Crypto and gzip; the connector opens it
+  const arCore = fs.readFileSync(repo + 'nlo-ar-src/src/core.js', 'utf8');
+  const actx = vm.createContext({ crypto: webcrypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array, JSON, String, Response, Blob, CompressionStream, DecompressionStream });
+  vm.runInContext('const TE = new TextEncoder(), TD = new TextDecoder();\n' + arCore.slice(arCore.indexOf('function b64(buf)'), arCore.indexOf('function recoveryCodeNorm')) + '\nthis.Crypto = Crypto; this.gzip = gzip;', actx);
+  assert.match((await tool('ar_overview')).error, /has not written its summary/);
+  const body = { v: 1, app: 'nlo-ar', asOf: '2026-12-10', cover: { full: true, pastDue: true, credit: true, insurance: true },
+    totals: { pastDue: { accounts: 2, total: 700, b0: 0, b31: 100, b61: 0, b91: 600, patient: { accounts: 1, total: 600, b91: 600 }, insurance: { accounts: 1, total: 100, b91: 0 } } },
+    goals: { patientDelinquency: { accounts: 1, of: 3, ratePct: 33.3, goalPct: 4, met: false, toGoal: 1 }, insuranceDelinquency: { accounts: 0, of: 1, ratePct: 0, goalPct: 4, met: true, toGoal: 0 } },
+    work: { openRecords: 1, followUpsDueToday: 1, waitingOnDrA: 1 },
+    accounts: [{ patient: 'Maria G.', rp: 'Carlos L.', kind: 'patient', pastDue: 600, bucket: '91+', credit: 0, record: { followDue: true, askDrA: true } },
+      { patient: 'Tom N.', rp: 'Delta Dental', kind: 'insurance', pastDue: 100, bucket: '31-90', credit: 0, record: null }, { patient: 'Ann L.', rp: 'Ann L.', kind: 'patient', pastDue: 0, bucket: '', credit: 50, record: null }], more: 0, at: new Date().toISOString() };
+  const box = await actx.Crypto.sealTo(kp.pub, await actx.gzip(TE.encode(JSON.stringify(body))), 'arRpt:digest');
+  db.set('arRpt/digest', { kid: 'k9', epk: box.epk, iv: box.iv, ct: box.ct, asOf: '2026-12-10', at: Date.now() });
+  assert.match((await tool('ar_overview')).error, /older NLO Connect key/);
+  db.set('arRpt/digest', { kid: 'k1', epk: box.epk, iv: box.iv, ct: box.ct, asOf: '2026-12-10', at: Date.now() });
+  const ov = await tool('ar_overview');
+  assert.equal(ov.reportDate, '2026-12-10'); assert.equal(ov.goals.patientDelinquency.ratePct, 33.3); assert.equal(ov.goals.insuranceDelinquency.met, true); assert.equal(ov.totals.pastDue.total, 700); assert.equal(ov.accountsListed, 3); assert.equal(ov.accounts, undefined);
+  assert.equal((await tool('ar_accounts', { kind: 'insurance' })).accounts[0].patient, 'Tom N.');
+  assert.equal((await tool('ar_accounts', { q: 'maria' })).count, 1); assert.equal((await tool('ar_accounts', { credits: true })).accounts[0].patient, 'Ann L.');
+  assert.equal((await tool('ar_accounts', { askDrA: true })).count, 1); assert.equal((await tool('ar_accounts', { bucket: '91+' })).accounts[0].pastDue, 600);
+  ok('NLO A/R: the page\'s sealed summary opens; goals, totals and accounts by first name and last initial');
+}
 srv.close(); console.log('all', n, 'passed');

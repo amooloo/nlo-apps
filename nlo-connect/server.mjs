@@ -17,7 +17,8 @@
 // - Inventory and Time Clock are read only.
 // No dependencies: Node 20's own http, fetch and WebCrypto.
 import http from 'node:http';
-import { sign, verify, s256, randId, importPrivJwk, openJSONFrom, sealJSONTo, fromFields, toFields } from './lib.mjs';
+import { sign, verify, s256, randId, importPrivJwk, openFrom, openJSONFrom, sealJSONTo, fromFields, toFields } from './lib.mjs';
+import { gunzipSync } from 'node:zlib';
 
 /* ---------- settings (env; the secrets come from Secret Manager at deploy) ---------- */
 export function loadConfig(env = process.env) {
@@ -437,6 +438,37 @@ export function makeApp(cfg, store, opts = {}) {
     const word = { in: 'clocked in', lunch: 'out to lunch', back: 'back from lunch', out: 'clocked out' };
     return { date: todayIn(cfg.tz, now()), people: Object.keys(by).map(sid => { const l = by[sid], last = l[l.length - 1];
       return { name: name(sid), firstIn: new Date(l[0].at).toLocaleTimeString('en-US', { timeZone: cfg.tz, hour: 'numeric', minute: '2-digit' }), now: word[last.kind] || last.kind, lastPunch: new Date(last.at).toLocaleTimeString('en-US', { timeZone: cfg.tz, hour: 'numeric', minute: '2-digit' }) }; }) };
+  });
+
+  /* ----- NLO A/R: a sealed summary the A/R page writes while it is open (arRpt/digest); first name + last initial only ----- */
+  let arCache = { at: 0, v: null };
+  async function arDigest() {
+    if (arCache.v && now() - arCache.at < 60000) return arCache.v;
+    const d = await store.get('arRpt/digest');
+    if (!d) return { error: 'NLO A/R has not written its summary yet. Open NLO A/R once on an office computer (signed in), wait about half a minute, then ask again.' };
+    if (String(d.data.kid) !== String(cfg.rptKey.kid)) return { error: 'The NLO A/R summary was sealed to an older NLO Connect key. Open NLO A/R once so it writes a new one.' };
+    let v = null; try { v = JSON.parse(gunzipSync(Buffer.from(await openFrom(await priv(), d.data, 'arRpt:digest'))).toString('utf8')); } catch (e) { }
+    if (!v || v.app !== 'nlo-ar') return { error: 'The NLO A/R summary could not be opened. Open NLO A/R once so it writes a new one.' };
+    const at = typeof d.data.at === 'number' && isFinite(d.data.at) ? new Date(d.data.at).toISOString() : (v.at || '');
+    v.written = at; arCache = { at: now(), v }; return v;
+  }
+  const arFresh = v => ({ reportDate: v.asOf, summaryWritten: v.written, note: 'From the Edge report dated ' + v.asOf + ' loaded in NLO A/R; the summary refreshes while NLO A/R is open.' });
+
+  tool('ar_overview', 'NLO A/R (accounts receivable) at a glance from the latest Edge report: past due by age (0-30, 31-60, 61-90, 91+), patient vs insurance, over 90 days, credits, insurance never paid, the patient and insurance delinquency rates against their goals (4%), and the collection work open (records, follow-ups due, waiting on Dr. A). Read only.', {}, [], async () => {
+    const v = await arDigest(); if (v.error) return v;
+    return Object.assign(arFresh(v), { coverage: v.cover, totals: v.totals, goals: v.goals, work: v.work, accountsListed: (v.accounts || []).length + (v.more || 0) });
+  });
+  tool('ar_accounts', 'NLO A/R accounts that are past due or hold a credit, largest first: patient (first name and last initial), responsible party, patient or insurance, past due by age, balance, credit, the collections ladder step, the work record (stage, follow-up date, who has it, waiting on Dr. A) and the last thing done. Filter by name, kind, age bucket or what is due. Read only.', {
+    q: S('Patient or responsible party, first name or last initial (optional)'), kind: { type: 'string', enum: ['patient', 'insurance'] },
+    bucket: { type: 'string', enum: ['0-30', '31-90', '91+'], description: 'Oldest money past due' }, followUpDue: { type: 'boolean', description: 'Only accounts whose follow-up is due' },
+    askDrA: { type: 'boolean', description: 'Only accounts waiting on Dr. A' }, credits: { type: 'boolean', description: 'Only accounts holding a credit' }, limit: { type: 'integer', minimum: 1, maximum: 200 }
+  }, [], async a => {
+    const v = await arDigest(); if (v.error) return v; const q = String(a.q || '').trim().toLowerCase();
+    let l = (v.accounts || []).filter(x => (!q || [x.patient, x.rp].some(n => String(n || '').toLowerCase().includes(q)))
+      && (!a.kind || x.kind === a.kind) && (!a.bucket || x.bucket === a.bucket) && (!a.followUpDue || (x.record && x.record.followDue))
+      && (!a.askDrA || (x.record && x.record.askDrA)) && (!a.credits || x.credit > 0));
+    const n = l.length; l = l.slice(0, a.limit || 50);
+    return Object.assign(arFresh(v), { count: n, shown: l.length, accounts: l });
   });
 
   /* ----- MCP over Streamable HTTP (JSON responses) ----- */

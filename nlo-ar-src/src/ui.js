@@ -276,6 +276,7 @@ function startLive() {
 }
 async function lockOut(msg) {
   if (!S.inApp) return;
+  if (typeof arRptStop === 'function') arRptStop();
   if (S.tour) { // practice mode: made-up accounts, so it locks in place — and signing back in picks the tour up again
     if (TOUR.on) msg = tourPause(msg);
     S.inApp = false; clearInterval(S.idleTimer); closeModal(); closeDrawer(true);
@@ -484,6 +485,7 @@ function queueRender(kind) {
   if (S.renderQ) return; S.renderQ = true;
   requestAnimationFrame(() => {
     S.renderQ = false; const kinds = S.renderKinds; S.renderKinds = new Set(); if (!S.inApp) return;
+    if (S.arState === 'ok' && !S.tour && typeof arRptSoon === 'function') arRptSoon();
     renderNav(); updateTitle();
     if (S.view === 'settings' || S.view === 'account') return;
     if (S.view === 'reports' && S.imp) return;
