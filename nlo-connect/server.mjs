@@ -19,6 +19,7 @@
 //   exactly as the app's Email button does (Claude sends it from Dr. A's Gmail only on his yes to that email), and mark the lines
 //   ordered as "It's ordered" does. Each change only with his confirmation, logged, and undo_change takes it back. No patient data
 //   there. Nothing else in Inventory changes (stock counts, receiving, vendors, prices stay with the app). Time Clock is read only.
+// - Onboarding: read only (training plans and progress; new hires as first name and last initial; no quiz answers or sign-off notes).
 // No dependencies: Node 20's own http, fetch and WebCrypto.
 import http from 'node:http';
 import { sign, verify, s256, randId, importPrivJwk, openFrom, openJSONFrom, sealJSONTo, fromFields, toFields } from './lib.mjs';
@@ -334,6 +335,119 @@ export function makeApp(cfg, store, opts = {}) {
     return { meetings: out };
   });
 
+  /* ----- Onboarding (read only): each new hire's training plan, what's due today, what's behind, what's waiting for a
+     trainer's sign-off and what's done. Same rules as the Onboarding page: a module's target date is training day N
+     (Day 1 = the first office day on or after the start; office days from its Settings, Mon-Thu by default), a quiz counts
+     at its pass mark, a skill check only once a trainer signs it off. Names as first name and last initial. Quiz answers,
+     sign-off notes and feedback are never read out. Amir, 14 Dec 2026: "include the onboarding ... give me a summary of
+     what needs to be done for that day." ----- */
+  const oObj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  const oArr = v => Array.isArray(v) ? v.filter(x => x != null) : v && typeof v === 'object' ? Object.keys(v).sort((a, b) => (+a) - (+b)).map(k => v[k]).filter(x => x != null) : [];
+  const shortName = n => { const w = String(n || '').replace(/\s*\(.*\)\s*$/, '').trim().split(/\s+/).filter(Boolean); if (!w.length) return ''; if (/^dr\.?$/i.test(w[0])) return w.join(' '); return w.length > 1 ? w[0] + ' ' + w[w.length - 1][0].toUpperCase() + '.' : w[0]; };
+  const wdOf = ymd => new Date(ymd + 'T12:00:00Z').getUTCDay();
+  const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const KINDS = { read: 'Read', sop: 'SOP', doc: 'Document', video: 'Video', quiz: 'Quiz', skill: 'Skill check', task: 'Checklist', ack: 'Policy' };
+  async function onbData() {
+    await moved('onbMeta/moved', 'Onboarding');
+    const [people, mods, tracks, setDoc, hub] = await Promise.all([store.list('onbPeople'), store.list('onbMods'), store.list('onbTracks'), store.get('onbState/settings'), store.get('hubRoster/live')]);
+    const set = oObj(setDoc && setDoc.data);
+    let od = oArr(set.officeDays).map(Number).filter(n => n >= 0 && n <= 6); if (!od.length) od = [1, 2, 3, 4];
+    const pass = +set.pass >= 1 && +set.pass <= 100 ? +set.pass : 80;
+    const M = {}; mods.forEach(d => { const m = d.data || {}; m.id = m.id || d.id; m.tracks = oArr(m.tracks); m.lessons = oArr(m.lessons).map(l => { l = oObj(l); if (l.kind === 'task') l.steps = oArr(l.steps); return l; }); M[m.id] = m; });
+    const TR = {}; tracks.forEach(d => { TR[d.id] = Object.assign({ id: d.id }, d.data); });
+    const ros = oObj(hub && hub.data && hub.data.people);
+    return { people, M, TR, od, pass, ros };
+  }
+  function onbOf(D, doc, today) {
+    const rec = oObj(doc.data), plan = oObj(rec.plan), prog = oObj(rec.progress), sign = oObj(rec.signoffs), log = oObj(rec.log), rid = doc.id;
+    const isOff = ymd => D.od.includes(wdOf(ymd));
+    const firstOff = ymd => { let d = ymd; for (let i = 0; i < 14 && !isOff(d); i++) d = addDays(d, 1); return d; };
+    const dateOfDay = n => { if (!plan.start) return null; let d = firstOff(plan.start), c = 1, g = 0; while (c < n && g++ < 1000) { d = addDays(d, 1); if (isOff(d)) c++; } return d; };
+    const dayNo = on => { if (!plan.start) return 0; let d = firstOff(plan.start); if (on < d) return 0; let c = 0, g = 0; while (d <= on && g++ < 2000) { if (isOff(d)) c++; d = addDays(d, 1); } return c; };
+    const nextOff = ymd => { let d = addDays(ymd, 1); for (let i = 0; i < 14 && !isOff(d); i++) d = addDays(d, 1); return d; };
+    const p = (m, l) => oObj(oObj(prog[m])[l]);
+    const signed = (m, l) => !!oObj(sign[m])[l] && Object.keys(oObj(sign[m])[l]).length > 0;
+    const state = (m, l) => {
+      const x = p(m.id, l.id), has = Object.keys(x).length > 0, steps = oArr(l.steps), ticked = steps.filter((_, i) => oObj(x.checks)[i] || (Array.isArray(x.checks) && x.checks[i])).length;
+      const done = l.kind === 'quiz' ? x.best != null && +x.best >= (+l.pass >= 1 && +l.pass <= 100 ? +l.pass : D.pass)
+        : l.kind === 'skill' ? signed(m.id, l.id) : l.kind === 'ack' ? !!x.ack : l.kind === 'task' ? !!(x.done || (steps.length && ticked >= steps.length)) : !!x.done;
+      if (done) return 'done';
+      if (!has) return 'to do';
+      if (l.kind === 'skill' && x.ready) return 'waiting for sign-off';
+      if (l.kind === 'quiz' && x.tries) return 'quiz not passed yet (best ' + (x.best != null ? x.best + '%' : '-') + ')';
+      if (l.kind === 'task' && ticked) return 'started (' + ticked + ' of ' + steps.length + ' steps)';
+      return x.opened ? 'started' : 'to do';
+    };
+    const tids = Object.keys(oObj(plan.tracks)).filter(t => plan.tracks[t] && D.TR[t]);
+    const tOrd = t => (D.TR[t] && D.TR[t].order) || 99;
+    const seen = {}, mods = [];
+    tids.forEach(t => Object.values(D.M).filter(m => m.tracks.includes(t)).forEach(m => { if (!seen[m.id]) { seen[m.id] = 1; mods.push(m); } }));
+    mods.sort((a, b) => (a.day || 0) - (b.day || 0) || tOrd(a.tracks[0]) - tOrd(b.tracks[0]) || (a.order || 0) - (b.order || 0));
+    const day = dayNo(today);
+    const name = shortName((D.ros[rid] && D.ros[rid].name) || plan.name || rid);
+    const lead = plan.lead ? shortName((D.ros[plan.lead] && D.ros[plan.lead].name) || plan.lead) : '';
+    const sod = Date.parse(today + 'T00:00:00Z') - 14 * 3600e3; // (a little early; checked against the office's date below)
+    const doneTodayKeys = new Set(Object.values(log).filter(e => e && e.at && e.at >= sod && todayIn(cfg.tz, e.at) === today && ['done', 'ack', 'quiz', 'task', 'signoff'].includes(e.t)).map(e => e.m + '|' + e.l));
+    const all = mods.map(m => {
+      const due = plan.start ? dateOfDay(Math.max(1, m.day || 1)) : null;
+      const ls = m.lessons.map(l => ({ m, l, state: state(m, l) }));
+      const done = ls.filter(x => x.state === 'done').length;
+      return { m, due, ls, done, total: ls.length, complete: ls.length > 0 && done === ls.length };
+    });
+    const left = x => x.ls.filter(y => y.state !== 'done').map(y => ({ item: String(y.l.title || ''), kind: KINDS[y.l.kind] || y.l.kind || '', status: y.state, minutes: y.l.minutes || undefined }));
+    const modOut = x => ({ module: String(x.m.title || x.m.id), trainingDay: x.m.day || 1, target: x.due || '', done: x.done + ' of ' + x.total, left: left(x) });
+    const total = all.reduce((s, x) => s + x.total, 0), doneN = all.reduce((s, x) => s + x.done, 0);
+    const status = String(plan.status || 'active');
+    const waiting = []; all.forEach(x => x.ls.forEach(y => { if (y.state === 'waiting for sign-off') waiting.push({ module: String(x.m.title || ''), item: String(y.l.title || ''), since: (() => { const r = p(x.m.id, y.l.id).ready; return r ? todayIn(cfg.tz, r) : ''; })() }); }));
+    const lastAt = Math.max(0, ...Object.values(log).map(e => (e && e.at) || 0));
+    const nxt = nextOff(today);
+    return {
+      rid, name, title: String(plan.title || (D.ros[rid] && D.ros[rid].role) || ''), status, start: plan.start || '', trainer: lead,
+      tracks: tids.map(t => String(D.TR[t].name || t)),
+      trainingDay: day, officeDayToday: isOff(today), percentDone: total ? Math.round(doneN * 100 / total) : 0, itemsDone: doneN, itemsTotal: total,
+      complete: total > 0 && doneN === total,
+      dueToday: all.filter(x => !x.complete && x.due === today).map(modOut),
+      overdue: all.filter(x => !x.complete && x.due && x.due < today).map(modOut),
+      nextOfficeDay: nxt,
+      dueNextOfficeDay: all.filter(x => !x.complete && x.due === nxt).map(modOut),
+      waitingForSignOff: waiting,
+      doneToday: all.flatMap(x => x.ls.filter(y => y.state === 'done' && doneTodayKeys.has(x.m.id + '|' + y.l.id)).map(y => ({ module: String(x.m.title || ''), item: String(y.l.title || '') }))),
+      lastActivity: lastAt ? todayIn(cfg.tz, lastAt) : '',
+      all
+    };
+  }
+  const onbPick = (list, who) => { const q = String(who || '').trim().toLowerCase(); if (!q) return list; return list.filter(x => x.name.toLowerCase().includes(q) || x.rid.toLowerCase() === q); };
+  const onbActive = x => x.status === 'active';
+  tool('onboarding_today', 'Onboarding: what each new hire in training needs to do today (or on the date given) - the modules due that day with the items still left, anything overdue, what is waiting for a trainer to sign off, what they finished that day, and what is due the next office day. Leave who empty for everyone in training. Names are first name and last initial. Read only.', {
+    who: S('A new hire\'s first name (optional)'), date: S('YYYY-MM-DD; defaults to today in the office')
+  }, [], async a => {
+    if (a.date && !(a.date && dateOk(a.date))) return { error: 'The date must be YYYY-MM-DD.' };
+    const today = a.date || todayIn(cfg.tz);
+    const D = await onbData();
+    const list = onbPick(D.people.map(d => onbOf(D, d, today)).filter(x => x.start || x.itemsTotal), a.who);
+    const act = a.who ? list : list.filter(onbActive);
+    if (!act.length) return { date: today, people: [], note: a.who ? 'No one on an onboarding plan matches "' + a.who + '".' : 'No one is in onboarding training right now.' };
+    return { date: today, weekday: WD[wdOf(today)], people: act.map(x => {
+      const { all, rid, ...o } = x;
+      if (!x.officeDayToday) o.note = 'Not an office training day; nothing is due on this date.';
+      if (x.status !== 'active') o.note = 'Plan is ' + x.status + '.';
+      if (x.trainingDay === 0 && x.start) o.note = 'Training starts ' + x.start + '.';
+      return o;
+    }) };
+  });
+  tool('onboarding_progress', 'Onboarding: every new hire with a training plan - start date, trainer, training day, percent done, how many modules are behind, items waiting for sign-off and last activity; with who, also every module on their plan (target date, done or what is left). Read only.', {
+    who: S('A new hire\'s first name (optional; gives the full module list)'), all: { type: 'boolean', description: 'true to include finished, paused and archived plans' }
+  }, [], async a => {
+    const today = todayIn(cfg.tz), D = await onbData();
+    let list = onbPick(D.people.map(d => onbOf(D, d, today)).filter(x => x.start || x.itemsTotal), a.who);
+    if (!a.who && !a.all) list = list.filter(x => onbActive(x) && !x.complete);
+    return { date: today, count: list.length, people: list.map(x => {
+      const o = { name: x.name, title: x.title, status: x.complete ? 'complete' : x.status, start: x.start, trainer: x.trainer, tracks: x.tracks, trainingDay: x.trainingDay,
+        percentDone: x.percentDone, itemsDone: x.itemsDone, itemsTotal: x.itemsTotal, modulesBehind: x.overdue.length, waitingForSignOff: x.waitingForSignOff.length, lastActivity: x.lastActivity };
+      if (a.who) o.modules = x.all.map(m => ({ module: String(m.m.title || m.m.id), trainingDay: m.m.day || 1, target: m.due || '', status: m.complete ? 'done' : m.due && m.due < today ? 'behind' : m.done ? 'in progress' : 'not started', done: m.done + ' of ' + m.total, left: m.complete ? undefined : m.ls.filter(y => y.state !== 'done').map(y => String(y.l.title || '') + ' (' + y.state + ')') }));
+      return o;
+    }) };
+  });
 
   /* What the Office Calendar shows without storing it as entries: staff birthdays (Staff Hub's dates, else the
      calendar's staff list; first name only, never the year), holidays and office closures (NLO Time Off's feed, else the
@@ -696,7 +810,7 @@ export function makeApp(cfg, store, opts = {}) {
     if (m.id === undefined) return null; // a notification
     if (m.method === 'initialize') return ok({ protocolVersion: VERSIONS.includes(m.params && m.params.protocolVersion) ? m.params.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: 'nlo-connect', version: '1.0.0' },
-      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity) and the AISA office manual (read only). Patients are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
+      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: T.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })) });
     if (m.method === 'tools/call') {

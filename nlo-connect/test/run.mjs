@@ -404,4 +404,47 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   assert.ok(!JSON.stringify(seen.body).includes('delete'));
   ok('Firestore: one :commit, the cart only if nobody changed it since it was read, the counter moved by one, no deletes');
 }
+{ // Onboarding: today's training, what's behind, waiting for sign-off, done (read only; first name and last initial)
+  { const r = await call('tools/call', { name: 'onboarding_today', arguments: {} }); assert.equal(r.isError, true); assert.match(r.content[0].text, /still in its old database/); }
+  db.set('onbMeta/moved', { on: true });
+  db.set('onbState/settings', { officeDays: [1, 2, 3, 4], pass: 80 });
+  db.set('hubRoster/live', { people: { s_brandi: { name: 'Brandi Hand', role: 'Orthodontic Assistant' }, s_gwen: { name: 'Gwen Rodis' }, s_kay: { name: 'Kaylee Doty' } }, updatedAt: Date.now() });
+  db.set('onbTracks/core', { id: 'core', name: 'NLO Foundations', order: 1 }); db.set('onbTracks/clinic', { id: 'clinic', name: 'Clinical Assistant', order: 2 });
+  db.set('onbMods/core-welcome', { id: 'core-welcome', tracks: ['core'], title: 'Welcome to NLO', day: 1, lessons: [
+    { id: 'r1', kind: 'read', title: 'Our story' }, { id: 'q1', kind: 'quiz', title: 'Quick check', pass: 80, questions: { 0: { q: 'Where?', options: ['Gainesville', 'Ocala'], answer: 0 } } }, { id: 'a1', kind: 'ack', title: 'Handbook' }] });
+  db.set('onbMods/core-phones', { id: 'core-phones', tracks: ['core'], title: 'Phones', day: 2, lessons: [{ id: 'v1', kind: 'video', title: 'Answering the phone' }] });
+  db.set('onbMods/clinic-steri', { id: 'clinic-steri', tracks: ['clinic'], title: 'Sterilization basics', day: 5, lessons: [
+    { id: 't1', kind: 'task', title: 'Run a cycle', steps: ['Load', 'Start', 'Log'] }, { id: 's1', kind: 'skill', title: 'Wrap a tray', criteria: ['Indicator inside'] }] });
+  db.set('onbMods/clinic-chair', { id: 'clinic-chair', tracks: ['clinic'], title: 'Chairside setup', day: 6, lessons: [{ id: 'c1', kind: 'read', title: 'Tray setup' }] });
+  db.set('onbMods/admin-only', { id: 'admin-only', tracks: ['admin'], title: 'Front desk', day: 1, lessons: [{ id: 'x1', kind: 'read', title: 'Not hers' }] });
+  const at = (ymd, h) => Date.parse(ymd + 'T' + String(h + 5).padStart(2, '0') + ':00:00Z'); // h o'clock in the office (EST)
+  db.set('onbPeople/s_brandi', { plan: { tracks: { core: true, clinic: true }, start: '2026-12-07', lead: 's_gwen', status: 'active', name: 'Brandi Hand', title: 'Orthodontic Assistant' },
+    progress: { 'core-welcome': { r1: { opened: 1, done: at('2026-12-07', 9) }, q1: { tries: 1, best: 60 } }, 'core-phones': { v1: { opened: 1, done: at('2026-12-14', 10) } },
+      'clinic-steri': { t1: { opened: 1, checks: { 0: true, 2: true } }, s1: { opened: 1, ready: at('2026-12-10', 15) } } },
+    signoffs: { 'core-welcome': {} },
+    log: { a: { at: at('2026-12-07', 9), t: 'done', m: 'core-welcome', l: 'r1' }, b: { at: at('2026-12-14', 10), t: 'done', m: 'core-phones', l: 'v1' }, c: { at: at('2026-12-10', 15), t: 'ready', m: 'clinic-steri', l: 's1' } } });
+  db.set('onbPeople/s_kay', { plan: { tracks: { core: true }, start: '2026-11-02', status: 'paused', name: 'Kaylee Doty' }, progress: {} });
+  const t = await tool('onboarding_today', { date: '2026-12-14' });
+  assert.equal(t.weekday, 'Mon'); assert.equal(t.people.length, 1);
+  const b = t.people[0];
+  assert.equal(b.name, 'Brandi H.'); assert.equal(b.trainer, 'Gwen R.'); assert.equal(b.trainingDay, 5); assert.equal(b.itemsDone, 2); assert.equal(b.itemsTotal, 7);
+  assert.deepEqual(b.dueToday.map(m => m.module), ['Sterilization basics']);
+  assert.deepEqual(b.dueToday[0].left.map(x => x.status), ['started (2 of 3 steps)', 'waiting for sign-off']);
+  assert.deepEqual(b.overdue.map(m => m.module), ['Welcome to NLO']); assert.equal(b.overdue[0].target, '2026-12-07');
+  assert.deepEqual(b.overdue[0].left.map(x => x.item + ': ' + x.status), ['Quick check: quiz not passed yet (best 60%)', 'Handbook: to do']);
+  assert.equal(b.nextOfficeDay, '2026-12-15'); assert.deepEqual(b.dueNextOfficeDay.map(m => m.module), ['Chairside setup']);
+  assert.deepEqual(b.waitingForSignOff, [{ module: 'Sterilization basics', item: 'Wrap a tray', since: '2026-12-10' }]);
+  assert.deepEqual(b.doneToday, [{ module: 'Phones', item: 'Answering the phone' }]);
+  assert.ok(!JSON.stringify(t).includes('Gainesville') && !JSON.stringify(t).includes('Brandi Hand') && !JSON.stringify(t).includes('Not hers')); // no quiz answers, full names or other tracks
+  const fri = await tool('onboarding_today', { who: 'brandi', date: '2026-12-18' }); assert.match(fri.people[0].note, /Not an office training day/); assert.equal(fri.people[0].nextOfficeDay, '2026-12-21');
+  assert.equal((await tool('onboarding_today', { who: 'kaylee' })).people[0].note, 'Plan is paused.');
+  assert.match((await tool('onboarding_today', { who: 'zed' })).note, /No one/);
+  assert.match((await tool('onboarding_today', { date: '12/14' })).error, /YYYY-MM-DD/);
+  db.set('onbMods/core-welcome', Object.assign(db.get('onbMods/core-welcome'), {})); // (unchanged)
+  const pr = await tool('onboarding_progress'); assert.equal(pr.count, 1); assert.equal(pr.people[0].waitingForSignOff, 1);
+  const pb = await tool('onboarding_progress', { who: 'brandi' }); assert.equal(pb.people[0].modules.length, 4); assert.equal(pb.people[0].modules[1].status, 'done');
+  assert.equal((await tool('onboarding_progress', { all: true })).count, 2);
+  assert.ok(!(await call('tools/list', {})).tools.some(x => /^onboarding_/.test(x.name) && x.annotations.readOnlyHint !== true));
+  ok('Onboarding: today\'s training, what is behind, waiting for sign-off and done, by first name and last initial (read only)');
+}
 srv.close(); console.log('all', n, 'passed');

@@ -42,7 +42,10 @@ delivery for this patient … you're not gonna do anything that is like irrevers
   by Dr. A, in one step with the change counter the alert script watches (and the "ordered" alert email when alerts are on).
   Every one needs `confirmed: true` after his yes, is logged sealed, and `undo_change` takes it back (an order is voided and
   its lines go back in the cart). Stock counts, receiving, vendors and prices stay with the app.
-- **Read only:** Time Clock, Staff Hub's roster and the Staff Meeting Hub (action items, decisions, meetings).
+- **Read only:** Time Clock, Staff Hub's roster, the Staff Meeting Hub (action items, decisions, meetings) and
+  Onboarding (training plans and progress, `onbPeople`, `onbMods`, `onbTracks`, `onbState/settings`; new hires as first
+  name and last initial; quiz answers, sign-off notes, feedback and the paperwork in Staff Hub are never read). Amir, 14 Dec
+  2026: "include the onboarding … give me a summary of what needs to be done for that day."
 - The Office Calendar and the Staff Meeting Hub work here once each is moved onto the NLO Cases system (its Admin
   settings → "Move to the NLO Cases system"). Until then their data is in the older `nlo-inventory` database, outside this
   project, and the tools say so instead of reading it.
@@ -61,6 +64,8 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub |
 | `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too) |
 | `kb_search`, `kb_section` | The AISA office manual, read live from the AISA worker (read only): search it, or read a whole section |
+| `onboarding_today` | Onboarding: for each new hire in training, what's due today (or a given date) with the items left, what's behind, what waits for a trainer's sign-off, what they finished that day and what's due the next office day |
+| `onboarding_progress` | Onboarding: each new hire's plan, trainer, training day, percent done and modules behind; with a name, every module on the plan |
 
 **The AISA manual.** `kb_search` and `kb_section` ask the AISA worker (`/kb-search`, `/kb-section`, worker 2.9.1+) with a
 read-only key, so Claude always reads the same manual version the staff's AISA answers from; nothing is copied. The key
