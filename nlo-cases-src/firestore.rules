@@ -158,6 +158,9 @@ service cloud.firestore {
     match /meta/rules_20261019 {
       allow get: if isMember();
     }
+    match /meta/rules_20261214 {
+      allow get: if isMember();
+    }
 
     // ---------- the Tray Maker's queue (19 Oct 2026) ----------
     // The Tray Maker on the lab PC (the models for retainers, whitening trays and mouthguards) shows the cases waiting
@@ -188,6 +191,38 @@ service cloud.firestore {
       allow get, list: if isMember() || isBot();
       allow create, update: if isMember() && okLabQ();
       allow delete: if isMember() || isBot();
+    }
+
+    // ---------- NLO Connect (14 Dec 2026) ----------
+    // Claude's reports for Dr. A, and the changes he asks Claude for (report.js). NLO Connect runs in this Google project under
+    // Dr. A's own Google sign-in and never has the office key. Each case save also writes a small copy sealed to NLO Connect's
+    // public key (meta/rptKey: only the owner sets it); members can write and remove those copies but never read them back.
+    // The outcome of a change Dr. A asked for (cxr) is sealed the same way, written once by the office app that applied it.
+    match /meta/rptKey {
+      allow get: if isMember();
+      allow list: if false;
+      allow create, update: if isOwner() && request.resource.data.keys().hasOnly(['pub', 'kid', 'at'])
+        && request.resource.data.pub is map && request.resource.data.kid is string && request.resource.data.kid.size() <= 40;
+      allow delete: if isOwner();
+    }
+    function okSealedToConnect() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['kid', 'epk', 'iv', 'ct', 'at'])
+        && d.kid is string && d.kid.size() <= 40
+        && d.epk is map && d.epk.keys().hasOnly(['kty', 'crv', 'x', 'y'])
+        && d.iv is string && d.iv.size() <= 24 && d.ct is string && d.ct.size() <= 8000
+        && d.at == request.time;
+    }
+    match /rpt/{id} {
+      allow get, list: if false;
+      allow create, update: if isMember() && okSealedToConnect();
+      allow delete: if isMember();
+    }
+    match /cxr/{id} {
+      allow get: if isMember();
+      allow list, update: if false;
+      allow create: if isMember() && id.matches('^c[0-9a-f]{32}$') && okSealedToConnect();
+      allow delete: if isOwner();
     }
 
     // ---------- read marks on Messages (12 Oct 2026) ----------

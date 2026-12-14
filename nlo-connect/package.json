@@ -1,0 +1,9 @@
+{
+  "name": "nlo-connect",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Claude's secure connection to Dr. A's NLO apps (reports, and the few case changes he asks for)",
+  "scripts": { "start": "node server.mjs", "test": "node test/run.mjs" },
+  "engines": { "node": ">=20" }
+}

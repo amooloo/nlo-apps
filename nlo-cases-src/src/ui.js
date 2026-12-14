@@ -325,19 +325,19 @@ function enterApp() {
    (S.rulesOld: photos / email updates wait; S.rulesIdx: only the index waits). true = all of them are live. */
 async function rulesCheck() {
   const was = !!S.rulesOld;
-  S.rulesOld = false; S.rulesIdx = false; S.rulesMail = false; S.rulesMsg = false; S.rulesLab = false; document.body.classList.remove('phOff');
+  S.rulesOld = false; S.rulesIdx = false; S.rulesMail = false; S.rulesMsg = false; S.rulesLab = false; S.rulesRpt = false; document.body.classList.remove('phOff');
   if (!B.rulesLevel) return true;
-  const lv = await B.rulesLevel(); if (!S.inApp) return lv >= 5;
+  const lv = await B.rulesLevel(); if (!S.inApp) return lv >= 6;
   // (S.rulesMail: the front-desk email waits — 8 Oct 2026, noship.js; S.rulesMsg: only read marks following each person
   // to every computer wait — 12 Oct 2026, notes.js — they stay with each browser meanwhile)
-  S.rulesLv = lv; S.rulesOld = lv < 1; S.rulesIdx = lv === 1; S.rulesMail = lv === 2; S.rulesMsg = lv === 3; S.rulesLab = lv === 4; document.body.classList.toggle('phOff', lv < 1);
-  if (lv < 5) queueRender('team');
+  S.rulesLv = lv; S.rulesOld = lv < 1; S.rulesIdx = lv === 1; S.rulesMail = lv === 2; S.rulesMsg = lv === 3; S.rulesLab = lv === 4; S.rulesRpt = lv === 5; document.body.classList.toggle('phOff', lv < 1);
+  if (lv < 6) queueRender('team');
   if (lv >= 3) nsSoon(); // (the front-desk email can go — noship.js)
   // just published: the live updates the older rules refused (lab inbox, mailbox check-ins) start again without signing in again
   if (lv >= 1 && was && S.h) { B.start(S.h); MAILS.state = null; queueRender('team'); }
   // (read marks: this person's copy, on every device — notes.js; an older set published again: back to this browser only)
   if (lv >= 4) msgSyncStart(); else if (MSYNC.on) { msgSyncStop(); if (B.msgSeenUnwatch) B.msgSeenUnwatch(); }
-  idxMaintain();
+  idxMaintain(); rptMaintain(); // (NLO Connect's report copies - report.js)
   return lv >= 4;
 }
 /* the owner's app keeps the patient index (see FB.idxFields): once the newer rules are live it indexes every case (once),

@@ -521,6 +521,7 @@ function mailNorm(m) {
   if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
   if (m.lab) return Object.assign({}, m, { lab: 1 }); // (the lab PC's: lab.js reads its own fields as carefully)
   if (m.bt) return Object.assign({}, m, { bt: 1 }); // (the Tray Maker's: traymaker.js)
+  if (m.cx) return Object.assign({}, m, { cx: 1 }); // (a change Dr. A asked Claude for, through NLO Connect: report.js)
   const n = typeof m.date === 'number' ? m.date : Number(plainStr(m.date));
   return { box: plainStr(m.box), from: plainStr(m.from), subject: plainStr(m.subject), text: plainStr(m.text), html: plainStr(m.html), date: n > 0 && isFinite(n) ? n : 0 };
 }
@@ -532,7 +533,7 @@ async function mailSync() {
     const docs = await B.inboxLoad(); if (!S.inApp) return;
     docs.forEach(d => { d.mail = mailNorm(d.mail); });
     if (docs.length) await mailClosedReady(docs);
-    const open = openCases(), closed = (S.hist || []).concat(S.closed || [], (S.mailClosed && S.mailClosed.list) || []), groups = new Map(), unread = [], mem = mailMemLoad(), labDocs = [], prDocs = [], btDocs = [];
+    const open = openCases(), closed = (S.hist || []).concat(S.closed || [], (S.mailClosed && S.mailClosed.list) || []), groups = new Map(), unread = [], mem = mailMemLoad(), labDocs = [], prDocs = [], btDocs = [], cxDocs = [];
     // updates waiting for someone, one row per update however many emails carry it
     const wait = (d, i, ev, cands, check) => {
       const fp = mailFp(ev); let g = groups.get(fp);
@@ -546,6 +547,7 @@ async function mailSync() {
       if (!d.mail) { if (old) await B.inboxDelete(d.id).catch(() => { }); else unread.push({ d, bad: true }); continue; }
       if (d.mail.lab) { labDocs.push(d); continue; } // the lab PC's progress on the in-house sets (lab.js)
       if (d.mail.bt) { btDocs.push(d); continue; } // the Tray Maker: a case's models are in OrthoFactory (traymaker.js)
+      if (d.mail.cx) { cxDocs.push(d); continue; } // NLO Connect: a change Dr. A asked Claude for (report.js)
       if (prMail(d.mail)) { prDocs.push(d); continue; } // Formlabs' emails about each print (prints.js)
       try {
         if (leadsMail(d.mail)) { if (Date.now() - (d.at || Date.now()) > 30 * 864e5) await B.inboxDelete(d.id).catch(() => { }); continue; }
@@ -580,6 +582,7 @@ async function mailSync() {
     }
     // the Tray Maker's notes before the lab PC's orders: a case its note moves on is past To make when the lab PC's report of the
     // same order is read (lab.js tmMatch), so that one changes nothing more
+    if (cxDocs.length) { try { await cxSync(cxDocs); } catch (e) { if (window.console) console.warn('nlo connect:', e && e.message); } }
     if (btDocs.length) { try { await tmSync(btDocs, open, closed); } catch (e) { if (window.console) console.warn('tray maker:', e && e.message); } }
     let labSig = ''; try { labSig = await labSync(labDocs, openCases(), closed, mem); } catch (e) { if (window.console) console.warn('lab progress:', e && e.message); }
     if (prDocs.length) { try { (await prSync(prDocs, open)).unread.forEach(x => unread.push(x)); } catch (e) { if (window.console) console.warn('prints:', e && e.message); } }

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# NLO Connect: set up and deploy, in Google Cloud Shell, signed in as Dr. A (the owner of the nlo-cases project).
+#   cd nlo-apps/nlo-connect && ./deploy.sh
+# It asks for your Google sign-in email and the OAuth client you made (README step 1). Running it again updates the server
+# and keeps the keys. Nothing here touches NLO Cases' data except meta/rptKey (the PUBLIC half of NLO Connect's key).
+set -euo pipefail
+PROJECT=nlo-cases; REGION=us-east1; SVC=nlo-connect; SA="nlo-connect@${PROJECT}.iam.gserviceaccount.com"
+read -rp "Your Google sign-in email (the only account that can use NLO Connect): " EMAIL
+read -rp "OAuth client ID (ends in .apps.googleusercontent.com): " CID
+gcloud config set project "$PROJECT" >/dev/null
+NUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)'); URL="https://${SVC}-${NUM}.${REGION}.run.app"
+echo "Address: $URL"
+gcloud services enable run.googleapis.com secretmanager.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com firestore.googleapis.com
+
+# its own service account, with a role that can read and ADD Firestore documents - no update, no delete
+gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || gcloud iam service-accounts create "$SVC" --display-name "NLO Connect"
+gcloud iam roles describe nloConnect --project "$PROJECT" >/dev/null 2>&1 || gcloud iam roles create nloConnect --project "$PROJECT" \
+  --title "NLO Connect" --description "Read NLO data; add change requests and their log. Never edits or deletes." \
+  --permissions datastore.entities.get,datastore.entities.list,datastore.entities.create,datastore.databases.getMetadata
+gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$SA" --role "projects/$PROJECT/roles/nloConnect" --condition=None >/dev/null
+
+# secrets (made once; never shown on screen)
+have() { gcloud secrets describe "$1" >/dev/null 2>&1; }
+have nlo-connect-rpt-key || node setup-keys.mjs rpt | gcloud secrets create nlo-connect-rpt-key --data-file=- --replication-policy=automatic
+have nlo-connect-signing-key || node setup-keys.mjs signing | gcloud secrets create nlo-connect-signing-key --data-file=- --replication-policy=automatic
+if ! have nlo-connect-google-secret; then read -rsp "OAuth client secret (not shown): " GS; echo; printf '%s' "$GS" | gcloud secrets create nlo-connect-google-secret --data-file=- --replication-policy=automatic; unset GS; fi
+for s in nlo-connect-rpt-key nlo-connect-signing-key nlo-connect-google-secret; do
+  gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$SA" --role roles/secretmanager.secretAccessor >/dev/null
+done
+
+# the public half of the key goes where NLO Cases reads it
+RPT_KEY=$(gcloud secrets versions access latest --secret nlo-connect-rpt-key) ACCESS_TOKEN=$(gcloud auth print-access-token) PROJECT_ID="$PROJECT" node setup-keys.mjs publish
+
+gcloud run deploy "$SVC" --source . --region "$REGION" --service-account "$SA" --max-instances 1 --min-instances 0 --allow-unauthenticated \
+  --set-env-vars "PROJECT_ID=$PROJECT,PUBLIC_URL=$URL,ALLOW_EMAILS=$EMAIL,GOOGLE_CLIENT_ID=$CID" \
+  --set-secrets "GOOGLE_CLIENT_SECRET=nlo-connect-google-secret:latest,SIGNING_KEY=nlo-connect-signing-key:latest,RPT_KEY=nlo-connect-rpt-key:latest"
+echo
+echo "Done. In Claude: Settings > add a custom connector with this address:"
+echo "  $URL/mcp"
