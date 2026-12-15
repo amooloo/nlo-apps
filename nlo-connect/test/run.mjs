@@ -202,7 +202,12 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
     assert.ok(titles.includes("Sam's birthday")); assert.ok(!titles.some(t => t.startsWith('Old'))); assert.ok(titles.includes("Pat's birthday"));
     assert.ok(titles.includes('Winter Holidays')); assert.ok(titles.includes('Christmas Eve')); assert.ok(titles.includes('Out: Kim'));
     assert.ok(!JSON.stringify(c2).includes('1985'));
-    const c3 = await tool('calendar_list', { q: 'winter', to: plus(14) }); assert.ok(c3.entries.some(e => e.title === 'Winter Holidays')); }
+    const c3 = await tool('calendar_list', { q: 'winter', to: plus(14) }); assert.ok(c3.entries.some(e => e.title === 'Winter Holidays'));
+    db.set('calState/adminDays', { [plus(4)]: 'admin', [plus(11)]: 'meeting', [plus(40)]: 'admin', 'bad': 'admin', [plus(12)]: 'other' });
+    const c4 = await tool('calendar_list', { to: plus(14) }), adm = c4.entries.filter(e => e.type === 'admin');
+    assert.deepEqual(adm.map(e => [e.startDate, e.title]), [[plus(4), 'Admin day'], [plus(11), 'Admin day + staff meeting']]);
+    assert.equal(adm[0].canChange, false);
+    const c5 = await tool('calendar_list', { q: 'admin', from: plus(0), to: plus(60) }); assert.deepEqual(c5.entries.map(e => e.startDate), [plus(4), plus(11), plus(40)]); }
   assert.match((await tool('calendar_add', { type: 'event', title: 'Team photo', startDate: plus(6), confirmed: false })).error, /confirm/);
   assert.match((await tool('calendar_add', { type: 'pto', title: 'x', startDate: plus(6), confirmed: true })).error, /Only events and tasks/);
   const ad = await tool('calendar_add', { type: 'event', title: 'Team photo', startDate: plus(6), time: '09:30', confirmed: true });

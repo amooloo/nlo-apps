@@ -461,7 +461,8 @@ export function makeApp(cfg, store, opts = {}) {
 
   /* What the Office Calendar shows without storing it as entries: staff birthdays (Staff Hub's dates, else the
      calendar's staff list; first name only, never the year), holidays and office closures (NLO Time Off's feed, else the
-     handbook's fixed holidays, plus the calendar's own closures in Settings) and who is out (NLO Time Off's feed). */
+     handbook's fixed holidays, plus the calendar's own closures in Settings), who is out (NLO Time Off's feed) and admin
+     days (calState/adminDays: a flag on the day itself, 'admin' or 'meeting' = admin day + staff meeting; not an entry). */
   const ymdOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const nthWd = (y, m, wd, n) => { const d = new Date(y, m, 1); d.setDate(1 + ((wd - d.getDay() + 7) % 7) + 7 * (n - 1)); return d; };
   const lastWd = (y, m, wd) => { const d = new Date(y, m + 1, 0); d.setDate(d.getDate() - ((d.getDay() - wd + 7) % 7)); return d; };
@@ -483,7 +484,10 @@ export function makeApp(cfg, store, opts = {}) {
   }
   async function calDerived(from, to) {
     const rows = [], notes = [], y0 = +from.slice(0, 4), y1 = +to.slice(0, 4), inR = d => d >= from && d <= to;
-    const [hub, staffDoc, setDoc] = await Promise.all([store.get('hubRoster/live'), store.get('calState/staff'), store.get('calState/settings')]);
+    const [hub, staffDoc, setDoc, admDoc] = await Promise.all([store.get('hubRoster/live'), store.get('calState/staff'), store.get('calState/settings'), store.get('calState/adminDays')]);
+    const adm = (admDoc && admDoc.data) || {};
+    Object.keys(adm).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && inR(d) && (adm[d] === 'admin' || adm[d] === 'meeting'))
+      .forEach(d => rows.push({ type: 'admin', title: adm[d] === 'meeting' ? 'Admin day + staff meeting' : 'Admin day', startDate: d, endDate: d, canChange: false }));
     const ppl = (hub && hub.data.people) || {}, dates = (hub && hub.data.dates) || {}, staff = (staffDoc && staffDoc.data) || {};
     const today = todayIn(cfg.tz, now()), active = p => !!p && p.active !== false && !(p.end && p.end <= today);
     const seen = {};
@@ -507,7 +511,7 @@ export function makeApp(cfg, store, opts = {}) {
   const CAL_SHOW = ['event', 'task', 'pto', 'holiday', 'lab', 'bday', 'anniv'], CAL_EDIT = ['event', 'task']; // (HR entries are never shown)
   const calRow = (id, e) => ({ event: id, type: e.type === 'pto' ? 'out' : e.type, title: e.type === 'pto' ? 'Out: ' + (e.staffName || '') : String(e.title || ''), startDate: e.startDate || '', endDate: e.endDate || e.startDate || '',
     time: e.time || '', repeats: e.recurrence || undefined, until: e.until || undefined, notes: e.type === 'pto' ? undefined : (e.notes ? String(e.notes).slice(0, 300) : undefined), done: e.type === 'task' ? !!e.done : undefined, canChange: CAL_EDIT.includes(e.type) });
-  tool('calendar_list', 'Office Calendar: entries between two dates (default today and the next 14 days): events, tasks, who is out, holidays, birthdays. Repeating entries are listed once with how they repeat.', {
+  tool('calendar_list', 'Office Calendar: entries between two dates (default today and the next 14 days): events, tasks, who is out, holidays, birthdays, admin days (type admin: the whole day is an admin day, or an admin day + staff meeting). Repeating entries are listed once with how they repeat.', {
     from: S('YYYY-MM-DD (default today)'), to: S('YYYY-MM-DD (default 14 days on)'), q: S('Only entries whose title contains this') }, [], async a => {
     await moved('calMeta/moved', 'The Office Calendar');
     const from = dateOk(a.from || '') && a.from ? a.from : todayIn(cfg.tz, now()), to = dateOk(a.to || '') && a.to ? a.to : addDays(from, 14), q = String(a.q || '').toLowerCase();
@@ -516,7 +520,7 @@ export function makeApp(cfg, store, opts = {}) {
       const rep = e.recurrence && st <= to && (!e.until || e.until >= from);
       return (rep || (st <= to && en >= from)) && (!q || String(e.title || e.staffName || '').toLowerCase().includes(q));
     }).map(d => calRow(d.id, d.data));
-    const extra = await calDerived(from, to).catch(e => { console.error('calendar extras failed:', e && (e.status || e.name)); return { rows: [], note: 'Birthdays, holidays and time off could not be read just now.' }; });
+    const extra = await calDerived(from, to).catch(e => { console.error('calendar extras failed:', e && (e.status || e.name)); return { rows: [], note: 'Birthdays, holidays, time off and admin days could not be read just now.' }; });
     const all = list.concat(extra.rows.filter(r => !q || r.title.toLowerCase().includes(q))).sort((x, y) => (x.startDate + (x.time || '')).localeCompare(y.startDate + (y.time || '')));
     return { from, to, count: all.length, entries: all.slice(0, 300), note: extra.note };
   });

@@ -71,7 +71,7 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `timeclock_today` | Who clocked in today |
 | `staff_list` | Staff names and roles (Staff Hub) |
 | `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub |
-| `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too) |
+| `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too); `calendar_list` also lists birthdays, holidays, who is out and admin days (read only) |
 | `kb_search`, `kb_section` | The AISA office manual, read live from the AISA worker (read only): search it, or read a whole section |
 | `onboarding_today` | Onboarding: for each new hire in training, what's due today (or a given date) with the items left, what's behind, what waits for a trainer's sign-off, what they finished that day and what's due the next office day |
 | `onboarding_progress` | Onboarding: each new hire's plan, trainer, training day, percent done and modules behind; with a name, every module on the plan |
