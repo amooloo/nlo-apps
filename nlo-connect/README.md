@@ -80,6 +80,7 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub |
 | `month_end`, `month_end_fill` | Month-End Numbers: a month (or a year) with its totals, the boxes still empty and where each is in Edge, and the Staff Meeting Hub tiles it fills; fill boxes with Dr. A's yes |
 | `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too); `calendar_list` also lists birthdays, holidays, who is out and admin days (read only) |
+| `cadence_overview`, `cadence_lists`, `cadence_setup` | Cadence, read only (once moved onto the NLO Cases system): for a period, each person's lists due, certified on time, certified late and not done (who is behind), the lists missed most, today's past-due lists and lists nobody has, Cadence's own 30-day score; the lists themselves; checklists, duties and holders, and who is out on Cadence's board vs. the Office Calendar |
 | `kb_search`, `kb_section` | The AISA office manual, read live from the AISA worker (read only): search it, or read a whole section |
 | `onboarding_today` | Onboarding: for each new hire in training, what's due today (or a given date) with the items left, what's behind, what waits for a trainer's sign-off, what they finished that day and what's due the next office day |
 | `onboarding_progress` | Onboarding: each new hire's plan, trainer, training day, percent done and modules behind; with a name, every module on the plan |

@@ -34,6 +34,7 @@ import { gunzipSync } from 'node:zlib';
 import * as IC from './invcart.mjs';
 import { addVtTools } from './vt.mjs';
 import { addMonthEndTools, meetingMonth } from './monthend.mjs';
+import { addCadenceTools } from './cadence.mjs';
 
 /* ---------- settings (env; the secrets come from Secret Manager at deploy) ---------- */
 export function loadConfig(env = process.env) {
@@ -110,6 +111,13 @@ export function firestore(project, tokenFn, fetchFn = fetch) {
       });
       const j = await call('POST', 'https://firestore.googleapis.com/v1/' + root + ':commit', { writes: w });
       return ((j && j.writeResults) || []).map(r => r.updateTime || '');
+    },
+    // documents whose string field is between lo and hi (both included); used for Cadence's day lists by date
+    async between(col, field, lo, hi) {
+      const f = (op, v) => ({ fieldFilter: { field: { fieldPath: field }, op, value: { stringValue: v } } });
+      const j = await call('POST', 'https://firestore.googleapis.com/v1/' + root + ':runQuery', { structuredQuery: {
+        from: [{ collectionId: col }], where: { compositeFilter: { op: 'AND', filters: [f('GREATER_THAN_OR_EQUAL', lo), f('LESS_THAN_OR_EQUAL', hi)] } }, limit: 20000 } });
+      return (j || []).filter(x => x.document).map(x => doc(x.document));
     },
     async since(col, field, ms) {
       const j = await call('POST', 'https://firestore.googleapis.com/v1/' + root + ':runQuery', { structuredQuery: {
@@ -535,6 +543,15 @@ export function makeApp(cfg, store, opts = {}) {
     const all = list.concat(extra.rows.filter(r => !q || r.title.toLowerCase().includes(q))).sort((x, y) => (x.startDate + (x.time || '')).localeCompare(y.startDate + (y.time || '')));
     return { from, to, count: all.length, entries: all.slice(0, 300), note: extra.note };
   });
+  // who is out between two dates on the Office Calendar (its own time-off entries and NLO Time Off's feed), for Cadence
+  async function officeOut(from, to) {
+    const ev = (await store.list('calEvents')).map(d => d.data).filter(e => e.type === 'pto' && (e.startDate || '') <= to && (e.endDate || e.startDate || '') >= from)
+      .map(e => ({ name: first(e.staffName), startDate: e.startDate, endDate: e.endDate || e.startDate }));
+    const feed = await timeOffFeed();
+    return ev.concat(feed ? feed.timeOff.map(t => ({ name: first(t.employeeName), startDate: String(t.start || '').slice(0, 10), endDate: String(t.end || t.start || '').slice(0, 10) }))
+      .filter(t => t.startDate && t.startDate <= to && t.endDate >= from) : []);
+  }
+  addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, moved, officeOut });
   async function ownerSid() { const r = (await store.list('roster', 500)).find(d => d.data.role === 'owner'); if (!r) throw new Error('No owner in the NLO Cases roster.'); return r.id; }
   function calCheck(x) {
     if (x.title !== undefined && !String(x.title).trim()) return 'Give it a title.';
@@ -928,7 +945,7 @@ export function makeApp(cfg, store, opts = {}) {
     if (m.id === undefined) return null; // a notification
     if (m.method === 'initialize') return ok({ protocolVersion: VERSIONS.includes(m.params && m.params.protocolVersion) ? m.params.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: 'nlo-connect', version: '1.0.0' },
-      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity), Month-End Numbers (the month-end report the staff meeting\'s KPI tiles come from), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Virtual Tech (the aligner setup app on the lab PC): when Dr. A says "check <patient>", read vt_check and answer in one short summary - the setup is ready, or what is off and the exact correction you suggest. Before vt_change (or undoing one), tell Dr. A the exact teeth and amounts and wait for his yes; vt_change never makes models or exports. Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Month-End: read it with month_end; to fill or correct boxes, call month_end_fill without confirmed first, show Dr. A the month and each box with its old and new value, and only after his yes call it again with confirmed: true (a month marked complete is never changed). The Staff Meeting Hub\'s tiles follow the month\'s totals by themselves. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
+      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity), Month-End Numbers (the month-end report the staff meeting\'s KPI tiles come from), Cadence (read only: the office\'s recurring checklists - who is behind, which lists were missed or certified late, per person and period; cadence_overview first), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Virtual Tech (the aligner setup app on the lab PC): when Dr. A says "check <patient>", read vt_check and answer in one short summary - the setup is ready, or what is off and the exact correction you suggest. Before vt_change (or undoing one), tell Dr. A the exact teeth and amounts and wait for his yes; vt_change never makes models or exports. Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Month-End: read it with month_end; to fill or correct boxes, call month_end_fill without confirmed first, show Dr. A the month and each box with its old and new value, and only after his yes call it again with confirmed: true (a month marked complete is never changed). The Staff Meeting Hub\'s tiles follow the month\'s totals by themselves. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: T.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })) });
     if (m.method === 'tools/call') {

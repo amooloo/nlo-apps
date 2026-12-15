@@ -59,6 +59,7 @@ const store = {
   async list(col) { return [...db].filter(([k]) => k.startsWith(col + '/') && k.split('/').length === 2).map(([k, v]) => ({ id: k.split('/')[1], data: structuredClone(v) })); },
   async create(col, id, data, tf = []) { const k = col + '/' + id; if (db.has(k)) throw new Error('exists'); const d = structuredClone(data); tf.forEach(f => { d[f] = Date.now(); }); db.set(k, d); },
   async since(col, f, ms) { return (await this.list(col)).filter(d => d.data[f] >= ms); },
+  async between(col, f, lo, hi) { return (await this.list(col)).filter(d => typeof d.data[f] === 'string' && d.data[f] >= lo && d.data[f] <= hi); },
   async commit(writes) { // all or nothing, preconditions first (as Firestore's :commit)
     const bad = () => { const e = new Error('firestore 400'); e.status = 400; return e; };
     for (const w of writes) { const has = db.has(w.path); if ((w.updateTime && (!has || w.updateTime !== 't' + (ver.get(w.path) || 0))) || (w.exists === true && !has) || (w.exists === false && has)) throw bad(); }
@@ -640,5 +641,46 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   assert.deepEqual(tl.filter(x => x.annotations.readOnlyHint !== true).map(x => x.name), ['vt_change']);
   assert.deepEqual(tl.find(x => x.name === 'vt_change').inputSchema.required, ['patient', 'changes', 'confirmed']);
   ok('Virtual Tech: sealed checks from the lab PC, a correction only with confirmed (sealed to the lab PC), its result, undo');
+}
+{ // Cadence: read only - who is behind, what was missed or certified late
+  assert.match((await call('tools/call', { name: 'cadence_overview', arguments: {} })).content[0].text, /old database/);
+  db.set('cadMeta/moved', { on: true });
+  const y = plus(-1), y2 = plus(-2), old = plus(-40);
+  db.set('cadState/config', { roles: [{ id: 'r1', name: 'Assistant' }], staff: [{ id: 's_ana', name: 'Ana Lopez', roleId: 'r1' }, { id: 's_bo', name: 'Bo Kim', roleId: 'r1' }, { id: 's_doc', name: 'Dr. A', status: 'admin' }],
+    positions: [{ id: 'p1', name: 'Sterilization', holders: { '2026-Q4': 's_bo' } }],
+    checklists: [{ id: 'c_open', name: 'Opening', roleId: 'r1', assignMode: 'perPerson', schedule: { frequency: 'daily', dueTime: '12:01a' } },
+      { id: 'c_ster', name: 'Sterilization log', positionId: 'p1', schedule: { frequency: 'daily', dueTime: '9:00a' } },
+      { id: 'c_late', name: 'Closing', roleId: 'r1', schedule: { frequency: 'daily', dueTime: '11:59p' } },
+      { id: 'c_ev', name: 'Spill kit', schedule: { kind: 'event' } }] });
+  db.set('cadState/day', { today, currentQuarter: '2026-Q4' });
+  db.set('cadState/timeoff', { e: { to_1: { id: 'to_1', staffId: 's_bo', date: y2, scope: 'full' } } });
+  const I = (id, o) => db.set('cadInst/' + id, Object.assign({ id, items: { a: { checked: true }, b: { checked: false } }, itemOrder: ['a', 'b'] }, o));
+  I('i1', { checklistId: 'c_open', date: y, assigneeId: 's_ana', status: 'certified', certifiedAt: '7:00a' }); // due 12:01a, certified 7:00a: late
+  I('i2', { checklistId: 'c_ster', date: y, assigneeId: 's_bo', status: 'certified', certifiedAt: '8:30a' }); // on time
+  I('i3', { checklistId: 'c_ster', date: y2, assigneeId: 's_bo', status: 'pending' }); // missed, while out
+  I('i4', { checklistId: 'c_open', date: y2, assigneeId: 's_ana', status: 'in-progress' }); // missed
+  I('i5', { checklistId: 'c_late', date: today, assigneeId: null, status: 'pending' }); // not due yet, nobody has it
+  I('i6', { checklistId: 'c_open', date: today, assigneeId: 's_bo', status: 'pending' }); // past due today
+  I('i7', { checklistId: 'c_ev', date: y, assigneeId: 's_ana', status: 'pending' }); // event list: never counted
+  I('i8', { checklistId: 'c_ster', date: old, assigneeId: 's_ana', status: 'pending' }); // outside the period
+  const o = await tool('cadence_overview', { from: y2, to: today });
+  assert.deepEqual(o.team, { due: 5, certifiedOnTime: 1, certifiedLate: 1, notDone: 3, onTimePct: 20 });
+  assert.deepEqual(o.people.map(r => [r.person, r.due, r.certifiedOnTime, r.certifiedLate, r.notDone]), [['Ana Lopez', 2, 0, 1, 1], ['Bo Kim', 3, 1, 0, 2]]);
+  assert.equal(o.people[1].dueWhileMarkedOut, 1); assert.deepEqual(o.behind, ['Ana Lopez', 'Bo Kim']);
+  assert.deepEqual(o.missedMost[0], { checklist: 'Opening', timesNotDone: 2 });
+  assert.equal(o.today.pastDueNow.length, 1); assert.equal(o.today.pastDueNow[0].person, 'Bo Kim'); assert.equal(o.today.nobodyHasIt[0].checklist, 'Closing');
+  assert.ok(!JSON.stringify(o).includes('Spill kit'));
+  const l = await tool('cadence_lists', { person: 'ana', show: 'all', from: y2, to: today });
+  assert.deepEqual(l.lists.map(r => [r.checklist, r.status]), [['Opening', 'not done'], ['Opening', 'certified late']]); assert.equal(l.lists[1].lateByMinutes, 419); assert.equal(l.lists[0].items, '1/2');
+  assert.equal((await tool('cadence_lists', { show: 'missed', period: 'month' })).count >= 2, true);
+  assert.match((await tool('cadence_lists', { person: 'Zed' })).error, /Nobody on Cadence/);
+  db.set('calEvents/pto1', { type: 'pto', staffName: 'Ana Lopez', startDate: plus(1), endDate: plus(1) });
+  const s = await tool('cadence_setup');
+  assert.equal(s.checklists.find(c => c.checklist === 'Sterilization log').goesTo, 'duty "Sterilization": Bo Kim');
+  assert.match(s.checklists.find(c => c.checklist === 'Opening').goesTo, /own copy/); assert.ok(!s.staff.some(x => x.name === 'Dr. A'));
+  const wd = new Date(plus(1) + 'T12:00:00Z').getUTCDay(); if (wd && wd !== 6) assert.deepEqual(s.outButNotOnCadence, [{ person: 'Ana Lopez', date: plus(1) }]);
+  const ct = (await call('tools/list', {})).tools.filter(x => /^cadence_/.test(x.name));
+  assert.deepEqual(ct.map(x => x.name).sort(), ['cadence_lists', 'cadence_overview', 'cadence_setup']); assert.ok(ct.every(x => x.annotations.readOnlyHint === true));
+  ok('Cadence: read only; on time, certified late and not done per person and period, today, setup and time off');
 }
 srv.close(); console.log('all', n, 'passed');
