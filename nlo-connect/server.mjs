@@ -22,6 +22,10 @@
 //   receive an order as the app's Receive does (stock, dollars, a backorder for what came short, the price paid remembered), only
 //   with his yes; undo_change reopens it as "Reopen (undo the receive)" does. Nothing else in Inventory changes (stock counts,
 //   vendors, prices stay with the app). Time Clock is read only.
+// - Month-End Numbers (15 Dec 2026, Amir: "make a connector for month end app ... automatically fill that out and also read it
+//   and put it on staff ... because it's connected to the staff meeting"): read it; fill or correct one month's boxes only after
+//   Dr. A's yes to the exact boxes and their old and new values (never a month marked complete); the totals are worked out as
+//   the app does, so the Staff Meeting Hub's tiles follow. The whole earlier copy is logged and undo_change puts it back.
 // - Onboarding: read only (training plans and progress; new hires as first name and last initial; no quiz answers or sign-off notes).
 // No dependencies: Node 20's own http, fetch and WebCrypto.
 import http from 'node:http';
@@ -29,6 +33,7 @@ import { sign, verify, s256, randId, importPrivJwk, openFrom, openJSONFrom, seal
 import { gunzipSync } from 'node:zlib';
 import * as IC from './invcart.mjs';
 import { addVtTools } from './vt.mjs';
+import { addMonthEndTools, meetingMonth } from './monthend.mjs';
 
 /* ---------- settings (env; the secrets come from Secret Manager at deploy) ---------- */
 export function loadConfig(env = process.env) {
@@ -261,21 +266,23 @@ export function makeApp(cfg, store, opts = {}) {
     return { request: req, patient: e.patient, field: FIELDS[e.field], from: e.fromLabel, to: e.toLabel, sentAt: e.at,
       status: !o ? 'waiting for NLO Cases to be open on an office computer' : o.ok ? 'done' : 'not applied', why: o && !o.ok ? whyText(o.why) : undefined };
   });
-  tool('recent_changes', 'The changes Claude made or sent (NLO Cases, the Office Calendar, the NLO Inventory cart and orders, and Virtual Tech plan corrections), newest first, with old and new values and whether each went in.', { limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], async a => {
+  tool('recent_changes', 'The changes Claude made or sent (NLO Cases, the Office Calendar, the NLO Inventory cart and orders, Month-End Numbers, and Virtual Tech plan corrections), newest first, with old and new values and whether each went in.', { limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], async a => {
     const docs = (await store.list('cxlog', 2000)).sort((x, y) => (y.data.at || 0) - (x.data.at || 0)).slice(0, a.limit || 20), out = [];
     for (const d of docs) { const e = await logEntry(d.id); if (!e) continue;
       if (e.app === 'vt') { out.push(await VT.row(d.id, e)); continue; }
+      if (e.app === 'monthend') { out.push(ME.row(d.id, e)); continue; }
       if (e.app === 'inventory') { out.push({ request: d.id, at: e.at, app: 'NLO Inventory', change: e.what, undoOf: e.undoOf || undefined, status: 'done' }); continue; }
       if (e.app === 'calendar') { out.push({ request: d.id, at: e.at, app: 'Office Calendar', title: e.title, change: !e.before ? 'added' : e.undoOf ? 'undone' : 'changed', before: e.before ? calRow(e.event, e.before) : undefined, after: calRow(e.event, e.after), status: 'done' }); continue; }
       const o = await outcome(d.id);
       out.push({ request: d.id, at: e.at, patient: e.patient, field: FIELDS[e.field], from: e.fromLabel, to: e.toLabel, undoOf: e.undoOf || undefined, status: !o ? 'waiting' : o.ok ? 'done' : 'not applied', why: o && !o.ok ? whyText(o.why) : undefined }); }
     return { changes: out };
   });
-  tool('undo_change', 'Put back what a change replaced: a case field that went in, an Office Calendar entry Claude changed, an NLO Inventory cart line Claude added or changed, or an order Claude marked ordered (the order is voided and its lines go back in the cart; an email already sent to the vendor is not taken back), an order Claude received (it is reopened as the app\'s "Reopen (undo the receive)" does: its stock and dollars are taken back, and a backorder it made is voided), or a Virtual Tech plan correction (the lab PC puts the plan back as it was). ONLY after Dr. A confirms, with confirmed: true. If someone changed it again since, it is left alone.', {
+  tool('undo_change', 'Put back what a change replaced: a case field that went in, an Office Calendar entry Claude changed, an NLO Inventory cart line Claude added or changed, or an order Claude marked ordered (the order is voided and its lines go back in the cart; an email already sent to the vendor is not taken back), an order Claude received (it is reopened as the app\'s "Reopen (undo the receive)" does: its stock and dollars are taken back, and a backorder it made is voided), a Month-End month Claude filled (its whole earlier copy goes back, totals and all), or a Virtual Tech plan correction (the lab PC puts the plan back as it was). ONLY after Dr. A confirms, with confirmed: true. If someone changed it again since, it is left alone.', {
     request: S('The request id of the change to undo'), confirmed: { type: 'boolean' } }, ['request', 'confirmed'], async (a, user) => {
     if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm the undo first, then call again with confirmed: true.' };
     const req = String(a.request || ''), e = /^[cq][0-9a-f]{32}$/.test(req) ? await logEntry(req) : null; if (!e) return { error: 'No such request.' };
     if (e.app === 'vt') return VT.undo(user, req, e);
+    if (e.app === 'monthend') return ME.undo(user, req, e);
     if (e.app === 'inventory') return invUndo(user, req, e);
     if (e.app === 'calendar') {
       if (!e.before) return { error: 'That entry was added by Claude; to take it off, remove it in the Office Calendar.' };
@@ -335,7 +342,7 @@ export function makeApp(cfg, store, opts = {}) {
       Object.keys(outs).forEach(k => { if (!keys.includes(k)) keys.push(k); });
       const topics = keys.map(k => { const o = obj(outs[k]); return { topic: topic(k), kind: k.startsWith('r:') ? 'action review' : k.startsWith('i:') ? 'raised item' : 'standing', outcome: String(o.type || '') }; }).filter(t => t.topic);
       const mins = obj(d.data.minutes);
-      return { date: dateOf(d), title: String(m.title || ''), status: String(m.status || ''), attendance: arr(run.attendance).length || undefined,
+      return { date: dateOf(d), title: String(m.title || ''), status: String(m.status || ''), numbersFor: meetingMonth(m, d.id) || undefined, attendance: arr(run.attendance).length || undefined,
         topics, minutes: mins.text ? String(mins.text).slice(0, 4000) : '' };
     });
     const collecting = out.find(x => x.status === 'collecting');
@@ -344,6 +351,10 @@ export function makeApp(cfg, store, opts = {}) {
     }
     return { meetings: out };
   });
+
+  /* ----- Month-End Numbers (monthend.mjs): read; fill only with Dr. A's yes; the Staff Meeting Hub's tiles follow its totals ----- */
+  const ME = addMonthEndTools({ tool, S, store, cfg, priv, now, todayIn, moved, ownerSid: () => ownerSid(),
+    sealLog: async (id, body) => store.create('cxlog', id, Object.assign({ kid: cfg.rptKey.kid }, await sealJSONTo(cfg.rptKey.pub, body, 'cxlog:' + id)), ['at']) });
 
   /* ----- Onboarding (read only): each new hire's training plan, what's due today, what's behind, what's waiting for a
      trainer's sign-off and what's done. Same rules as the Onboarding page: a module's target date is training day N
@@ -917,7 +928,7 @@ export function makeApp(cfg, store, opts = {}) {
     if (m.id === undefined) return null; // a notification
     if (m.method === 'initialize') return ok({ protocolVersion: VERSIONS.includes(m.params && m.params.protocolVersion) ? m.params.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: 'nlo-connect', version: '1.0.0' },
-      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Virtual Tech (the aligner setup app on the lab PC): when Dr. A says "check <patient>", read vt_check and answer in one short summary - the setup is ready, or what is off and the exact correction you suggest. Before vt_change (or undoing one), tell Dr. A the exact teeth and amounts and wait for his yes; vt_change never makes models or exports. Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
+      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity), Month-End Numbers (the month-end report the staff meeting\'s KPI tiles come from), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Virtual Tech (the aligner setup app on the lab PC): when Dr. A says "check <patient>", read vt_check and answer in one short summary - the setup is ready, or what is off and the exact correction you suggest. Before vt_change (or undoing one), tell Dr. A the exact teeth and amounts and wait for his yes; vt_change never makes models or exports. Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Month-End: read it with month_end; to fill or correct boxes, call month_end_fill without confirmed first, show Dr. A the month and each box with its old and new value, and only after his yes call it again with confirmed: true (a month marked complete is never changed). The Staff Meeting Hub\'s tiles follow the month\'s totals by themselves. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: T.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })) });
     if (m.method === 'tools/call') {

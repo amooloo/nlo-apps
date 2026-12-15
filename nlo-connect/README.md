@@ -28,9 +28,16 @@ delivery for this patient … you're not gonna do anything that is like irrevers
   and HR entries aren't shown at all. Before a change, the entry's whole earlier copy goes into the sealed log; the change
   only goes in if nobody edited the entry since it was read; `undo_change` puts the earlier copy back (and leaves it alone
   if someone edited it again since). An entry Claude added is taken off in the Office Calendar itself.
+- **Month-End Numbers: read, and fill only with Dr. A's yes.** One month at a time, only the app's own boxes (each TC's
+  new-patient outcomes and starts; production and collections; patients at month end; accounts). `month_end_fill` first
+  shows each box with its old and new value and saves nothing; it saves only when called again with `confirmed: true`
+  after his yes, only if nobody changed the month since Claude read it, never a month marked complete. The totals are
+  worked out exactly as the app does (the tests compare them with `month-end.html`), so the Staff Meeting Hub's KPI tiles
+  follow by themselves. Each section's "filled by" line says "Dr. A via Claude". The whole earlier copy goes into the
+  sealed log and `undo_change` puts it back. Practice totals only: no patient names.
 - **No deletes.** Its Google role can read, add and update Firestore documents, with no delete permission at all, and
   there are no delete tools. (Google can't limit the update permission to one collection, so the code does: the only
-  update it makes is to an Office Calendar entry, and to NLO Inventory's cart and orders as below.)
+  updates it makes are to an Office Calendar entry, NLO Inventory's cart and orders as below, and a Month-End month.)
 - **Staff Hub: names and roles only**, from the roster copy Staff Hub keeps in `nlo-cases` (`hubRoster/live`). HR records
   and candidates stay in `nlo-staff-hub`, which NLO Connect can't reach.
 - **NLO Inventory: the cart and placing orders** (Amir, 14 Dec 2026: "Need you to be able to add to the cart and send
@@ -71,6 +78,7 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `timeclock_today` | Who clocked in today |
 | `staff_list` | Staff names and roles (Staff Hub) |
 | `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub |
+| `month_end`, `month_end_fill` | Month-End Numbers: a month (or a year) with its totals, the boxes still empty and where each is in Edge, and the Staff Meeting Hub tiles it fills; fill boxes with Dr. A's yes |
 | `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too); `calendar_list` also lists birthdays, holidays, who is out and admin days (read only) |
 | `kb_search`, `kb_section` | The AISA office manual, read live from the AISA worker (read only): search it, or read a whole section |
 | `onboarding_today` | Onboarding: for each new hire in training, what's due today (or a given date) with the items left, what's behind, what waits for a trainer's sign-off, what they finished that day and what's due the next office day |

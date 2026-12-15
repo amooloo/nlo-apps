@@ -8,6 +8,7 @@ import { webcrypto } from 'node:crypto';
 import { newKeyPair, importPrivJwk, sealJSONTo, openJSONFrom, s256, randId, TE, TD } from '../lib.mjs';
 import { makeApp } from '../server.mjs';
 import * as IC from '../invcart.mjs';
+import * as MEX from '../monthend.mjs';
 const here = new URL('.', import.meta.url).pathname, repo = here + '../../';
 let n = 0; const ok = (name) => { n++; console.log('ok', n, name); };
 
@@ -224,6 +225,87 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   assert.match((await tool('undo_change', { request: ch2.request, confirmed: true })).error, /changed that entry again/);
   assert.ok(!(await call('tools/list', {})).tools.some(t => /delete|remove/i.test(t.name)));
   ok('Staff Hub names and roles, staff meetings, Office Calendar: read, add, change and undo, never delete');
+}
+{ // Month-End Numbers: the totals and the Hub's tiles worked out exactly as the pages do; read; fill only with confirmed; undo
+  const page = fs.readFileSync(repo + 'month-end.html', 'utf8'), hub = fs.readFileSync(repo + 'staff-meeting.html', 'utf8');
+  const cut = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j); };
+  const mctx = vm.createContext({ Math, Object, Number, String, isFinite, Array });
+  vm.runInContext(cut(page, 'const NP_ROWS', 'const MONEY') + cut(page, 'const ACCTS', 'const DEFAULT_TIPS') + cut(page, 'function num(v)', 'function fmtNum') + cut(page, 'const ratio', 'const sleep') +
+    cut(page, 'function computeTotals', 'function filledCount') + '\nthis.computeTotals = computeTotals;', mctx);
+  const hctx = vm.createContext({ Math, Object, Number, String, isFinite, Array });
+  vm.runInContext(cut(hub, 'const sumOf', 'const meFn') + '\nthis.ME_KPI = ME_KPI;', hctx);
+  const rnd = (p) => Math.random() < p ? null : Math.floor(Math.random() * 60);
+  for (let i = 0; i < 300; i++) {
+    const rec = { tcs: {} };
+    ['s_wila', 's_kay', 'all'].slice(0, 1 + (i % 3)).forEach(id => { rec.tcs[id] = {}; ['np', 'obs', 'pending', 'sameday', 'scheduled', 'declined', 'notx', 'ph1', 'ph1a', 'ph2', 'ph2a', 'ft', 'fta', 'lmt', 'retreat'].forEach(k => { const v = rnd(.3); if (v != null) rec.tcs[id][k] = v; }); });
+    ['net_coll', 'gross_prod', 'adj', 'cred_pt', 'cred_ins', 'fees', 'ins_ar', 'ins_pd', 'pt_ar', 'pt_pd', 'ar_total'].forEach(k => { if (Math.random() < .7) rec[k] = Math.round((Math.random() - .1) * 1e7) / 100; });
+    ['pending', 'active', 'active_noappt', 'obs', 'obs_noappt', 'past', 'ins_ar_n', 'ins_pd_n', 'pt_ar_n', 'pt_pd_n'].forEach(k => { const v = rnd(.3); if (v != null) rec[k] = v * 7; });
+    if (i % 17 === 0) rec.adj = String(rec.adj); // (the old database kept some as text)
+    const mine = MEX.computeTotals(rec), theirs = JSON.parse(JSON.stringify(mctx.computeTotals(JSON.parse(JSON.stringify(rec)))));
+    assert.deepEqual(mine, theirs);
+    for (const k of Object.keys(hctx.ME_KPI)) assert.equal(MEX.ME_KPI[k](mine), hctx.ME_KPI[k](theirs), k);
+  }
+  assert.deepEqual(Object.keys(MEX.ME_KPI).sort(), Object.keys(hctx.ME_KPI).sort());
+  assert.equal(MEX.meetingMonth({ date: '2026-11-24' }), '2026-11'); assert.equal(MEX.meetingMonth({ date: '2026-12-15' }), '2026-11');
+  assert.equal(MEX.meetingMonth({ date: '2026-01-08' }), '2025-12'); assert.equal(MEX.meetingMonth({ date: '2026-10-22', kpiMonth: '2026-09' }), '2026-09');
+  ok('Month-End: the totals and the Staff Meeting tiles come out exactly as month-end.html and staff-meeting.html work them out');
+
+  const ym = today.slice(0, 7), prev = MEX.meetingMonth({ date: ym + '-01' }), prev2 = MEX.meetingMonth({ date: prev + '-01' }), next = MEX.meetingMonth({ date: (+ym.slice(0, 4) + 1) + '-01-28' }).slice(0, 4) + '-01';
+  db.set('meState/config', { tcs: [{ id: 's_wila', name: 'Wila' }, { id: 's_kay', name: 'Kaylee' }], dueDay: 5 });
+  db.set('meState/years', { [ym.slice(0, 4)]: { goals: { conv: 60 } } });
+  db.set('meMonths/' + prev2, { tcs: { s_wila: { np: 20, sameday: 4, ft: 9 } }, net_coll: 100000, final: { at: 1, id: 's_sarah', name: 'Sarah' }, _up: 5, _by: 's_sarah' });
+  db.set('meMonths/' + prev, { tcs: { s_wila: { np: 30, obs: 10, pending: 5, sameday: 5, scheduled: 6, declined: 2, notx: 2, ft: 8, fta: 4, ph2: 3 } }, net_coll: 210000, gross_prod: 250000, adj: -10000,
+    by: { np: { id: 's_wila', name: 'Wila', at: 2 } }, _up: 7, _by: 's_wila' });
+  db.set('mtgKpiDefs/k1', { label: 'Conversion Rate per month', goal: '60%', goalNum: 60, unit: '%', dir: 'up', enabled: true });
+  db.set('mtgKpiDefs/k2', { label: 'Collection Rate', goal: '98%', goalNum: 98, unit: '%', dir: 'up', enabled: true });
+  db.set('mtgKpiDefs/k3', { label: 'Spot Check Chart (1/tech/day)', goalNum: 60, enabled: true });
+  db.set('mtgMeetings/mx', { meta: { date: today, title: 'December meeting', status: 'collecting', kpiMonth: prev } });
+  const r = await tool('month_end', { month: prev });
+  assert.equal(r.status, 'in progress'); assert.deepEqual(r.tcColumns, ['Wila', 'Kaylee']); assert.equal(r.entered.newPatients.Wila.np, 30); assert.equal(r.entered.starts.Kaylee.ft, null);
+  assert.equal(r.totals['Conversion rate % (starts less Phase II / new patients)'], 40); assert.equal(r.totals['Net production'], 240000); assert.equal(r.totals['Collection rate %'], 87.5);
+  assert.equal(r.conversionGoal, 60); assert.equal(r.outcomesAddUp, true); assert.equal(r.filledBy['New patients'].name, 'Wila');
+  assert.deepEqual(r.staffMeeting.tiles.map(x => [x.kpi, x.value, x.met]), [['Conversion Rate per month', 40, false], ['Collection Rate', 87.5, false]]);
+  assert.ok(r.staffMeeting.meetingsShowingThisMonth.some(x => x.title === 'December meeting')); assert.ok(r.stillEmpty.some(x => x.box === 'ar_total' && /Practice Monitor/.test(x.where)));
+  assert.equal(r.version, 't0');
+  assert.equal((await tool('meetings')).meetings.find(m => m.title === 'December meeting').numbersFor, prev);
+  const yr = await tool('month_end', { year: prev.slice(0, 4) }); assert.ok(yr.months.some(x => x.month === prev && x.netCollections === 210000));
+  // fill: a version, the user's yes, real boxes and columns, never a month marked complete
+  const before = JSON.stringify(db.get('meMonths/' + prev));
+  assert.match((await tool('month_end_fill', { month: prev, set: { ar_total: 50000 } })).error, /version/);
+  assert.match((await tool('month_end_fill', { month: prev, version: 't9', set: { ar_total: 50000 } })).error, /changed/);
+  assert.match((await tool('month_end_fill', { month: prev2, version: 't0', set: { ar_total: 50000 }, confirmed: true })).error, /marked complete/);
+  assert.match((await tool('month_end_fill', { month: prev, version: 't0', tcs: { Gwen: { np: 3 } }, confirmed: true })).error, /Wila, Kaylee/);
+  assert.match((await tool('month_end_fill', { month: prev, version: 't0', tcs: { Kaylee: { np: 2.5 } }, confirmed: true })).error, /whole number/);
+  assert.match((await tool('month_end_fill', { month: next, version: 'new', set: { ar_total: 1 }, confirmed: true })).error, /not started/);
+  assert.equal((await call('tools/call', { name: 'month_end_fill', arguments: { month: prev, version: 't0', set: { patient_names: 1 } } })).isError, true);
+  assert.match((await tool('month_end_fill', { month: prev, version: 't0', set: { net_coll: 210000 }, confirmed: true })).error, /Nothing would change/);
+  const pv = await tool('month_end_fill', { month: prev, version: 't0', set: { gross_prod: 260000, ar_total: 50000 }, tcs: { Kaylee: { np: 10, notx: 10, fta: 2 } } });
+  assert.equal(pv.saved, false); assert.equal(JSON.stringify(db.get('meMonths/' + prev)), before);
+  assert.deepEqual(pv.changes.map(c => [c.label, c.from, c.to]), [['Gross production', '$250,000', '$260,000'], ['Total accounts receivable ($)', '(empty)', '$50,000'], ['New patients (Kaylee)', '(empty)', '10'], ['No treatment recommended (Kaylee)', '(empty)', '10'], ['Full treatment aligners starts (Kaylee)', '(empty)', '2']]);
+  assert.deepEqual(pv.staffMeetingTilesThatChange.map(x => [x.kpi, x.from, x.to]), [['Conversion Rate per month', '40%', '35%'], ['Collection Rate', '87.5%', '84%']]);
+  const fl = await tool('month_end_fill', { month: prev, version: 't0', set: { gross_prod: 260000, ar_total: 50000 }, tcs: { Kaylee: { np: 10, notx: 10, fta: 2 } }, confirmed: true });
+  assert.equal(fl.status, 'done'); const m1 = db.get('meMonths/' + prev);
+  assert.equal(m1.gross_prod, 260000); assert.equal(m1.ar_total, 50000); assert.deepEqual(m1.tcs.s_kay, { np: 10, notx: 10, fta: 2 }); assert.equal(m1._by, 'own');
+  assert.equal(m1.by.money.name, 'Dr. A via Claude'); assert.equal(m1.by.np.name, 'Dr. A via Claude'); assert.equal(m1.by.acct.name, 'Dr. A via Claude');
+  assert.deepEqual(m1.totals, JSON.parse(JSON.stringify(mctx.computeTotals(JSON.parse(JSON.stringify(m1)))))); assert.equal(m1.totals.conv, 35); assert.equal(m1.totals.tc_conv.s_kay, 20);
+  const back = await tool('month_end', { month: prev }); assert.equal(back.staffMeeting.tiles[0].value, 35); assert.equal(back.filledBy['Accounts'].name, 'Dr. A via Claude');
+  const rc = (await tool('recent_changes')).changes.find(c => c.request === fl.request); assert.equal(rc.app, 'Month-End Numbers'); assert.ok(rc.boxes.includes('Gross production: $250,000 -> $260,000'));
+  // undo puts the whole earlier copy back; a second undo, or an undo after someone else's edit, is refused
+  const un = await tool('undo_change', { request: fl.request, confirmed: true }); assert.equal(un.status, 'done');
+  const m2 = db.get('meMonths/' + prev); assert.equal(m2.gross_prod, 250000); assert.equal(m2.ar_total, undefined); assert.equal(m2.tcs.s_kay, undefined); assert.equal(m2.by.np.name, 'Wila'); assert.equal(m2.totals, undefined);
+  assert.match((await tool('undo_change', { request: un.request, confirmed: true })).error, /already an undo/);
+  const v2 = (await tool('month_end', { month: prev })).version;
+  const f2 = await tool('month_end_fill', { month: prev, version: v2, set: { cred_pt: 1200 }, confirmed: true });
+  const e2 = db.get('meMonths/' + prev); e2.cred_ins = 300; db.set('meMonths/' + prev, e2); ver.set('meMonths/' + prev, ++tick);
+  assert.match((await tool('undo_change', { request: f2.request, confirmed: true })).error, /changed .* again/);
+  // a month with no record yet: made, and an undo leaves it empty (no delete)
+  const fresh = MEX.meetingMonth({ date: prev2 + '-01' });
+  const f3 = await tool('month_end_fill', { month: fresh, version: 'new', set: { active: 410 }, confirmed: true }); assert.equal(db.get('meMonths/' + fresh).active, 410);
+  assert.equal((await tool('undo_change', { request: f3.request, confirmed: true })).status, 'done'); assert.deepEqual(Object.keys(db.get('meMonths/' + fresh)).sort(), ['_by', '_up']);
+  assert.equal((await tool('month_end', { month: fresh })).status, 'not started');
+  const tl = (await call('tools/list', {})).tools; assert.equal(tl.find(x => x.name === 'month_end').annotations.readOnlyHint, true); assert.equal(tl.find(x => x.name === 'month_end_fill').annotations.readOnlyHint, false);
+  assert.match(tl.find(x => x.name === 'month_end_fill').description, /ONLY after his yes/);
+  ok('Month-End: read with the Staff Meeting tiles; fill only with a fresh version and confirmed (preview first), never a completed month; logged; undo');
 }
 { // NLO A/R: the page seals its summary with its own Crypto and gzip; the connector opens it
   const arCore = fs.readFileSync(repo + 'nlo-ar-src/src/core.js', 'utf8');

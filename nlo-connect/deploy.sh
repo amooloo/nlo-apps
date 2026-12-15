@@ -19,7 +19,8 @@ echo "Address: $URL"
 gcloud services enable run.googleapis.com secretmanager.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com firestore.googleapis.com
 
 # its own service account, with a role that can read, add and update Firestore documents - no delete permission at all
-# (update is for Office Calendar entries and NLO Inventory's cart and orders - the cart, a new order, "It's ordered" - only;
+# (update is for Office Calendar entries, NLO Inventory's cart and orders - the cart, a new order, "It's ordered" - and
+#  Month-End months only;
 #  the code changes nothing else there, and logs each change so it can be undone)
 PERMS=datastore.entities.get,datastore.entities.list,datastore.entities.create,datastore.entities.update,datastore.databases.getMetadata
 gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || gcloud iam service-accounts create "$SVC" --display-name "NLO Connect"
