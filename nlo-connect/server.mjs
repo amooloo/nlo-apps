@@ -316,11 +316,78 @@ export function makeApp(cfg, store, opts = {}) {
      Dr. A moved them onto the NLO Cases system (calMeta/moved, mtgMeta/moved) ----- */
   const moved = async (path, app) => { const d = await store.get(path); if (!d || d.data.on !== true) throw new Error(app + ' is still in its old database (outside this Google project). Move it from its Admin settings ("Move to the NLO Cases system") to use it here.'); };
   const nameOf = async () => { const people = await roster(); return sid => (people.find(p => p.sid === sid) || {}).name || ''; };
-  tool('staff_list', 'Staff Hub: the people on staff with their role (names and roles only; no HR records).', {}, [], async () => {
+  tool('staff_list', 'Staff Hub: the people on staff with their role, start date and full- or part-time (current staff only; staff_details has the rest).', {}, [], async () => {
     const d = await store.get('hubRoster/live'), ppl = d && d.data.people && typeof d.data.people === 'object' ? d.data.people : {};
-    const list = Object.values(ppl).filter(p => p && p.name && !/^(former|terminated|inactive|left)/i.test(String(p.status || ''))).map(p => ({ name: String(p.name), role: String(p.role || '') }));
+    const list = Object.values(ppl).filter(p => p && p.name && p.active !== false && !/^(former|terminated|inactive|left)/i.test(String(p.status || '')))
+      .map(p => { const o = { name: String(p.name), role: String(p.title || p.role || '') }; if (p.start) o.start = String(p.start); if (p.employment) o.employment = String(p.employment); return o; });
     return { count: list.length, staff: list.sort((a, b) => a.name.localeCompare(b.name)), asOf: d && d.data.updatedAt ? new Date(d.data.updatedAt).toISOString() : undefined };
   });
+
+  /* ----- Staff Hub's own details (15 Dec 2026). Amir: "there's a lot more information on Staff Hub that you should know" - role,
+     start date, their color, the notes he keeps. Staff Hub's data is sealed with his passphrase, so like NLO A/R an unlocked Staff
+     Hub writes ONE copy for NLO Connect (hubRpt/digest, gzip, sealed to meta/rptKey): per person the work record (name, role,
+     full/part time, start and last day, next review, birthday month and day, chairside, color and color quiz, profile note,
+     certification names and expiry dates, open discussion topics) and his notes. Never phone, email, photo, pay, incidents,
+     reviews, paperwork or new-hire records. Notes go the other way only as a NEW note: staff_add_note seals the note to Staff
+     Hub's own key (hubKey/pub) at hubReq/<id>; the next time Staff Hub is open it adds it to that person's notes (never edits or
+     removes one) and takes the request away. ----- */
+  let hubCache = { at: 0, v: null };
+  async function hubDigest() {
+    const d = await store.get('hubRpt/digest');
+    if (d && hubCache.v && hubCache.at === d.data.at && hubCache.ct === d.data.ct) return hubCache.v;   /* only reopen a new copy */
+    if (!d) return { error: 'Staff Hub has not shared its details yet. Open Staff Hub once on a computer (unlocked, with the NLO Cases login), wait about half a minute, then ask again.' };
+    if (String(d.data.kid) !== String(cfg.rptKey.kid)) return { error: 'The Staff Hub copy was sealed to an older NLO Connect key. Open Staff Hub once so it writes a new one.' };
+    let v = null; try { v = JSON.parse(gunzipSync(Buffer.from(await openFrom(await priv(), d.data, 'hubRpt:digest'))).toString('utf8')); } catch (e) { }
+    if (!v || v.app !== 'staff-hub' || !Array.isArray(v.staff)) return { error: 'The Staff Hub copy could not be opened. Open Staff Hub once so it writes a new one.' };
+    v.written = typeof d.data.at === 'number' && isFinite(d.data.at) ? new Date(d.data.at).toISOString() : (v.at || '');
+    hubCache = { at: d.data.at, ct: d.data.ct, v }; return v;
+  }
+  const hubNorm = x => String(x || '').toLowerCase().normalize('NFKD').replace(/[^a-z ]/g, '').trim();
+  const hubFind = (v, q) => {
+    const n = hubNorm(q); if (!n) return [];
+    const exact = v.staff.filter(p => [p.name, p.legalName, p.first].some(x => hubNorm(x) === n));
+    const words = p => [p.name, p.legalName, p.first].map(hubNorm).join(' ').split(' ').filter(Boolean), tok = n.split(' ');
+    return exact.length ? exact : v.staff.filter(p => { const w = words(p); return tok.every(t => w.some(x => x.startsWith(t))); });
+  };
+  async function hubWaiting() {
+    const out = [];
+    for (const d of await store.list('hubReq', 200)) { const e = await logEntry(d.id); if (e && e.app === 'staff-hub') out.push({ request: d.id, person: e.person, date: e.date, category: e.category, text: e.text, asked: e.at }); }
+    return out;
+  }
+  tool('staff_details', 'Staff Hub: each staff member\'s work record - role, full- or part-time, start date (and how long they have been here), last day for former staff, next review, birthday (month and day), chairside, their communication color (Red/Blue/Green/Purple from the Shimmin color system, with how to talk to them) and color quiz, profile note, certifications with expiry dates, open discussion topics, and Dr. A\'s notes about them (praise, coaching, concern, general; newest first). Read only. Current staff unless includeFormer.', {
+    name: S('One person (first name, the name they go by, or full name); leave out for everyone'), includeFormer: { type: 'boolean', description: 'Also list people who have left' },
+    notes: { type: 'integer', minimum: 0, maximum: 200, description: 'How many of each person\'s newest notes to include (default 20 for one person, 5 for everyone)' }
+  }, [], async a => {
+    const v = await hubDigest(); if (v.error) return v;
+    let list = a.name ? hubFind(v, a.name) : v.staff.filter(p => a.includeFormer || p.status !== 'former');
+    if (a.name && !list.length) return { error: 'No one in Staff Hub matches "' + a.name + '".', staff: v.staff.filter(p => p.status !== 'former').map(p => p.name) };
+    const k = a.notes != null ? a.notes : (a.name ? 20 : 5), today = todayIn(cfg.tz, now());
+    const yrs = s => { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return undefined; const m = (Number(today.slice(0, 4)) - Number(s.slice(0, 4))) * 12 + Number(today.slice(5, 7)) - Number(s.slice(5, 7)) - (today.slice(8) < s.slice(8) ? 1 : 0); return m < 0 ? undefined : (m >= 12 ? Math.floor(m / 12) + ' yr ' : '') + (m % 12) + ' mo'; };
+    list = list.map(p => { const o = Object.assign({}, p); if (p.start) o.timeHere = yrs(p.start); o.notesTotal = (p.notes || []).length; o.notes = (p.notes || []).slice(0, k); return o; });
+    const waiting = await hubWaiting();
+    return { staffHubCopyWritten: v.written, note: 'From Staff Hub\'s copy; it refreshes while Staff Hub is open.', count: list.length, staff: list,
+      notesWaitingForStaffHub: waiting.length ? waiting : undefined, notAddedFromEarlier: (v.failed || []).length ? v.failed : undefined };
+  });
+  tool('staff_add_note', 'Staff Hub: add ONE new dated note to one staff member\'s notes (append only; it never changes or removes a note). Before calling, tell Dr. A the person, the category and the exact note text and wait for his yes. The note goes into Staff Hub the next time Staff Hub is open and unlocked on a computer.', {
+    name: S('The staff member (first name, the name they go by, or full name)'), text: S('The note, as Dr. A approved it', { maxLength: 2000 }),
+    category: { type: 'string', enum: ['general', 'praise', 'coaching', 'concern'], description: 'Default general' }, date: S('YYYY-MM-DD the note is about (default today)'),
+    followUp: { type: 'boolean', description: 'Mark it for follow-up' }
+  }, ['name', 'text'], async (a, user) => {
+    const text = String(a.text || '').trim(); if (!text) return { error: 'The note is empty.' };
+    const date = a.date || todayIn(cfg.tz, now()); if (!dateOk(date) || !date) return { error: 'The date must be YYYY-MM-DD.' };
+    const cat = a.category || 'general';
+    const v = await hubDigest(); if (v.error) return v;
+    const m = hubFind(v, a.name); if (!m.length) return { error: 'No one in Staff Hub matches "' + a.name + '".' };
+    if (m.length > 1) return { error: 'More than one person matches "' + a.name + '": ' + m.map(p => p.name).join(', ') + '. Say which one.' };
+    const p = m[0], k = await store.get('hubKey/pub');
+    if (!k || !k.data.pub || !k.data.kid) return { error: 'Staff Hub has not set up its key for NLO Connect yet. Open Staff Hub once (unlocked), then try again.' };
+    const req = 'h' + randId(16), at = now();
+    const body = { v: 1, req, staff: p.id, name: p.name, date, cat, text, followUp: !!a.followUp, at };
+    await store.create('cxlog', req, Object.assign({ kid: cfg.rptKey.kid }, await sealJSONTo(cfg.rptKey.pub,
+      { req, app: 'staff-hub', person: p.name, staff: p.id, date, category: cat, text, followUp: !!a.followUp, by: user, at: new Date(at).toISOString() }, 'cxlog:' + req)), ['at']);
+    await store.create('hubReq', req, Object.assign({ kid: String(k.data.kid) }, await sealJSONTo(k.data.pub, body, 'hubReq:' + req)), ['at']);
+    return { request: req, person: p.name, date, category: cat, text, followUp: !!a.followUp, status: 'sent', note: 'It goes into ' + p.name + '\'s notes the next time Staff Hub is open and unlocked; staff_details shows it waiting until then.' };
+  }, true);
   tool('meeting_actions', 'Staff Meeting Hub: action items that are still open (or all), with who owns them and when they are due (read only).', { all: { type: 'boolean', description: 'true to include finished ones' } }, [], async a => {
     await moved('mtgMeta/moved', 'The Staff Meeting Hub'); const nm = await nameOf();
     const list = (await store.list('mtgActions')).map(d => d.data).filter(x => a.all || !/^(done|closed|complete)/i.test(String(x.status || '')));
@@ -948,7 +1015,7 @@ export function makeApp(cfg, store, opts = {}) {
     if (m.id === undefined) return null; // a notification
     if (m.method === 'initialize') return ok({ protocolVersion: VERSIONS.includes(m.params && m.params.protocolVersion) ? m.params.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: 'nlo-connect', version: '1.0.0' },
-      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity), Month-End Numbers (the month-end report the staff meeting\'s KPI tiles come from), Cadence (the office\'s recurring checklists: who is behind, which lists were missed or certified late, per person and period; cadence_overview first), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Virtual Tech (the aligner setup app on the lab PC): when Dr. A says "check <patient>", read vt_check and answer in one short summary - the setup is ready, or what is off and the exact correction you suggest. Before vt_change (or undoing one), tell Dr. A the exact teeth and amounts and wait for his yes; vt_change never makes models or exports. Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Month-End: read it with month_end; to fill or correct boxes, call month_end_fill without confirmed first, show Dr. A the month and each box with its old and new value, and only after his yes call it again with confirmed: true (a month marked complete is never changed). The Staff Meeting Hub\'s tiles follow the month\'s totals by themselves. Cadence: to give lists to someone, take them away, change a duty\'s holder or mark someone out, call cadence_assign, cadence_duty or cadence_mark_out without confirmed first, show Dr. A exactly what will change (person, lists, date, who has them now and after), and only after his yes call it again with confirmed: true. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
+      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (roles, start dates, colors, his notes about each person; adding a note), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity), Month-End Numbers (the month-end report the staff meeting\'s KPI tiles come from), Cadence (the office\'s recurring checklists: who is behind, which lists were missed or certified late, per person and period; cadence_overview first), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Virtual Tech (the aligner setup app on the lab PC): when Dr. A says "check <patient>", read vt_check and answer in one short summary - the setup is ready, or what is off and the exact correction you suggest. Before vt_change (or undoing one), tell Dr. A the exact teeth and amounts and wait for his yes; vt_change never makes models or exports. Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Month-End: read it with month_end; to fill or correct boxes, call month_end_fill without confirmed first, show Dr. A the month and each box with its old and new value, and only after his yes call it again with confirmed: true (a month marked complete is never changed). The Staff Meeting Hub\'s tiles follow the month\'s totals by themselves. Cadence: to give lists to someone, take them away, change a duty\'s holder or mark someone out, call cadence_assign, cadence_duty or cadence_mark_out without confirmed first, show Dr. A exactly what will change (person, lists, date, who has them now and after), and only after his yes call it again with confirmed: true. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: T.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })) });
     if (m.method === 'tools/call') {

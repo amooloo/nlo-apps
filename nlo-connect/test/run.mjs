@@ -182,6 +182,8 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   db.set('calMeta/moved', { on: true }); db.set('mtgMeta/moved', { on: true }); db.set('roster/own', { name: 'Dr. A', active: true, role: 'owner' });
   db.set('hubRoster/live', { people: { a: { name: 'Sam Lee', role: 'Assistant', status: 'active', dob: '1990-01-01', pay: 20 }, b: { name: 'Old Hand', role: 'Assistant', status: 'former' } }, updatedAt: Date.now() });
   const st = await tool('staff_list'); assert.deepEqual(st.staff, [{ name: 'Sam Lee', role: 'Assistant' }]);
+  db.set('hubRoster/live', { people: { a: { name: 'Sam Lee', title: 'Orthodontic Assistant', active: true, start: '2024-03-04', employment: 'Full-time', photo: 'x' }, b: { name: 'Old Hand', title: 'Assistant', active: false } }, updatedAt: Date.now() });
+  assert.deepEqual((await tool('staff_list')).staff, [{ name: 'Sam Lee', role: 'Orthodontic Assistant', start: '2024-03-04', employment: 'Full-time' }]);
   db.set('mtgActions/a1', { text: 'Order new chairs', owner: 's1', due: plus(4), status: 'open' }); db.set('mtgActions/a2', { text: 'Old', status: 'done' });
   db.set('mtgDecisions/d1', { text: 'Fridays close at 2', date: plus(-3) }); db.set('mtgActions/r9', { text: 'Holiday hours', status: 'done' }); db.set('mtgMeetings/m1', { meta: { date: plus(-3), title: 'Team meeting', status: 'done' }, run: { queue: ['r:r9', 'numbers'], attendance: { s1: true } }, minutes: { text: 'We agreed the hours.' } });
   const ac = await tool('meeting_actions'); assert.equal(ac.count, 1); assert.equal(ac.actions[0].owner, 'Sam Lee');
@@ -307,6 +309,52 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   const tl = (await call('tools/list', {})).tools; assert.equal(tl.find(x => x.name === 'month_end').annotations.readOnlyHint, true); assert.equal(tl.find(x => x.name === 'month_end_fill').annotations.readOnlyHint, false);
   assert.match(tl.find(x => x.name === 'month_end_fill').description, /ONLY after his yes/);
   ok('Month-End: read with the Staff Meeting tiles; fill only with a fresh version and confirmed (preview first), never a completed month; logged; undo');
+}
+{ // Staff Hub: its own code builds and seals the copy, NLO Connect reads it; a note goes back sealed and Staff Hub adds it
+  const hub = fs.readFileSync(repo + 'nlo-staff-hub.html', 'utf8'), cut = (a, b) => hub.slice(hub.indexOf(a), hub.indexOf(b, hub.indexOf(a)));
+  const code = [cut('const b64 = buf =>', 'const unb64'), cut('const unb64', '\n'), cut('const NOTE_CATS = {', 'const INC_SEV'), cut('const STAFF_COLORS = {', 'const colorMeta'),
+    cut('const NCX = {', 'const ncSlug'), cut('var ROSTER_CHAIR_LABEL', '\n'), cut('function rosterNameParts', 'function rosterIsOwner'), cut('function rosterChairside', '/* legacy id'),
+    cut('function rosterEnd', 'function rosterPeople'), cut('const HUBC = {', 'H.rosterNow')].join('\n');
+  const fdb = new Map(), hctx = vm.createContext({ crypto: webcrypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array, JSON, String, Response, Blob, CompressionStream, Date, Math, Object, Array, setTimeout, clearTimeout, setInterval: () => 1, console, structuredClone });
+  hctx.firebase = { firestore: { FieldValue: { serverTimestamp: () => Date.now() } } };
+  hctx.NC = { db: { doc: p => ({ get: async () => ({ exists: fdb.has(p), data: () => structuredClone(fdb.get(p)) }), set: async v => { fdb.set(p, structuredClone(v)); }, delete: async () => { fdb.delete(p); } }),
+    collection: c => ({ get: async () => ({ docs: [...fdb].filter(([k]) => k.startsWith(c + '/')).map(([k, v]) => ({ id: k.split('/')[1], data: () => structuredClone(v) })) }) }) } };
+  vm.runInContext(code + `\nvar SEP_YMD = /^\\d{4}-\\d{2}-\\d{2}$/, saves = 0, acts = [];
+    function photoOK() { return false; } function act(t) { acts.push(t); } function uid() { return 'n' + Math.random().toString(36).slice(2); } function todayYMD() { return '2026-12-15'; }
+    function rosterNcReady() { return true; } async function shSaveWhenFree() { saves++; return { ok: true }; } function render() {}
+    var S = { settings: {}, staff: [
+      { id: 'p1', rosterId: 's_sam', name: 'Samantha Lee', nick: 'Sam', role: 'Orthodontic Assistant', employment: 'Full-time', hireDate: '2024-03-04', birthday: '1990-07-09', phone: '555', email: 'x@y', color: 'green', status: 'active', profileNote: 'Great with kids', colorQuiz: { primary: 'green', secondary: 'purple', at: 1765000000000 } },
+      { id: 'p2', rosterId: 's_bri', name: 'Brianna Brower', nick: 'Bri', role: 'Assistant', status: 'former', endDate: '2026-11-01' }],
+      notes: [{ id: 'o1', staffId: 'p1', date: '2026-12-01', cat: 'praise', text: 'Stayed late for the emergency', created: 1 }],
+      topics: [{ staffId: 'p1', text: 'Lab hours', created: 1765000000000, done: false }], certs: [{ staffId: 'p1', name: 'Radiology', expires: '2027-05-01' }],
+      incidents: [{ staffId: 'p1', text: 'SECRET' }] };
+    this.S = S; this.run = hubcRun; this.HUBC = HUBC; this.info = () => ({ saves, acts });`, hctx);
+  fdb.set('meta/rptKey', { pub: kp.pub, kid: 'k1' });
+  assert.match((await tool('staff_details')).error, /has not shared/);
+  await hctx.run();
+  assert.ok(fdb.has('hubRpt/digest') && fdb.has('hubKey/pub')); assert.equal(hctx.info().saves, 1); // (the key is saved before it is published)
+  db.set('hubRpt/digest', fdb.get('hubRpt/digest')); db.set('hubKey/pub', fdb.get('hubKey/pub'));
+  const sd = await tool('staff_details', { name: 'sam' });
+  assert.equal(sd.count, 1); const sam = sd.staff[0];
+  assert.equal(sam.name, 'Sam Lee'); assert.equal(sam.role, 'Orthodontic Assistant'); assert.equal(sam.start, '2024-03-04'); assert.equal(sam.birthday, '07-09');
+  assert.equal(sam.color.color, 'green'); assert.match(sam.color.label, /Analytical/); assert.equal(sam.colorQuiz.secondary, 'purple'); assert.equal(sam.notes[0].text, 'Stayed late for the emergency');
+  assert.equal(sam.toDiscuss[0].text, 'Lab hours'); assert.equal(sam.certifications[0].name, 'Radiology'); assert.ok(sam.timeHere);
+  const flat = JSON.stringify(sd); for (const bad of ['555', 'x@y', 'SECRET', '1990']) assert.ok(!flat.includes(bad), bad);
+  assert.equal((await tool('staff_details')).count, 1); assert.equal((await tool('staff_details', { includeFormer: true })).count, 2);
+  ok('Staff Hub seals its copy (role, start, color, notes; no phone, email, incidents or birth year) and NLO Connect opens it');
+  assert.match((await tool('staff_add_note', { name: 'nobody', text: 'x' })).error, /No one/);
+  const an = await tool('staff_add_note', { name: 'Sam', text: 'Asked for more lab hours', category: 'general', followUp: true });
+  assert.equal(an.status, 'sent'); assert.equal(an.person, 'Sam Lee');
+  assert.equal((await tool('staff_details', { name: 'Sam Lee' })).notesWaitingForStaffHub[0].text, 'Asked for more lab hours');
+  fdb.set('hubReq/' + an.request, db.get('hubReq/' + an.request));
+  hctx.HUBC.sig = ''; await hctx.run();
+  const added = hctx.S.notes.find(n => n.connectReq === an.request);
+  assert.equal(added.text, 'Asked for more lab hours'); assert.equal(added.staffId, 'p1'); assert.equal(added.via, 'claude'); assert.equal(added.followUp, true);
+  assert.equal(hctx.S.notes.length, 2); assert.equal(hctx.S.notes[0].text, 'Stayed late for the emergency'); assert.ok(!fdb.has('hubReq/' + an.request));
+  fdb.set('hubReq/' + an.request, db.get('hubReq/' + an.request)); hctx.HUBC.sig = ''; await hctx.run(); assert.equal(hctx.S.notes.length, 2); // (never twice)
+  db.set('hubRpt/digest', fdb.get('hubRpt/digest')); db.delete('hubReq/' + an.request);
+  const sd2 = await tool('staff_details', { name: 'Sam' }); assert.equal(sd2.staff[0].notes.find(n => n.text === 'Asked for more lab hours').addedByClaude, true); assert.equal(sd2.staff[0].notesTotal, 2); assert.equal(sd2.notesWaitingForStaffHub, undefined);
+  ok('staff_add_note: sealed to Staff Hub, added there as a new note once, then shows in staff_details');
 }
 { // NLO A/R: the page seals its summary with its own Crypto and gzip; the connector opens it
   const arCore = fs.readFileSync(repo + 'nlo-ar-src/src/core.js', 'utf8');

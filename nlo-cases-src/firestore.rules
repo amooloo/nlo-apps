@@ -1963,6 +1963,36 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Staff Hub's copy for NLO Connect, and notes Claude adds (15 Dec 2026). Amir: "there's a lot more information on Staff Hub
+    // that you should know" (role, start date, color, his notes) and "if I tell you ... add this to their note ... just add it to
+    // their notes". hubRpt/digest: written only by Dr. A's Staff Hub, sealed to NLO Connect's own key (meta/rptKey); nobody reads
+    // it back in a browser. hubKey/pub: the public half of Staff Hub's own key (its private half stays in Staff Hub's encrypted
+    // record). hubReq: a note NLO Connect sealed to that key (written on the server, never by a browser); Dr. A's Staff Hub reads
+    // it, adds it as a new note and removes it. Nothing here is patient data.
+    match /hubRpt/{id} {
+      allow read: if false;
+      allow create, update: if isOwner() && id == 'digest'
+        && request.resource.data.keys().hasOnly(['kid', 'epk', 'iv', 'ct', 'at'])
+        && request.resource.data.kid is string && request.resource.data.kid.size() <= 40
+        && request.resource.data.epk is map && request.resource.data.epk.keys().hasOnly(['kty', 'crv', 'x', 'y'])
+        && request.resource.data.iv is string && request.resource.data.iv.size() <= 24
+        && request.resource.data.ct is string && request.resource.data.ct.size() <= 1000000
+        && request.resource.data.at == request.time;
+      allow delete: if false;
+    }
+    match /hubKey/{id} {
+      allow get: if isOwner();
+      allow list: if false;
+      allow create, update: if isOwner() && id == 'pub'
+        && request.resource.data.keys().hasOnly(['pub', 'kid', 'at']) && 'pub' in request.resource.data && okPub(request.resource.data)
+        && request.resource.data.kid is string && request.resource.data.kid.size() <= 40 && request.resource.data.at == request.time;
+      allow delete: if false;
+    }
+    match /hubReq/{id} {
+      allow get, list, delete: if isOwner();
+      allow create, update: if false;
+    }
+
     // =====================================================================
     // ---------- the Office Calendar (same office, same logins; 31 Oct 2026) ----------
     // Amir, 31 Oct 2026: move the Office Calendar onto the NLO Cases login too ("Full move", as the Staff Meeting Hub), with
