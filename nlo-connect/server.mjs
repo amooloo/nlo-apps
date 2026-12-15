@@ -18,7 +18,10 @@
 //   order) and then move them ordered."): Claude can add to the cart and change a cart line, write the vendor's order email
 //   exactly as the app's Email button does (Claude sends it from Dr. A's Gmail only on his yes to that email), and mark the lines
 //   ordered as "It's ordered" does. Each change only with his confirmation, logged, and undo_change takes it back. No patient data
-//   there. Nothing else in Inventory changes (stock counts, receiving, vendors, prices stay with the app). Time Clock is read only.
+//   there. 15 Dec 2026 (Amir: "can you work on being able to move orders to received through your connector?"): Claude can also
+//   receive an order as the app's Receive does (stock, dollars, a backorder for what came short, the price paid remembered), only
+//   with his yes; undo_change reopens it as "Reopen (undo the receive)" does. Nothing else in Inventory changes (stock counts,
+//   vendors, prices stay with the app). Time Clock is read only.
 // - Onboarding: read only (training plans and progress; new hires as first name and last initial; no quiz answers or sign-off notes).
 // No dependencies: Node 20's own http, fetch and WebCrypto.
 import http from 'node:http';
@@ -268,7 +271,7 @@ export function makeApp(cfg, store, opts = {}) {
       out.push({ request: d.id, at: e.at, patient: e.patient, field: FIELDS[e.field], from: e.fromLabel, to: e.toLabel, undoOf: e.undoOf || undefined, status: !o ? 'waiting' : o.ok ? 'done' : 'not applied', why: o && !o.ok ? whyText(o.why) : undefined }); }
     return { changes: out };
   });
-  tool('undo_change', 'Put back what a change replaced: a case field that went in, an Office Calendar entry Claude changed, an NLO Inventory cart line Claude added or changed, or an order Claude marked ordered (the order is voided and its lines go back in the cart; an email already sent to the vendor is not taken back), or a Virtual Tech plan correction (the lab PC puts the plan back as it was). ONLY after Dr. A confirms, with confirmed: true. If someone changed it again since, it is left alone.', {
+  tool('undo_change', 'Put back what a change replaced: a case field that went in, an Office Calendar entry Claude changed, an NLO Inventory cart line Claude added or changed, or an order Claude marked ordered (the order is voided and its lines go back in the cart; an email already sent to the vendor is not taken back), an order Claude received (it is reopened as the app\'s "Reopen (undo the receive)" does: its stock and dollars are taken back, and a backorder it made is voided), or a Virtual Tech plan correction (the lab PC puts the plan back as it was). ONLY after Dr. A confirms, with confirmed: true. If someone changed it again since, it is left alone.', {
     request: S('The request id of the change to undo'), confirmed: { type: 'boolean' } }, ['request', 'confirmed'], async (a, user) => {
     if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm the undo first, then call again with confirmed: true.' };
     const req = String(a.request || ''), e = /^[cq][0-9a-f]{32}$/.test(req) ? await logEntry(req) : null; if (!e) return { error: 'No such request.' };
@@ -580,8 +583,13 @@ export function makeApp(cfg, store, opts = {}) {
   });
   tool('inventory_orders', 'NLO Inventory supply orders that are open or backordered (read only).', {}, [], async () => {
     const os = (await store.list('invOrders')).map(d => Object.assign({ id: d.id }, d.data)).filter(o => o.status === 'open' || o.status === 'backordered');
+    const ids = [...new Set(os.flatMap(o => IC.listOf(o.items).map(l => l && l.itemId).filter(Boolean)))], its = {};
+    (await Promise.all(ids.map(id => store.get('invItems/' + id)))).forEach(d => { if (d) its[d.id] = d.data; });
     return { count: os.length, orders: os.map(o => ({ id: o.id, vendor: o.vendor || '', status: o.status, orderedAt: o.orderedAt || o.at || '', orderedBy: o.orderedBy || '', method: o.method || '', orderNumber: o.orderNumber || '',
-      expected: o.expectedDelivery || o.expected || '', lines: Array.isArray(o.items) ? o.items.length : 0 })) };
+      expected: o.expectedDelivery || o.expected || '', note: o.note || undefined, lines: IC.listOf(o.items).map((l, k) => {
+        const it = l.itemId ? its[l.itemId] : null, pp = IC.receivePlaceholderPrice(l, o, it ? Object.assign({ id: l.itemId }, it) : null);
+        return { line: k + 1, name: l.name || '', sku: l.sku || undefined, qty: Number(l.qty) || 0, unit: l.unit || 'ea', addsToStock: IC.linePer(l) > 1 ? IC.qtyUnit(IC.lineStockDelta(l), l.countUnit || 'ea') : undefined,
+          priceEach: pp != null ? pp : undefined, onHandNow: it ? Number(it.qty) || 0 : undefined, isSupply: !!it }; }) })) };
   });
 
   /* ----- NLO Inventory: the cart, the order email and "It's ordered" (Amir, 14 Dec 2026: "Need you to be able to add to the
@@ -691,6 +699,66 @@ export function makeApp(cfg, store, opts = {}) {
     await invLog(user, req, { kind: 'order', what, order: order.id, orderUpdateTime: res[1] || '', vendor: vn, lines: before });
     return { request: req, done: what, order: order.id, status: 'open', dateOrdered: order.dateOrdered, total, leftInCart: r.lines.filter(c => (c.vendor || '') === vn).length };
   }, true);
+  /* ----- receiving (Amir, 15 Dec 2026: "can you work on being able to move orders to received through your connector?"): the
+     app's Receive dialog, as Dr. A, all in one step: the order received, a backorder for what came short, the stock, the dollars
+     in the activity log, the price paid remembered on the supply, the alert. undo_change reopens it as "Reopen (undo the receive)"
+     does, and voids the backorder it made if nobody touched it. ----- */
+  const invLogWrites = (entries, sid) => { const by = {}; entries.forEach(e => { const m = e.date.slice(0, 7); (by[m] = by[m] || {})[e.id] = IC.clean(Object.assign({}, e, { byId: sid })); });
+    return Object.keys(by).map(mon => ({ path: 'invLog/m' + mon + '~' + sid, data: { e: by[mon], mon, who: sid, upBy: sid }, mask: Object.keys(by[mon]).map(id => 'e.`' + id + '`').concat(['mon', 'who', 'upBy']), serverTime: ['up'] })); };
+  const invAllLog = async () => (await store.list('invLog', 20000)).flatMap(d => Object.values((d.data && d.data.e) || {})).filter(Boolean);
+  async function invItemsNow(ids) { const out = {}; (await Promise.all(ids.map(id => store.get('invItems/' + id)))).forEach((d, k) => { if (d && !d.data.deleted) out[ids[k]] = d; }); return out; }
+  // a patch, the app's way (backend.js patchOf): each field replaced whole, a null one removed
+  const orderPatchWrite = (path, patch, ut, sid) => { const data = {}; Object.keys(patch).forEach(k => { if (patch[k] != null) data[k] = IC.clean(patch[k]); });
+    return { path, data: Object.assign(data, { upBy: sid }), mask: Object.keys(patch).concat(['upBy']), updateTime: ut, serverTime: ['up'] }; };
+  const stockWrite = (d, delta, more, sid) => { const qty = Math.max(0, Math.round(((Number(d.data.qty) || 0) + Number(delta)) * 1000) / 1000), data = { qty, upBy: sid }, mask = ['qty', 'upBy'];
+    Object.keys(more || {}).forEach(k => { mask.push(k); if (more[k] != null) data[k] = IC.clean(more[k]); });
+    return { w: { path: 'invItems/' + d.id, data, mask, updateTime: d.updateTime, serverTime: ['up'] }, from: Number(d.data.qty) || 0, to: qty }; };
+  const RSTALE = { error: 'That order or one of its supplies changed a moment ago; nothing was changed. Read inventory_orders again and try again.' };
+
+  tool('mark_received', 'NLO Inventory: receive an open or backordered order, as the app\'s Receive does, as Dr. A, in one step: stock goes up by what came, its dollars go in the activity log (the budget), the price paid is remembered for that vendor, and a line that came short keeps the rest on order as a backorder (unless backorder: false). Lines you leave out came as ordered, at the price inventory_orders shows (priceEach). count: false is the app\'s "Mark received, don\'t count" (only the status changes). ONLY after Dr. A confirms this exact order and what came (each line\'s qty), with confirmed: true. Logged; undo_change reopens it (stock and dollars taken back).', {
+    order: S('The order id from inventory_orders'),
+    lines: { type: 'array', items: { type: 'object', properties: { line: { type: 'integer', minimum: 1, description: 'The line number from inventory_orders' }, qty: { type: 'number', minimum: 0, description: 'How many came, in what it was ordered in' },
+      price: { type: 'number', minimum: 0, description: 'Price each, if not the one shown' }, discount: { type: 'number', minimum: 0, description: 'Line discount in dollars' } }, required: ['line', 'qty'], additionalProperties: false }, description: 'Only the lines that differ from the order (came short, or another price)' },
+    shipping: { type: 'number', minimum: 0, description: 'Shipping on the invoice (default: what the order has)' }, tax: { type: 'number', minimum: 0, description: 'Sales tax on the invoice' }, discount: { type: 'number', minimum: 0, description: 'Order discount in dollars' },
+    invoiceNumber: S('Invoice number (optional)'), reason: S('What it cost (default paid)', { enum: ['paid', 'discount', 'points', 'free', 'sample'] }),
+    backorder: { type: 'boolean', description: 'Keep what came short on order (default true)' }, count: { type: 'boolean', description: 'false: mark received without adding to stock or the budget (default true)' },
+    confirmed: { type: 'boolean' } }, ['order', 'confirmed'], async (a, user) => {
+    if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm this exact order and what came first, then call again with confirmed: true.' };
+    await invMoved();
+    const oid = String(a.order || ''); if (!/^[A-Za-z0-9_.:-]{1,120}$/.test(oid)) return { error: 'No order with that id (use inventory_orders).' };
+    const od = await store.get('invOrders/' + oid); if (!od) return { error: 'No order with that id (use inventory_orders).' };
+    const order = Object.assign({}, od.data, { id: od.data.id || oid });
+    if (order.status === 'received') return { error: 'That order was already received' + (order.receivedBy ? ' by ' + order.receivedBy : '') + '.' };
+    if (order.status !== 'open' && order.status !== 'backordered') return { error: 'That order is ' + (order.status || 'not open') + ', so it cannot be received.' };
+    const count = a.count !== false, n = IC.listOf(order.items).length, given = {};
+    if (!count && ((a.lines || []).length || a.shipping != null || a.tax != null || a.discount != null || a.reason)) return { error: 'With count: false nothing is counted, so leave out lines, prices, shipping, tax and the reason.' };
+    for (const x of a.lines || []) { const k = Number(x.line) - 1; if (!(k >= 0 && k < n)) return { error: 'That order has ' + n + ' line(s); line ' + x.line + ' is not one of them.' }; if (given[k]) return { error: 'Line ' + x.line + ' is given twice.' }; given[k] = x; }
+    const s = await invStamp(), [settings, log] = await Promise.all([store.get('invState/settings'), invAllLog()]);
+    const ids = [...new Set(IC.listOf(order.items).map(l => l && l.itemId).filter(Boolean))], docs = await invItemsNow(ids);
+    const itemById = id => docs[id] ? Object.assign({}, docs[id].data, { id }) : null, reason = a.reason || 'paid';
+    const opts = count ? { lines: IC.receiveLines(order, given, reason, itemById), discount: ['free', 'points', 'sample'].includes(reason) ? 0 : Number(a.discount) || 0, tax: Number(a.tax) || 0,
+      shipping: a.shipping != null ? a.shipping : '', reason, makeBackorder: a.backorder !== false, invoiceNumber: a.invoiceNumber ? String(a.invoiceNumber).trim().slice(0, 60) || null : null } : { count: false };
+    const P = IC.receivePlan(order, oid, opts, s, { log, itemById, today: todayIn(cfg.tz, now()) }), claim = 'k' + IC.uid();
+    const trail = IC.trailAdd(order.trail, 'received', s, count ? null : { note: 'stock not counted' });
+    const writes = [orderPatchWrite('invOrders/' + oid, Object.assign({}, P.patch, { trail, claim }), od.updateTime, s.byId)], stockRows = [], srcBefore = {}, srcAfter = {};
+    Object.keys(P.stock).forEach(id => { const d = docs[id]; if (!d) return; const more = P.items(id, Object.assign({}, d.data));
+      if (more.sources) { srcBefore[id] = d.data.sources == null ? null : d.data.sources; srcAfter[id] = IC.clean(more.sources); }
+      const r = stockWrite(d, P.stock[id], more, s.byId); writes.push(r.w); stockRows.push({ supply: d.data.name || id, added: P.stock[id], onHand: r.from + ' → ' + r.to }); });
+    writes.push(...invLogWrites(P.log, s.byId));
+    P.orders.forEach(b => writes.push({ path: 'invOrders/' + b.id, data: Object.assign(IC.clean(b), { upBy: s.byId }), exists: false, serverTime: ['up'] }));
+    const t = now(), after = Object.assign({}, order, P.patch);
+    if (settings && settings.data.alertsOn === true) writes.push({ path: 'invAlerts/a' + randId(10), data: Object.assign(IC.clean(IC.orderEventAlert('received', after, t)), { upBy: s.byId }), exists: false, serverTime: ['up'] });
+    writes.push(invRev(s.byId));
+    let res; try { res = await invCommit(writes); } catch (e) { if (e.stale) return RSTALE; throw e; }
+    const items = IC.listOf(after.items), sub = items.reduce((x, l) => x + IC.orderItemCost(l), 0);
+    const total = IC.round2(sub - (Number(after.discount) || 0) + (Number(after.invoiceTaxes) || 0) + (Number(after.invoiceShipping != null ? after.invoiceShipping : after.shipping) || 0));
+    const bo = P.orders[0], boIdx = bo ? writes.findIndex(w => w.path === 'invOrders/' + bo.id) : -1, req = 'c' + randId(16);
+    const what = (count ? 'Received the ' : 'Marked received (stock not counted) the ') + (order.vendor || '') + ' order: ' + items.map(l => IC.qtyUnit(l.qty, l.unit) + ' ' + l.name).join('; ') + (count ? ' (' + IC.money(total) + ')' : '') + (bo ? '; backorder for ' + bo.items.map(l => IC.qtyUnit(l.qty, l.unit) + ' ' + l.name).join('; ') : '');
+    const changed = {}; Object.keys(P.patch).concat(['trail', 'claim']).forEach(k => { changed[k] = { before: od.data[k] === undefined ? null : od.data[k], after: k === 'trail' ? null : k === 'claim' ? claim : IC.clean(P.patch[k]) }; });
+    await invLog(user, req, { kind: 'receive', what, order: oid, vendor: order.vendor || '', claim, changed, backorder: bo ? bo.id : '', backorderUpdateTime: boIdx >= 0 ? res[boIdx] || '' : '', srcBefore, srcAfter });
+    return { request: req, done: what, order: oid, status: 'received', receivedBy: s.by, received: s.at, total: count ? total : undefined, stock: stockRows, backorder: bo ? { order: bo.id, lines: bo.items.map(l => IC.qtyUnit(l.qty, l.unit) + ' ' + l.name) } : undefined };
+  }, true);
+
   async function invUndo(user, req, e) {
     await invMoved();
     const s = await invStamp(), { doc, lines, ok } = await invCart(), same = (x, y) => JSON.stringify(IC.clean(x)) === JSON.stringify(IC.clean(y));
@@ -719,6 +787,34 @@ export function makeApp(cfg, store, opts = {}) {
       const what = 'Undid: ' + e.what + '. The order is voided and its lines are back in the cart.';
       await invLog(user, nreq, { kind: 'undo-order', what, order: e.order, undoOf: req });
       return { request: nreq, undoes: req, done: what, status: 'done', note: 'An email already sent to the vendor is not taken back; tell them if the order should not go ahead.' };
+    }
+    if (e.kind === 'receive') {
+      const od = await store.get('invOrders/' + e.order); if (!od) return { error: 'That order is gone.' };
+      if (od.data.status !== 'received' || od.data.claim !== e.claim) return { error: 'That order was reopened or received again since, so it was left alone. Change it in NLO Inventory.' };
+      const order = Object.assign({}, od.data, { id: e.order }), log = await invAllLog(), same = (x, y) => JSON.stringify(IC.clean(x)) === JSON.stringify(IC.clean(y));
+      const ids = [...new Set(log.filter(l => l && l.orderId === e.order && l.itemId).map(l => l.itemId).concat(Object.keys(e.srcAfter || {})))], docs = await invItemsNow(ids);
+      const R = IC.reopenPlan(order, s, { log, itemById: id => docs[id] ? Object.assign({}, docs[id].data, { id }) : null });
+      // the order as it was, field by field, where nobody changed it since (paperwork added later stays)
+      const patch = {}; Object.keys(e.changed || {}).forEach(k => { if (k === 'trail' || k === 'claim') return; const c = e.changed[k]; if (same(od.data[k] === undefined ? null : od.data[k], c.after)) patch[k] = c.before; });
+      Object.assign(patch, { status: 'open', claim: 'k' + IC.uid(), trail: IC.trailAdd(od.data.trail, 'reopened', s, { note: 'Undone in Claude' }) });
+      if (patch.dateReceived === undefined) patch.dateReceived = null;
+      const writes = [orderPatchWrite('invOrders/' + e.order, patch, od.updateTime, s.byId)], stockRows = [], kept = [];
+      ids.forEach(id => { const d = docs[id]; if (!d) return; const more = {};
+        if (e.srcAfter && e.srcAfter[id] !== undefined) { if (same(d.data.sources, e.srcAfter[id])) more.sources = e.srcBefore[id]; else kept.push(d.data.name || id); }
+        if (!R.stock[id] && !Object.keys(more).length) return;
+        const r = stockWrite(d, R.stock[id] || 0, more, s.byId); writes.push(r.w); if (R.stock[id]) stockRows.push({ supply: d.data.name || id, takenBack: -R.stock[id], onHand: r.from + ' → ' + r.to }); });
+      writes.push(...invLogWrites(R.log, s.byId));
+      let boNote = '';
+      if (e.backorder) { const bd = await store.get('invOrders/' + e.backorder);
+        if (bd && bd.data.status === 'open' && (!e.backorderUpdateTime || bd.updateTime === e.backorderUpdateTime)) writes.push(orderPatchWrite('invOrders/' + e.backorder, { status: 'voided', dateVoided: s.at, voidedBy: s.by, voidedById: s.byId, trail: IC.trailAdd(bd.data.trail, 'voided', s, { note: 'Undone in Claude' }) }, bd.updateTime, s.byId));
+        else if (bd) boNote = 'The backorder it made was changed since, so it was left as it is.'; }
+      const settings = await store.get('invState/settings');
+      if (settings && settings.data.alertsOn === true) writes.push({ path: 'invAlerts/a' + randId(10), data: Object.assign(IC.clean(IC.orderEventAlert('reopened', Object.assign({}, order, { status: 'open' }), now(), s.by)), { upBy: s.byId }), exists: false, serverTime: ['up'] });
+      writes.push(invRev(s.byId));
+      try { await invCommit(writes); } catch (x) { if (x.stale) return RSTALE; throw x; }
+      const what = 'Undid: ' + e.what + '. The order is open again; its stock and dollars are taken back' + (e.backorder && !boNote ? ' and the backorder is voided' : '') + '.';
+      await invLog(user, nreq, { kind: 'undo-receive', what, order: e.order, undoOf: req });
+      return { request: nreq, undoes: req, done: what, status: 'done', stock: stockRows, note: [boNote, kept.length ? 'Prices remembered on ' + kept.join(', ') + ' were changed since and were left.' : ''].filter(Boolean).join(' ') || undefined };
     }
     return { error: 'That change cannot be undone here.' };
   }

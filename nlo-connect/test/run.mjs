@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { newKeyPair, importPrivJwk, sealJSONTo, openJSONFrom, s256, randId, TE, TD } from '../lib.mjs';
 import { makeApp } from '../server.mjs';
+import * as IC from '../invcart.mjs';
 const here = new URL('.', import.meta.url).pathname, repo = here + '../../';
 let n = 0; const ok = (name) => { n++; console.log('ok', n, name); };
 
@@ -284,7 +285,7 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
 }
 { // NLO Inventory: the cart, the order email and "It's ordered", checked against the Inventory app's own code (run here as the page runs it)
   const invSrc = repo + 'nlo-inventory-src/src/';
-  const appCode = ['core.js', 'units.js', 'who.js', 'ops.js', 'marislist.js', 'cart.js'].map(f => fs.readFileSync(invSrc + f, 'utf8')).join('\n;\n');
+  const appCode = ['core.js', 'units.js', 'money.js', 'who.js', 'ops.js', 'marislist.js', 'cart.js'].map(f => fs.readFileSync(invSrc + f, 'utf8')).join('\n;\n');
   const runApp = (st) => {
     const ctx = vm.createContext({ console, navigator: { userAgent: '' }, window: {}, document: { querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() { } }, localStorage: { getItem() { return null; }, setItem() { } }, setTimeout, clearTimeout, Intl, Date, Math, JSON, structuredClone });
     vm.runInContext(appCode + '\nfunction vendorByName(n) { if (!n) return null; return S.D.vendors.find(v => v.name === n) || S.D.vendors.find(v => vendorNamesSimilar(v.name, n)) || null; }\nfunction itemById(id) { return S.D.items.find(i => i.id === id) || null; }\nthis.A = { S, setB: b => { B = b; } };', ctx);
@@ -387,7 +388,64 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   assert.equal((await tool('change_status', { request: mo.request })).app, 'NLO Inventory');
   ok('cart_change: set or take out a line (the log keeps who took it out); undo puts it back, and leaves it alone if it changed again');
 
-  const tl = (await call('tools/list', {})).tools, w = ['cart_add', 'cart_change', 'mark_ordered'];
+  { // mark_received: the app's own Receive (receiveOrder) with the same numbers gives the same order, stock, log, backorder and alert
+    const ord = { id: 'order-r1', vendor: 'Patterson Dental', status: 'open', dateOrdered: '2026-12-01', orderedAt: '2026-12-01T21:38:58.343Z', orderedBy: 'Dr. A', orderedById: 'own', method: 'text',
+      items: [{ itemId: 'g1', name: 'Nitrile gloves M', sku: '123-4567', qty: 3, unit: 'case', per: 10, countUnit: 'box', price: 85, lineTotal: 255 }, { itemId: 'b1', name: 'Bite wings', sku: 'BW1', qty: 2, unit: 'pack', price: 12.25, lineTotal: 24.5 }],
+      trail: [{ t: 'ordered', by: 'Dr. A', byId: 'own', at: '2026-12-01T21:38:58.343Z', how: 'text' }] };
+    db.set('invOrders/order-r1', structuredClone(ord)); db.set('invItems/g1', Object.assign(db.get('invItems/g1'), { qty: 3 })); db.set('invItems/b1', Object.assign(db.get('invItems/b1'), { qty: 1 }));
+    const io = (await tool('inventory_orders')).orders.find(o => o.id === 'order-r1');
+    assert.deepEqual(io.lines.map(l => [l.line, l.qty, l.unit, l.addsToStock, l.priceEach, l.onHandNow]), [[1, 3, 'case', '30 boxes', 85, 3], [2, 2, 'pack', undefined, 12.25, 1]]);
+    assert.match((await tool('mark_received', { order: 'order-r1', confirmed: false })).error, /confirm/);
+    assert.match((await tool('mark_received', { order: 'order-r1', lines: [{ line: 3, qty: 1 }], confirmed: true })).error, /2 line/);
+    assert.match((await tool('mark_received', { order: 'nope', confirmed: true })).error, /No order/);
+    const rev0 = db.get('invState/rev').n, beforeItems = structuredClone([db.get('invItems/g1'), db.get('invItems/b1')]);
+    const realCommit = store.commit; store.commit = async () => { const e = new Error('firestore 400'); e.status = 400; throw e; };
+    assert.match((await tool('mark_received', { order: 'order-r1', confirmed: true })).error, /changed a moment ago/); store.commit = realCommit;
+    assert.equal(db.get('invOrders/order-r1').status, 'open'); assert.deepEqual([db.get('invItems/g1'), db.get('invItems/b1')], beforeItems);
+    const mr = await tool('mark_received', { order: 'order-r1', lines: [{ line: 2, qty: 1 }], shipping: 9.5, tax: 2, invoiceNumber: 'INV-1', confirmed: true });
+    assert.equal(mr.status, 'received'); assert.equal(mr.total, 278.75); assert.equal(db.get('invItems/g1').qty, 33); assert.equal(db.get('invItems/b1').qty, 2);
+    assert.deepEqual(mr.stock.map(r => r.onHand).sort(), ['1 → 2', '3 → 33']); assert.deepEqual(mr.backorder.lines, ['1 pack Bite wings']);
+    assert.equal(db.get('invState/rev').n, rev0 + 1);
+    const got = db.get('invOrders/order-r1'); assert.equal(got.receivedBy, 'Dr. A'); assert.equal(got.receivedById, 'own'); assert.equal(got.trail.at(-1).t, 'received'); assert.ok(got.claim);
+    // the app's own receiveOrder, on the same order, items and numbers
+    const A = app.ctx.A; A.S.D.orders = [structuredClone(ord)]; A.S.D.items = structuredClone(items).map(i => Object.assign(i, { qty: i.id === 'g1' ? 3 : 1 })); A.S.D.log = []; let booked = null;
+    vm.runInContext('function orderById(id) { return S.D.orders.find(o => o.id === id) || null; }', app.ctx);
+    A.setB({ me: { staffId: 'own', role: 'owner', name: 'Amir Akhavan' }, isOwner: () => true, alert: e => app.alerts.push(...e), book: async (id, claimId, claimFn, o) => { booked = { patch: claimFn(structuredClone(ord)), o }; return { done: true }; } });
+    await app.ctx.receiveOrder('order-r1', { lines: [{ qty: 3, price: 85, discount: 0 }, { qty: 1, price: 12.25, discount: 0 }], discount: 0, tax: 2, shipping: 9.5, reason: 'paid', makeBackorder: true, invoiceNumber: 'INV-1' });
+    const T = x => JSON.parse(JSON.stringify(x).replace(ISO, 'T')), pick = o => { const x = T(o); ['claim', 'up', 'upBy', 'trail'].forEach(k => delete x[k]); return x; };
+    const appOrder = Object.assign({}, ord, booked.patch); Object.keys(appOrder).forEach(k => { if (appOrder[k] == null) delete appOrder[k]; });
+    assert.deepEqual(pick(got), pick(IC.clean(appOrder))); assert.deepEqual(T(got.trail), T(booked.patch.trail));
+    assert.deepEqual(JSON.parse(JSON.stringify(booked.o.stock)), { g1: 30, b1: 1 });
+    const monLog = db.get('invLog/m' + new Date().toISOString().slice(0, 7) + '~own'), mine = Object.values(monLog.e).filter(e => e.orderId === 'order-r1');
+    const nl = l => T(l).map(e => { const x = Object.assign({}, e); delete x.id; delete x.byId; return x; }).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    assert.deepEqual(nl(mine), nl(booked.o.log.map(e => Object.assign({}, e)))); assert.equal(mine.length, 4);
+    const bo = db.get('invOrders/' + mr.backorder.order), abo = T(booked.o.orders[0]); [bo, abo].forEach(x => { delete x.id; delete x.up; delete x.upBy; }); assert.deepEqual(T(bo), abo);
+    const appG1 = booked.o.items('g1', structuredClone(A.S.D.items[0])); assert.deepEqual(T(db.get('invItems/g1').sources), T(appG1.sources)); assert.equal(db.get('invItems/g1').chkBy, 'Dr. A');
+    const al = [...db].filter(([k, v]) => k.startsWith('invAlerts/') && v.t === 'received').map(([, v]) => v); assert.equal(al.length, 1);
+    const x1 = Object.assign({}, al[0]), x2 = JSON.parse(JSON.stringify(app.alerts.find(e => e.t === 'received'))); [x1, x2].forEach(x => { delete x.at; delete x.up; delete x.upBy; }); assert.deepEqual(x1, x2);
+    assert.match((await tool('mark_received', { order: 'order-r1', confirmed: true })).error, /already received/);
+    assert.ok(!(await tool('inventory_orders')).orders.some(o => o.id === 'order-r1'));
+    ok('mark_received: only with confirmed; the same order, stock, log entries, backorder, remembered price and alert as the app\'s own Receive, in one step (nothing changes if it moved meanwhile)');
+
+    // undo: reopened as the app's "Reopen (undo the receive)", stock and dollars taken back, the backorder voided; once
+    const un = await tool('undo_change', { request: mr.request, confirmed: true }); assert.equal(un.status, 'done');
+    const re = db.get('invOrders/order-r1'); assert.equal(re.status, 'open'); assert.equal(re.dateReceived, undefined); assert.equal(re.items[1].qty, 2); assert.equal(re.invoiceNumber, undefined); assert.equal(re.trail.at(-1).t, 'reopened');
+    assert.equal(db.get('invItems/g1').qty, 3); assert.equal(db.get('invItems/b1').qty, 1); assert.deepEqual(T(db.get('invItems/g1').sources), T(items[0].sources));
+    assert.equal(db.get('invOrders/' + mr.backorder.order).status, 'voided');
+    const all = Object.values(db.get('invLog/m' + new Date().toISOString().slice(0, 7) + '~own').e).filter(e => e.orderId === 'order-r1');
+    assert.equal(IC.round2(all.reduce((a, e) => a + (Number(e.amount) || 0), 0)), 0); assert.equal(all.filter(e => e.type === 'receive').reduce((a, e) => a + e.delta, 0), 0);
+    // the app's own planReopen gives the same reversing entries
+    A.S.D.log = mine; const ap = app.ctx.planReopen(Object.assign({}, ord)); assert.equal(ap.ship, 9.5); assert.equal(ap.tax, 2); assert.equal(IC.round2(ap.rec.g1.amt), 255);
+    assert.match((await tool('undo_change', { request: mr.request, confirmed: true })).error, /left alone/);
+    assert.ok(db.get('invState/rev').n > rev0 + 1); assert.ok([...db].some(([k, v]) => k.startsWith('invAlerts/') && v.t === 'reopened' && v.by === 'Dr. A'));
+    // "Mark received, don't count": only the status, nothing in stock or the budget
+    const nc = await tool('mark_received', { order: 'order-r1', count: false, confirmed: true }); assert.equal(db.get('invOrders/order-r1').countUpdated, false);
+    assert.equal(db.get('invItems/g1').qty, 3); assert.equal(nc.stock.length, 0); assert.match(nc.done, /stock not counted/);
+    assert.match((await tool('mark_received', { order: 'order-r1', count: false, lines: [{ line: 1, qty: 1 }], confirmed: true })).error, /already received/);
+    ok('undo_change on a receive: reopened, stock and dollars taken back, the backorder voided, once; count: false only changes the status');
+  }
+
+  const tl = (await call('tools/list', {})).tools, w = ['cart_add', 'cart_change', 'mark_ordered', 'mark_received'];
   w.forEach(nm => { const t2 = tl.find(x => x.name === nm); assert.equal(t2.annotations.readOnlyHint, false); assert.ok(t2.inputSchema.required.includes('confirmed')); });
   ['inventory_cart', 'order_email'].forEach(nm => assert.equal(tl.find(x => x.name === nm).annotations.readOnlyHint, true));
   assert.ok(!tl.some(x => /delete|remove|send/.test(x.name))); // (no tool sends an email: Claude sends it from Dr. A's Gmail on his yes)

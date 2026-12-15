@@ -41,7 +41,16 @@ delivery for this patient … you're not gonna do anything that is like irrevers
   `mark_ordered` then does what "It's ordered" does: the lines leave the cart and become one open order, stamped as ordered
   by Dr. A, in one step with the change counter the alert script watches (and the "ordered" alert email when alerts are on).
   Every one needs `confirmed: true` after his yes, is logged sealed, and `undo_change` takes it back (an order is voided and
-  its lines go back in the cart). Stock counts, receiving, vendors and prices stay with the app.
+  its lines go back in the cart). Stock counts, vendors and prices stay with the app.
+- **NLO Inventory: receiving** (Amir, 15 Dec 2026: "can you work on being able to move orders to received through your
+  connector?"). `inventory_orders` now lists each open order's lines (qty, what it adds to stock, the price the Receive
+  dialog would show). `mark_received` does what the app's Receive does, as Dr. A, in one Firestore commit: the order is
+  received (stamped Dr. A, now), stock goes up by what came (a case of 10 adds 10 boxes), the dollars go in the activity log
+  (receipt, shipping, tax: the budget reads them), the price paid is remembered on the supply for that vendor, a line that
+  came short leaves a backorder for the rest, and the "received" alert goes out when alerts are on. Lines left out came as
+  ordered. `count: false` is "Mark received, don't count". Only with `confirmed: true` after Dr. A's yes; logged sealed;
+  `undo_change` reopens it as "Reopen (undo the receive)" does (stock and dollars taken back from the log entries) and
+  voids the backorder it made if nobody touched it. The tests run the app's own `receiveOrder` and `planReopen` beside it.
 - **Read only:** Time Clock, Staff Hub's roster, the Staff Meeting Hub (action items, decisions, meetings) and
   Onboarding (training plans and progress, `onbPeople`, `onbMods`, `onbTracks`, `onbState/settings`; new hires as first
   name and last initial; quiz answers, sign-off notes, feedback and the paperwork in Staff Hub are never read). Amir, 14 Dec
@@ -58,7 +67,7 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `find_cases`, `upcoming`, `case_details` | Look cases up |
 | `change_case`, `change_status`, `undo_change`, `recent_changes` | The case changes above |
 | `inventory_low_stock`, `inventory_search`, `inventory_orders`, `inventory_cart` | NLO Inventory (read) |
-| `cart_add`, `cart_change`, `order_email`, `mark_ordered` | NLO Inventory's cart and placing an order (`undo_change` and `recent_changes` cover these too) |
+| `cart_add`, `cart_change`, `order_email`, `mark_ordered`, `mark_received` | NLO Inventory's cart, placing an order and receiving it (`undo_change` and `recent_changes` cover these too) |
 | `timeclock_today` | Who clocked in today |
 | `staff_list` | Staff names and roles (Staff Hub) |
 | `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub |
