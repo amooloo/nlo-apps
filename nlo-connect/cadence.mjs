@@ -4,16 +4,27 @@
 //
 // Cadence lives in NLO Cases' Firestore once moved there (cadMeta/moved.on): cadState/config (checklists, roles, staff,
 // duties and their holders), cadState/day (today and the quarter), cadState/timeoff (its out-of-office board) and
-// cadInst/<id> (each day's lists). Nothing there is patient data, so nothing is sealed. These tools only read.
+// cadInst/<id> (each day's lists). Nothing there is patient data, so nothing is sealed.
+//
+// Changes, added on his yes the same day ("Add them"), each only with Dr. A's yes (confirmed: true; called without it they
+// change nothing and show exactly what would change):
+// - cadence_assign: give a day's lists to a person, or take them off someone (back to the team), as Claim does in the app.
+// - cadence_duty: make a person the holder of a duty (a series of lists) for a quarter, as Rotations & duties does.
+// - cadence_mark_out: put a person on Cadence's out-of-office board for a day (all day, morning or afternoon), as its Out
+//   button does, and take that day's open lists off them (to the team, or to someone else).
+// Each change is one Firestore commit: the lists or setup only if nobody changed them since they were read, a line in
+// Cadence's own activity log (cadAudit) and NLO Connect's sealed change log (app 'cadence'). Never a delete: a person's own
+// copy of a list is taken off them, not removed. undo_change puts back what it changed (what was changed again since, or
+// certified, is left alone).
 //
 // Counting follows Cadence's own scoreboard: a list counts once its due time has passed (lists from 27 Jul 2026 on, event
 // lists never), and it is on time when certified. Here we also tell certified late (certified after its due time that day)
 // from never finished.
 
 const EPOCH = '2026-07-27';
-const DONE = ['certified', 'in-review', 'failed'];
+const DONE = ['certified', 'in-review', 'failed'], OPEN = ['pending', 'in-progress'];
 
-export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, moved, officeOut }) {
+export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, moved, officeOut, ownerSid, sealBody, randId }) {
   const arr = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : v && typeof v === 'object' ? Object.values(v).filter(x => x && typeof x === 'object') : [];
   const okDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(v + 'T12:00:00Z').toISOString().slice(0, 10) === v;
   async function instancesBetween(from, to) {
@@ -26,7 +37,7 @@ export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, mo
     if (!c) throw new Error('Cadence has no setup in this project yet.');
     const C = c.data || {}, today = todayIn(cfg.tz, now()), D = (day && day.data) || {};
     const board = Object.entries((toff && toff.data.e) || {}).map(([k, o]) => o && typeof o === 'object' && okDate(o.date) ? Object.assign({ id: k }, o) : null).filter(Boolean);
-    return { staff: arr(C.staff).filter(s => s.id), checklists: arr(C.checklists).filter(x => x.id), positions: arr(C.positions).filter(x => x.id), roles: arr(C.roles),
+    return { cfgDoc: c, C, toffDoc: toff, staff: arr(C.staff).filter(s => s.id), checklists: arr(C.checklists).filter(x => x.id), positions: arr(C.positions).filter(x => x.id), roles: arr(C.roles),
       board, today, cadToday: String(D.today || today), quarter: String(D.currentQuarter || (today.slice(0, 4) + '-Q' + (Math.floor((+today.slice(5, 7) - 1) / 3) + 1))) };
   }
   const minOf = t => { const m = /^(\d{1,2}):(\d{2})\s*([ap])m?$/i.exec(String(t || '').trim()); if (!m) return 1440; let h = +m[1] % 12; if (m[3].toLowerCase() === 'p') h += 12; return h * 60 + +m[2]; };
@@ -132,4 +143,137 @@ export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, mo
       duties: st.positions.map(p => ({ duty: p.name, holderThisQuarter: holder(p), lists: st.checklists.filter(c => c.positionId === p.id && !c.archived).map(c => c.name) })),
       outOnCadence: board, outOnOfficeCalendar: cal.map(o => ({ person: o.name, from: o.startDate, to: o.endDate || o.startDate })), outButNotOnCadence: gap, note: calNote };
   });
+
+  /* ----- changing Cadence (only with Dr. A's yes) ----- */
+  const esc = x => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const audit = (sid, msg) => { const id = 'aud_' + now().toString(36) + '_' + randId(3);
+    const at = new Date(now()).toLocaleTimeString('en-US', { timeZone: cfg.tz, hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M$/i, (m, x) => x.toLowerCase());
+    return { path: 'cadAudit/' + id, exists: false, serverTime: ['ts'], data: { id, tone: 'info', actor: 'Dr. A', message: msg, detail: 'via Claude (NLO Connect)', at, t0: now(), by: sid } }; };
+  const instWrite = (d, to, sid) => ({ path: 'cadInst/' + d.id, data: { assigneeId: to || null, upBy: sid }, mask: ['assigneeId', 'upBy'], serverTime: ['up'], updateTime: d.updateTime });
+  const fresh = async ids => (await Promise.all(ids.map(id => store.get('cadInst/' + id)))).map((d, k) => d && Object.assign({ id: ids[k], updateTime: d.updateTime }, d.data));
+  async function commitLogged(user, body, writes) {
+    const req = 'c' + randId(16), sealed = await sealBody(req, Object.assign({ req, app: 'cadence', by: user, at: new Date(now()).toISOString() }, body));
+    try { await store.commit(writes.concat([{ path: 'cxlog/' + req, data: sealed, exists: false, serverTime: ['at'] }])); }
+    catch (x) { if ([400, 409, 412].includes(x.status)) return { error: 'Someone changed Cadence a moment ago, so nothing was changed. Read it again, and ask Dr. A again if anything differs.' }; throw x; }
+    return { req };
+  }
+  const notYet = { confirmed: false, note: 'Nothing was changed. Show Dr. A exactly these changes, and call again with the same values and confirmed: true only after his yes.' };
+  const yesProp = { type: 'boolean', description: 'true only after Dr. A said yes to exactly the changes this tool showed' };
+
+  tool('cadence_assign', 'Cadence: give a day\'s lists to a person, or take them off someone (to empty: back with the team, as if nobody had claimed them). Only lists not certified yet. Name the lists (several at once), or give from to move all of that person\'s open lists that day. Call it first WITHOUT confirmed: it changes nothing and returns exactly what would change (each list, its date, who has it now and who would have it). Show Dr. A that, and ONLY after his yes call again with the same values and confirmed: true. Logged in Cadence\'s activity log; undo_change puts them back. For every day from now on, use cadence_duty.', {
+    lists: { type: 'array', items: { type: 'string' }, description: 'Checklist names (part of a name is enough). Leave out with from to move all of from\'s open lists that day.' },
+    to: S('Who gets them (a staff name), or empty to take them off and leave them with the team'), from: S('Only lists this person has now'),
+    date: S('YYYY-MM-DD (default today; a later day\'s lists don\'t exist until that morning)'), confirmed: yesProp }, ['to'], async (a, user) => {
+    const st = await setup(), date = okDate(a.date) ? a.date : st.today; let to = null, from = null;
+    if (String(a.to || '').trim()) { const f = findPerson(st, a.to); if (f.err) return { error: f.err }; to = f.p; }
+    if (a.from) { const f = findPerson(st, a.from); if (f.err) return { error: f.err }; from = f.p; }
+    const names = (a.lists || []).map(x => String(x).trim()).filter(Boolean); if (!names.length && !from) return { error: 'Say which lists, or whose lists (from).' };
+    const day = (await instancesBetween(date, date)).filter(i => !isEvent(st, i) || i.status);
+    if (!day.length) return { error: 'Cadence has no lists for ' + date + (date > st.cadToday ? ' yet (they are made that morning).' : '.') };
+    const pick = [], skipped = [], unknown = [];
+    (names.length ? names : ['']).forEach(n => { const hit = day.filter(i => (!n || listName(st, i).toLowerCase().includes(n.toLowerCase())) && (!from || i.assigneeId === from.id));
+      if (!hit.length && n) unknown.push(n); hit.forEach(i => { if (!pick.includes(i)) pick.push(i); }); });
+    if (unknown.length) return { error: 'No list on ' + date + (from ? ' that ' + from.name + ' has' : '') + ' matches: ' + unknown.join(', ') + '. Lists that day: ' + [...new Set(day.map(i => listName(st, i)))].join('; ') + '.' };
+    const change = pick.filter(i => {
+      if (!OPEN.includes(i.status || 'pending')) { skipped.push(listName(st, i) + ' (already certified)'); return false; }
+      if ((i.assigneeId || null) === (to ? to.id : null)) { skipped.push(listName(st, i) + ' (already ' + (to ? 'with ' + to.name : 'with nobody') + ')'); return false; }
+      if (chk(st, i).assignMode === 'perPerson' && to && day.some(x => x.checklistId === i.checklistId && x.assigneeId === to.id)) { skipped.push(listName(st, i) + ' (' + to.name + ' already has their own copy)'); return false; }
+      return true; });
+    const changes = change.map(i => ({ checklist: listName(st, i), date, due: clock(minOf(sched(st, i).dueTime)), now: nameOf(st, i.assigneeId) || '(nobody)', after: to ? to.name : '(nobody: back with the team)', alreadyStarted: i.status === 'in-progress' || undefined }));
+    if (!changes.length) return { error: 'Nothing to change.', skipped };
+    if (a.confirmed !== true) return Object.assign({ changes, skipped: skipped.length ? skipped : undefined }, notYet);
+    const sid = await ownerSid(), cur = await fresh(change.map(i => i.id));
+    if (cur.some((d, k) => !d || (d.assigneeId || null) !== (change[k].assigneeId || null) || !OPEN.includes(d.status || 'pending'))) return { error: 'Someone changed those lists a moment ago, so nothing was changed. Read them again, and ask Dr. A again if anything differs.' };
+    const what = (to ? 'Gave ' + to.name + ' ' : 'Took off ' + (from ? from.name + ' ' : '')) + changes.map(c => c.checklist).join(', ') + ' (' + date + ')';
+    const r = await commitLogged(user, { kind: 'assign', what, inst: change.map(i => ({ id: i.id, checklist: listName(st, i), date, from: i.assigneeId || null, to: to ? to.id : null })) },
+      cur.map(d => instWrite(d, to && to.id, sid)).concat([audit(sid, '<b>Dr. A</b> ' + (to ? 'gave <b>' + esc(to.name) + '</b> ' : 'took off ' + (from ? '<b>' + esc(from.name) + '</b>' : 'whoever had them') + ': ') + changes.map(c => '<b>' + esc(c.checklist) + '</b>').join(', ') + ' (' + date + ')')]));
+    if (r.error) return r;
+    return { request: r.req, status: 'done', changes, skipped: skipped.length ? skipped : undefined, note: 'Open Cadence screens show it within moments.' };
+  }, true);
+
+  tool('cadence_duty', 'Cadence: make a person the holder of a duty (a series of checklists that always go to whoever holds it) for a quarter, as Rotations & duties does in the app; from then on those lists are made for them each day. Today\'s lists of that duty that nobody has go to them too, and with today: true also the ones the old holder has not certified yet. Call it first WITHOUT confirmed: it changes nothing and returns exactly what would change. Show Dr. A, and ONLY after his yes call again with the same values and confirmed: true. Logged; undo_change puts the old holder back.', {
+    duty: S('The duty name (cadence_setup lists them), or one of its checklists'), to: S('Who will hold it'), quarter: S('YYYY-Qn (default this quarter)'),
+    today: { type: 'boolean', description: 'Also move today\'s not-yet-certified lists of this duty from the old holder' }, confirmed: yesProp }, ['duty', 'to'], async (a, user) => {
+    const st = await setup(), q = /^\d{4}-Q[1-4]$/.test(a.quarter || '') ? a.quarter : st.quarter, s = String(a.duty || '').trim().toLowerCase(), nm = p => String(p.name || '').toLowerCase();
+    let hits = st.positions.filter(p => nm(p) === s); if (!hits.length) hits = st.positions.filter(p => nm(p).includes(s));
+    if (!hits.length) hits = [...new Set(st.checklists.filter(c => c.positionId && nm(c).includes(s)).map(c => c.positionId))].map(id => st.positions.find(p => p.id === id)).filter(Boolean);
+    if (hits.length !== 1) return { error: hits.length ? 'More than one duty matches: ' + hits.map(p => p.name).join(', ') + '.' : 'No duty matches "' + a.duty + '". Duties: ' + (st.positions.map(p => p.name).join(', ') || 'none') + '. A checklist that goes to the team or to everyone in a role has no holder; give a day\'s lists with cadence_assign.' };
+    const pos = hits[0]; if (pos.rotation && pos.rotation.mode === 'auto') return { error: '"' + pos.name + '" rotates on its own, so it has no holder to set. Turn its rotation off in Cadence (Rotations & duties) first, or give a day\'s lists with cadence_assign.' };
+    const f = findPerson(st, a.to); if (f.err) return { error: f.err }; const to = f.p, was = (pos.holders || {})[q] || null;
+    const tl = q === st.quarter ? (await instancesBetween(st.today, st.today)).filter(i => chk(st, i).positionId === pos.id && OPEN.includes(i.status || 'pending')
+      && (i.assigneeId == null || (a.today === true && i.assigneeId === was && was !== to.id))) : [];
+    if (was === to.id && !tl.length) return { error: to.name + ' already holds "' + pos.name + '" for ' + q + '.' };
+    const preview = { duty: pos.name, quarter: q, holderNow: nameOf(st, was) || '(nobody)', holderAfter: to.name, itsLists: st.checklists.filter(c => c.positionId === pos.id && !c.archived).map(c => c.name),
+      todaysListsMoving: tl.map(i => ({ checklist: listName(st, i), now: nameOf(st, i.assigneeId) || '(nobody)', after: to.name })) };
+    if (a.confirmed !== true) return Object.assign(preview, notYet);
+    const sid = await ownerSid(), cur = await fresh(tl.map(i => i.id));
+    if (cur.some((d, k) => !d || (d.assigneeId || null) !== (tl[k].assigneeId || null) || !OPEN.includes(d.status || 'pending'))) return { error: 'Someone changed today\'s lists a moment ago, so nothing was changed. Read them again first.' };
+    const positions = arr(st.C.positions).map(p => p.id === pos.id ? Object.assign({}, p, { holders: Object.assign({}, p.holders || {}, { [q]: to.id }) }) : p);
+    const r = await commitLogged(user, { kind: 'duty', what: 'Made ' + to.name + ' the holder of "' + pos.name + '" for ' + q + (was ? ' (was ' + nameOf(st, was) + ')' : ''), pos: pos.id, duty: pos.name, quarter: q, from: was, to: to.id,
+      inst: tl.map(i => ({ id: i.id, checklist: listName(st, i), date: i.date, from: i.assigneeId || null, to: to.id })) },
+      [{ path: 'cadState/config', data: { positions, upBy: sid }, mask: ['positions', 'upBy'], serverTime: ['up'], updateTime: st.cfgDoc.updateTime }]
+        .concat(cur.map(d => instWrite(d, to.id, sid)), [audit(sid, '<b>Dr. A</b> made <b>' + esc(to.name) + '</b> the holder of <b>' + esc(pos.name) + '</b> for ' + q)]));
+    if (r.error) return r;
+    return Object.assign({ request: r.req, status: 'done' }, preview);
+  }, true);
+
+  tool('cadence_mark_out', 'Cadence: mark a person out for a day (all day, morning or afternoon) on Cadence\'s out-of-office board, as its own Out button does: Cadence makes no new lists for them that day, and that day\'s lists they have not certified (in that part of the day) come off them - back with the team, or to giveTo. Use cadence_setup\'s outButNotOnCadence (the Office Calendar\'s time off) to suggest it. Call it first WITHOUT confirmed: it changes nothing and returns exactly what would change. Show Dr. A, and ONLY after his yes call again with the same values and confirmed: true. Logged; undo_change takes the entry off the board and gives back the lists nobody has touched since.', {
+    person: S('Who is out'), date: S('YYYY-MM-DD (default today)'), part: S('all day (default), morning or afternoon', { enum: ['all day', 'morning', 'afternoon'] }),
+    giveTo: S('Optional: who gets their lists instead of the team'), confirmed: yesProp }, ['person'], async (a, user) => {
+    const st = await setup(), date = okDate(a.date) ? a.date : st.today; if (date < st.today) return { error: 'That day has passed.' };
+    const f = findPerson(st, a.person); if (f.err) return { error: f.err }; const p = f.p; let g = null;
+    if (a.giveTo) { const x = findPerson(st, a.giveTo); if (x.err) return { error: x.err }; g = x.p; if (g.id === p.id) return { error: 'Give their lists to someone else.' }; }
+    const scope = a.part === 'morning' ? 'am' : a.part === 'afternoon' ? 'pm' : 'full', inScope = m => scope === 'full' || (scope === 'am' && m < 720) || (scope === 'pm' && m >= 720);
+    const old = st.board.filter(o => o.staffId === p.id && o.date === date);
+    const lists = (await instancesBetween(date, date)).filter(i => i.assigneeId === p.id && OPEN.includes(i.status || 'pending') && inScope(minOf(sched(st, i).dueTime)));
+    if (old.some(o => (o.scope || 'full') === scope) && !lists.length) return { error: p.name + ' is already marked out on Cadence for ' + date + ' and has no open lists then.' };
+    const part = scope === 'am' ? 'morning' : scope === 'pm' ? 'afternoon' : 'all day';
+    const preview = { person: p.name, date, part, cadenceBoardNow: old.length ? old.map(o => o.scope === 'am' ? 'out in the morning' : o.scope === 'pm' ? 'out in the afternoon' : 'out all day').join(', ') : 'not marked out',
+      listsComingOff: lists.map(i => ({ checklist: listName(st, i), due: clock(minOf(sched(st, i).dueTime)), after: g ? g.name : '(nobody: back with the team)', alreadyStarted: i.status === 'in-progress' || undefined })),
+      note: date > st.cadToday ? 'That day\'s lists are made that morning; Cadence will make none for them.' : undefined };
+    if (a.confirmed !== true) return Object.assign(preview, notYet);
+    const sid = await ownerSid(), cur = await fresh(lists.map(i => i.id));
+    if (cur.some((d, k) => !d || d.assigneeId !== p.id || !OPEN.includes(d.status || 'pending'))) return { error: 'Someone changed those lists a moment ago, so nothing was changed. Read them again first.' };
+    const rec = { id: 'to_' + now().toString(36) + '_' + randId(2), staffId: p.id, date, scope }, e = { [rec.id]: rec };
+    const tw = Object.assign({ path: 'cadState/timeoff', data: { e, upBy: sid }, mask: ['e.`' + rec.id + '`'].concat(old.map(o => 'e.`' + o.id + '`'), ['upBy']), serverTime: ['up'] },
+      st.toffDoc ? { updateTime: st.toffDoc.updateTime } : { exists: false });
+    const r = await commitLogged(user, { kind: 'out', what: 'Marked ' + p.name + ' out ' + part + ' on ' + date + (lists.length ? ' and took ' + lists.length + ' list' + (lists.length > 1 ? 's' : '') + ' off them' + (g ? ' (to ' + g.name + ')' : '') : ''),
+      added: rec, replaced: old.map(o => ({ id: o.id, staffId: o.staffId, date: o.date, scope: o.scope || 'full' })), inst: lists.map(i => ({ id: i.id, checklist: listName(st, i), date, from: p.id, to: g ? g.id : null })) },
+      [tw].concat(cur.map(d => instWrite(d, g && g.id, sid)), [audit(sid, '<b>Dr. A</b> marked <b>' + esc(p.name) + '</b> out (' + part + ') on ' + date + (lists.length ? '; their open lists went to ' + (g ? '<b>' + esc(g.name) + '</b>' : 'the team') : ''))]));
+    if (r.error) return r;
+    return Object.assign({ request: r.req, status: 'done' }, preview);
+  }, true);
+
+  /* ----- for recent_changes and undo_change ----- */
+  return {
+    row: (id, e) => ({ request: id, at: e.at, app: 'Cadence', change: e.what, undoOf: e.undoOf || undefined, status: 'done' }),
+    async undo(user, req, e) {
+      if (e.undoOf) return { error: 'That was already an undo.' };
+      const st = await setup(), sid = await ownerSid(), writes = [], back = [], left = [], inst = e.inst || [];
+      const cur = await fresh(inst.map(x => x.id));
+      inst.forEach((x, k) => { const d = cur[k];
+        if (!d) left.push(x.checklist + ' (no longer in Cadence)');
+        else if ((d.assigneeId || null) !== (x.to || null) || !OPEN.includes(d.status || 'pending')) left.push(x.checklist + ' (changed or certified since)');
+        else { writes.push(instWrite(d, x.from, sid)); back.push(Object.assign({}, x, { from: x.to, to: x.from })); } });
+      const body = { kind: e.kind, inst: back };
+      if (e.kind === 'duty') {
+        const pos = st.positions.find(p => p.id === e.pos);
+        if (!pos || ((pos.holders || {})[e.quarter] || null) !== e.to) left.push('the duty holder (changed since)');
+        else { const positions = arr(st.C.positions).map(p => p.id === pos.id ? Object.assign({}, p, { holders: Object.assign({}, p.holders || {}, { [e.quarter]: e.from }) }) : p);
+          writes.push({ path: 'cadState/config', data: { positions, upBy: sid }, mask: ['positions', 'upBy'], serverTime: ['up'], updateTime: st.cfgDoc.updateTime });
+          Object.assign(body, { pos: e.pos, duty: e.duty, quarter: e.quarter, from: e.to, to: e.from }); }
+      }
+      if (e.kind === 'out') {
+        if (!st.board.some(o => o.id === e.added.id)) left.push('the out-of-office entry (taken off since)');
+        else { const data = { e: {}, upBy: sid }; (e.replaced || []).forEach(o => { data.e[o.id] = o; });
+          writes.push({ path: 'cadState/timeoff', data, mask: ['e.`' + e.added.id + '`'].concat((e.replaced || []).map(o => 'e.`' + o.id + '`'), ['upBy']), serverTime: ['up'], updateTime: st.toffDoc.updateTime });
+          Object.assign(body, { removed: e.added, restored: e.replaced || [] }); }
+      }
+      if (!writes.length) return { error: 'Nothing was put back: ' + left.join('; ') + '.' };
+      writes.push(audit(sid, '<b>Dr. A</b> undid a change made through Claude: ' + esc(e.what)));
+      const r = await commitLogged(user, Object.assign(body, { what: 'Undid: ' + e.what, undoOf: req }), writes); if (r.error) return r;
+      return { request: r.req, undoes: req, status: 'done', putBack: back.map(x => x.checklist + ' to ' + (nameOf(st, x.to) || '(nobody)')), boardEntry: e.kind === 'out' && body.removed ? 'taken off' : undefined,
+        dutyHolder: body.pos ? (nameOf(st, body.to) || '(nobody)') : undefined, leftAlone: left.length ? left : undefined };
+    },
+  };
 }

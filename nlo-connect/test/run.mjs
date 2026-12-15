@@ -680,7 +680,43 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   assert.match(s.checklists.find(c => c.checklist === 'Opening').goesTo, /own copy/); assert.ok(!s.staff.some(x => x.name === 'Dr. A'));
   const wd = new Date(plus(1) + 'T12:00:00Z').getUTCDay(); if (wd && wd !== 6) assert.deepEqual(s.outButNotOnCadence, [{ person: 'Ana Lopez', date: plus(1) }]);
   const ct = (await call('tools/list', {})).tools.filter(x => /^cadence_/.test(x.name));
-  assert.deepEqual(ct.map(x => x.name).sort(), ['cadence_lists', 'cadence_overview', 'cadence_setup']); assert.ok(ct.every(x => x.annotations.readOnlyHint === true));
-  ok('Cadence: read only; on time, certified late and not done per person and period, today, setup and time off');
+  ['cadence_lists', 'cadence_overview', 'cadence_setup'].forEach(nm => assert.equal(ct.find(x => x.name === nm).annotations.readOnlyHint, true));
+  ok('Cadence: on time, certified late and not done per person and period, today, setup and time off');
+}
+{ // Cadence changes: only with confirmed, one commit with Cadence's activity log and the sealed change log, undo
+  const cx = () => [...db.keys()].filter(k => k.startsWith('cxlog/')).length, au = () => [...db.keys()].filter(k => k.startsWith('cadAudit/')).length;
+  const c0 = cx(), a0 = au();
+  const pv = await tool('cadence_assign', { lists: ['closing'], to: 'Ana' });
+  assert.equal(pv.confirmed, false); assert.deepEqual(pv.changes.map(c => [c.checklist, c.now, c.after]), [['Closing', '(nobody)', 'Ana Lopez']]);
+  assert.equal(db.get('cadInst/i5').assigneeId, null); assert.equal(cx(), c0);
+  const as = await tool('cadence_assign', { lists: ['closing'], to: 'Ana', confirmed: true }); assert.equal(as.status, 'done'); assert.match(as.request, /^c[0-9a-f]{32}$/);
+  assert.equal(db.get('cadInst/i5').assigneeId, 's_ana'); assert.equal(db.get('cadInst/i5').upBy, 'own'); assert.equal(db.get('cadInst/i5').status, 'pending');
+  assert.equal(cx(), c0 + 1); assert.equal(au(), a0 + 1); assert.ok(!JSON.stringify(db.get('cxlog/' + as.request)).includes('Ana'));
+  const rc = (await tool('recent_changes')).changes.find(x => x.request === as.request); assert.equal(rc.app, 'Cadence'); assert.match(rc.change, /Gave Ana Lopez Closing/);
+  assert.match((await tool('cadence_assign', { lists: ['Opening'], from: 'Ana', to: 'Bo', date: plus(-1), confirmed: true })).error, /Nothing to change/); // certified: left alone
+  assert.match((await tool('cadence_assign', { lists: ['Nope'], to: 'Bo' })).error, /No list/);
+  const un = await tool('undo_change', { request: as.request, confirmed: true }); assert.equal(un.status, 'done'); assert.equal(db.get('cadInst/i5').assigneeId, null);
+  assert.match((await tool('undo_change', { request: as.request, confirmed: true })).error, /Nothing was put back/);
+  assert.match((await tool('undo_change', { request: un.request, confirmed: true })).error, /already an undo/);
+  // mark Bo out today: on the board, his open list back with the team; undo takes both back
+  const mp = await tool('cadence_mark_out', { person: 'Bo' }); assert.equal(mp.cadenceBoardNow, 'not marked out'); assert.deepEqual(mp.listsComingOff.map(x => x.checklist), ['Opening']);
+  assert.equal(Object.keys(db.get('cadState/timeoff').e).length, 1);
+  const mo = await tool('cadence_mark_out', { person: 'Bo', confirmed: true }); assert.equal(mo.status, 'done');
+  const ent = Object.values(db.get('cadState/timeoff').e).filter(Boolean); assert.equal(ent.length, 2); assert.ok(ent.some(o => o.staffId === 's_bo' && o.date === today && o.scope === 'full'));
+  assert.equal(db.get('cadInst/i6').assigneeId, null); assert.equal(db.get('cadState/timeoff').e.to_1.date, plus(-2));
+  assert.equal((await tool('cadence_overview', { period: 'today' })).today.outOnCadence[0], 'Bo Kim');
+  const mu = await tool('undo_change', { request: mo.request, confirmed: true }); assert.equal(mu.boardEntry, 'taken off');
+  assert.equal(Object.values(db.get('cadState/timeoff').e).filter(Boolean).length, 1); assert.equal(db.get('cadInst/i6').assigneeId, 's_bo');
+  // a duty's holder for the quarter; undo puts the old holder back
+  const dp = await tool('cadence_duty', { duty: 'sterilization log', to: 'Ana' }); assert.equal(dp.holderNow, 'Bo Kim'); assert.equal(dp.quarter, '2026-Q4'); assert.equal(dp.confirmed, false);
+  const du = await tool('cadence_duty', { duty: 'Sterilization', to: 'Ana', confirmed: true }); assert.equal(du.status, 'done');
+  assert.equal(db.get('cadState/config').positions[0].holders['2026-Q4'], 's_ana'); assert.equal(db.get('cadState/config').checklists.length, 4);
+  assert.equal((await tool('cadence_setup')).duties[0].holderThisQuarter, 'Ana Lopez');
+  await tool('undo_change', { request: du.request, confirmed: true }); assert.equal(db.get('cadState/config').positions[0].holders['2026-Q4'], 's_bo');
+  const ct = (await call('tools/list', {})).tools.filter(x => /^cadence_/.test(x.name));
+  assert.deepEqual(ct.filter(x => x.annotations.readOnlyHint !== true).map(x => x.name).sort(), ['cadence_assign', 'cadence_duty', 'cadence_mark_out']);
+  ct.filter(x => x.annotations.readOnlyHint !== true).forEach(x => assert.match(x.description, /WITHOUT confirmed/));
+  assert.ok(!ct.some(x => /delete|remove/i.test(x.name)));
+  ok('Cadence changes: assign, take away, duty holder and mark out only with confirmed, logged in Cadence and the sealed log, undo');
 }
 srv.close(); console.log('all', n, 'passed');
