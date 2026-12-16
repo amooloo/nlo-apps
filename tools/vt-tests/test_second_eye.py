@@ -162,6 +162,12 @@ with tempfile.TemporaryDirectory() as td:
     ok(not done[-1]['ok'], 'bridge: a settings change never rides with plan changes')
     b.apply('q5', 'demo-patient-20261216-1', {'ops': [{'op': 'export'}]})
     ok(not done[-1]['ok'] and done[-1]['why'] == 'refused', 'bridge: other ops still refused as before')
+    # after an update, every case is checked again (not only the ones whose plan changes)
+    json.dump({'cases': {'demo-patient-20261216-1': {'sig': 123.0, 'key': key}}, 'done': [], 'started': {}, 'kid': '', 'ver': '1.1/1.0'}, open(os.path.join(app, 'state.json'), 'w'))
+    b2 = B.Bridge(app, vt, log=lambda m: None)
+    ok(b2.state['cases']['demo-patient-20261216-1']['sig'] == 0 and b2.state['ver'] == B.run_ver(), 'bridge: a new version checks every case again')
+    b2.state['cases']['demo-patient-20261216-1']['sig'] = 123.0; b2.save_state()
+    ok(B.Bridge(app, vt, log=lambda m: None).state['cases']['demo-patient-20261216-1']['sig'] == 123.0, 'bridge: the same version does not check every case again')
     # the stop file
     ok(B.stop_running(app, wait_s=1) is False and not os.path.exists(B.stop_file(app)), 'bridge: --stop with none running cleans up after itself')
 

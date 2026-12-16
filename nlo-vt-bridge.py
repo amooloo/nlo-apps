@@ -40,7 +40,7 @@ try: import nlo_vt_second_eye as SE
 except Exception as _e: SE = None; SE_ERR = str(_e)
 else: SE_ERR = ''
 
-VER = '1.1'
+VER = '1.2'
 PROJECT = 'nlo-cases'
 REFERER = 'https://amooloo.github.io/nlo-apps/nlo-cases.html'
 POLL_S = 20             # how often it looks for approved changes
@@ -521,6 +521,10 @@ class Bridge:
     def load_state(self):
         st = read_json(self.state_file) or {}
         st.setdefault('cases', {}); st.setdefault('done', []); st.setdefault('started', {}); st.setdefault('kid', '')
+        ver = run_ver()
+        if st.get('ver') != ver:   # (a new bridge or second eye: check every case again, not only the ones whose plan changes)
+            for c in st['cases'].values(): c['sig'] = 0
+            st['ver'] = ver
         return st
     def save_state(self):
         tmp = self.state_file + '.tmp'
@@ -717,6 +721,7 @@ class Bridge:
         fields, _ = self.sealed_fields({'app': 'nlo-vt', 'tool': True, 'help': helps, 'at': iso(), 'ver': VER}, 'vtRpt:_tool')
         self.put('vtRpt/_tool', fields)
 
+def run_ver(): return VER + '/' + (getattr(SE, 'VER', '?') if SE is not None else 'none')
 def stop_file(appdir): return os.path.join(appdir, 'stop')
 def run_loop(b, once=False):
     last_scan = 0; last_beat = 0; last_help = 0; n = 0; err_at = 0
