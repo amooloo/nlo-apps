@@ -711,12 +711,39 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   const un = await tool('undo_change', { request: sent.request, confirmed: true }); assert.equal(un.status, 'sent'); assert.equal(un.undoes, sent.request);
   const ub = await openJ(await importPrivJwk(labKp.priv), db.get('vtq/' + un.request), 'vtq:' + un.request); assert.deepEqual(ub.ops, [{ op: 'undo' }]);
   assert.match((await tool('undo_change', { request: un.request, confirmed: true })).error, /already an undo|not run/);
+  // one verdict per case: never clean without per-tooth numbers; the second eye's verdict when the lab PC sent one
+  assert.equal(j.verdict, 'not checked'); assert.match(j.verdictWhy, /per-tooth/);
+  const kS = 'v' + 'e'.repeat(24), kN = 'v' + 'f'.repeat(24), kO = 'v' + '9'.repeat(24);
+  const teeth = { lower: { 19: { total: { mesial: 1.4 } } } };
+  await putVt(kS, { patient: 'Sam V.', checkedAt: '2026-12-16T13:30:00Z', filesChangedAt: '2026-12-16T13:29:00Z', checkerOk: true, checkerExit: 0, check: { findings: [], teeth },
+    secondEye: { verdict: 'problems', why: 'not realistic', notChecked: ['U1-SN / IMPA low end'], findings: [{ level: 'break', rule: 'Class II / anchorage', text: 'Lower left back teeth come forward: LL6 1.4 mm' }], settings: { lower_back_forward_mm: 0.5 } } });
+  await putVt(kN, { patient: 'Nia Q.', checkedAt: '2026-12-16T13:00:00Z', filesChangedAt: '2026-12-16T12:59:00Z', checkerOk: false, checkerExit: 3, check: null });
+  await putVt(kO, { patient: 'Ola P.', checkedAt: '2026-12-16T12:00:00Z', filesChangedAt: '2026-12-16T11:59:00Z', checkerOk: true, checkerExit: 0, check: { findings: [], teeth } });
+  const sv = await tool('vt_check', { patient: 'Sam' }); assert.equal(sv.verdict, 'problems'); assert.deepEqual(sv.notChecked, ['U1-SN / IMPA low end']); assert.equal(sv.secondEye.findings[0].rule, 'Class II / anchorage');
+  assert.equal((await tool('vt_check', { patient: 'Nia' })).verdict, 'not checked');
+  const ov = await tool('vt_check', { patient: 'Ola' }); assert.equal(ov.verdict, 'not checked'); assert.match(ov.verdictWhy, /has not run on this case/);
+  assert.equal((await tool('vt_cases', { patient: 'Sam' })).cases[0].verdict, 'problems');
+  // second-eye settings: only with confirmed, per case or for all, sealed and queued like a correction; not undone as a plan change
+  assert.match((await tool('vt_second_eye_set', { scope: 'case', patient: 'Sam', set: { elastics_left: true }, confirmed: false })).error, /yes/);
+  assert.match((await tool('vt_second_eye_set', { scope: 'all', set: { class_left: 'II' }, confirmed: true })).error, /one case/);
+  assert.match((await tool('vt_second_eye_set', { scope: 'case', patient: 'Sam', set: { 'a b': 1 }, confirmed: true })).error, /setting name/);
+  assert.match((await tool('vt_second_eye_set', { scope: 'case', set: { elastics_left: true }, confirmed: true })).error, /which patient/);
+  const se1 = await tool('vt_second_eye_set', { scope: 'case', patient: 'Sam V.', set: { class_left: 'II', elastics_left: true }, confirmed: true }); assert.equal(se1.status, 'sent');
+  const sq = await openJ(await importPrivJwk(labKp.priv), db.get('vtq/' + se1.request), 'vtq:' + se1.request);
+  assert.deepEqual(sq.ops, [{ op: 'second-eye', scope: 'case', set: { class_left: 'II', elastics_left: true } }]); assert.equal(sq.case, kS);
+  const se2 = await tool('vt_second_eye_set', { scope: 'all', set: { lower_back_forward_mm: 0.75 }, confirmed: true });
+  const sq2 = await openJ(await importPrivJwk(labKp.priv), db.get('vtq/' + se2.request), 'vtq:' + se2.request); assert.equal(sq2.case, ''); assert.equal(sq2.ops[0].scope, 'all');
+  const sr = { id: se1.request, case: kS, ok: true, settingsOnly: true, steps: [{ op: sq.ops[0], ok: true, exit: 0, before: { class_left: null, elastics_left: null }, out: 'Saved' }], after: { checkerOk: true, secondEye: { verdict: 'needs a look' } }, at: '2026-12-16T13:40:00Z' };
+  const srb = await sealTo(kp.pub, gzipSync(Buffer.from(JSON.stringify(sr))), 'vtr:' + se1.request); db.set('vtr/' + se1.request, Object.assign({ kid: 'k1' }, srb)); db.delete('vtq/' + se1.request);
+  const ss = await tool('vt_change_status', { request: se1.request }); assert.equal(ss.status, 'done'); assert.equal(ss.planNow.verdict, 'needs a look'); assert.deepEqual(ss.steps[0].before, { class_left: null, elastics_left: null });
+  assert.match((await tool('undo_change', { request: se1.request, confirmed: true })).error, /vt_second_eye_set/);
   // the lab PC goes quiet
   db.set('vtLab/lab', Object.assign(db.get('vtLab/lab'), { at: Date.now() - 3600e3 })); const off = await tool('vt_cases'); assert.equal(off.lab, 'offline'); assert.match(off.note, /60 minutes/);
   const tl = (await call('tools/list', {})).tools.filter(x => /^vt_/.test(x.name));
-  assert.deepEqual(tl.filter(x => x.annotations.readOnlyHint !== true).map(x => x.name), ['vt_change']);
+  assert.deepEqual(tl.filter(x => x.annotations.readOnlyHint !== true).map(x => x.name).sort(), ['vt_change', 'vt_second_eye_set']);
+  assert.deepEqual(tl.find(x => x.name === 'vt_second_eye_set').inputSchema.required, ['scope', 'set', 'confirmed']);
   assert.deepEqual(tl.find(x => x.name === 'vt_change').inputSchema.required, ['patient', 'changes', 'confirmed']);
-  ok('Virtual Tech: sealed checks from the lab PC, a correction only with confirmed (sealed to the lab PC), its result, undo');
+  ok('Virtual Tech: sealed checks from the lab PC, one verdict per case (never clean without per-tooth numbers), a correction or second-eye setting only with confirmed (sealed to the lab PC), its result, undo');
 }
 { // Cadence: read only - who is behind, what was missed or certified late
   assert.match((await call('tools/call', { name: 'cadence_overview', arguments: {} })).content[0].text, /old database/);
