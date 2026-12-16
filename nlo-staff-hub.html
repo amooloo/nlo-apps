@@ -996,6 +996,7 @@ async function persist() {
   if (!S || !cryptoKey) return;
   if (typeof fbQueueWrite === 'function') fbQueueWrite();   // save to Firestore (encrypted), debounced
   if (typeof rosterQueue === 'function') rosterQueue();     // share the basic team list with the other office apps
+  if (typeof hubcQueue === 'function') hubcQueue();         // NLO Connect's sealed copy (and notes Claude added)
 }
 function act(text) {
   S.activity.unshift({ ts: Date.now(), text });
@@ -1025,6 +1026,7 @@ function enterApp() {
   if (typeof renderSyncStatus === 'function') renderSyncStatus();
   if (typeof rosterInit === 'function') { try { rosterInit(); } catch (e) {} }
   if (typeof rosterQueue === 'function') { rosterKnown = true; rosterQueue(800); }   /* the NLO Cases copy, through the login that opened Staff Hub */
+  if (typeof hubcQueue === 'function') { HUBC.off = false; hubcQueue(3000); }   /* NLO Connect's copy, and any notes Claude added */
   if (typeof ppAfterOpen === 'function') { try { ppAfterOpen(); } catch (e) {} }
 }
 /* (input: dictation and autofill type without key presses) */
@@ -8145,6 +8147,126 @@ H.rosterConnect = () => {
     rosterStatus = 'error'; rosterErr = rosterErrText(e); rosterPanelRefresh(); toast(rosterErr, true);
   });
 };
+/* ---------- NLO Connect's copy of Staff Hub, and notes Claude adds (15 Dec 2026) ----------
+   Amir (15 Dec 2026): "there's a lot more information on Staff Hub that you should know" - "the roles ... start date, their
+   color ... all of that stuff" - and "if I tell you, hey, add this to their note ... just add it to their notes as part of the
+   entry". NLO Connect (nlo-connect/, Claude's connector) never has Staff Hub's key. So, like NLO A/R, an unlocked Staff Hub with
+   Dr. A's NLO Cases login keeps ONE copy for it at hubRpt/digest, gzipped and sealed (ECDH P-256/HKDF/AES-GCM) to NLO Connect's
+   own public key (meta/rptKey); the rules let only Dr. A write it and nobody read it back in a browser. Per person: the name
+   they go by and their full name, role, full/part time, start date, last day (former staff), next review, birthday (month and
+   day), chairside, their color and color quiz result, profile note, certification names and expiry dates, open discussion
+   topics, and his notes (date, kind, text, follow-up). Never phone, email, photo, pay, incidents, reviews, paperwork or
+   new-hire records. Written ~20 s after a change and at least hourly while open.
+   Claude's notes come back the other way, append only: NLO Connect seals a note to Staff Hub's own key (made here, its private
+   half kept inside Staff Hub's encrypted record; public half at hubKey/pub) and leaves it at hubReq/<id>. Here it is opened,
+   added as a NEW note on that person (marked as added by Claude), saved, and only then the request is taken away. Nothing
+   here can change or remove a note. ---------- */
+const HUBC = { timer: 0, hourly: 0, busy: false, off: false, sig: '', rptKey: null, rptAt: 0, keyPub: '' };
+function hubcQueue(ms) {
+  if (HUBC.off || !S) return;
+  clearTimeout(HUBC.timer); HUBC.timer = setTimeout(hubcRun, ms == null ? 20000 : ms);
+  if (!HUBC.hourly) HUBC.hourly = setInterval(() => { if (S) { HUBC.sig = ''; hubcRun(); } }, 3600000);
+}
+const hubcSaved = r => !!(r && (r.ok || r.adopt || r.noop));   /* Staff Hub's encrypted record really holds it now */
+function hubcStr(v, n) { return String(v == null ? '' : v).slice(0, n || 200); }
+function hubcBody() {
+  const ymd = v => SEP_YMD.test(v || '') ? v : '';
+  const notesOf = id => (S.notes || []).filter(n => n && n.staffId === id && n.text)
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.created || 0) - (a.created || 0)).slice(0, 200)
+    .map(n => { const o = { date: ymd(n.date), category: NOTE_CATS[n.cat] ? n.cat : 'general', text: hubcStr(n.text, 4000) };
+      if (n.followUp) o.followUp = n.followUpDone ? 'done' : 'open'; if (n.via === 'claude') o.addedByClaude = true; return o; });
+  const staff = (S.staff || []).filter(p => p && p.name && p.rosterId).map(p => {
+    const r = rosterPerson(p), c = STAFF_COLORS[p.color], q = p.colorQuiz && STAFF_COLORS[p.colorQuiz.primary] ? p.colorQuiz : null;
+    const o = { id: p.rosterId, name: r.name, first: r.first, legalName: hubcStr(p.name, 80), role: hubcStr(p.role, 80), employment: hubcStr(p.employment, 40),
+      status: p.status === 'former' ? 'former' : 'current', chairside: !!r.chairside };
+    if (ymd(p.hireDate)) o.start = p.hireDate;
+    if (r.end) o.lastDay = r.end;
+    if (ymd(p.nextReview)) o.nextReview = p.nextReview;
+    if (ymd(p.birthday)) o.birthday = p.birthday.slice(5);
+    if (c) o.color = { color: p.color, label: c.label, animal: c.animal, howToTalkToThem: c.tone };
+    if (q) o.colorQuiz = { primary: q.primary, secondary: STAFF_COLORS[q.secondary] ? q.secondary : '', on: q.at ? new Date(q.at).toISOString().slice(0, 10) : '' };
+    if (p.profileNote) o.profileNote = hubcStr(p.profileNote, 2000);
+    const certs = (S.certs || []).filter(x => x && x.staffId === p.id && String(x.name || '').trim()).map(x => ({ name: hubcStr(x.name, 80), expires: ymd(x.expires) }));
+    if (certs.length) o.certifications = certs;
+    const topics = (S.topics || []).filter(t => t && t.staffId === p.id && !t.done && t.text).map(t => ({ text: hubcStr(t.text, 1000), added: t.created ? new Date(t.created).toISOString().slice(0, 10) : '' }));
+    if (topics.length) o.toDiscuss = topics;
+    o.notes = notesOf(p.id);
+    return o;
+  }).sort((a, b) => a.name.localeCompare(b.name));
+  const body = { v: 1, app: 'staff-hub', staff: staff, at: new Date().toISOString() };
+  const failed = ((S.settings || {}).hubcFailed || []).slice(-20); if (failed.length) body.failed = failed;
+  return body;
+}
+async function hubcGzip(bytes) {
+  const cs = new CompressionStream('gzip'), w = cs.writable.getWriter(); w.write(bytes); w.close();
+  return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+}
+/* Staff Hub's own key pair for notes from NLO Connect: made once, kept in the encrypted record, public half published */
+async function hubcKey() {
+  if (!S.settings) S.settings = {};
+  let k = S.settings.connectKey;
+  if (!k || !k.kid || !k.priv || !k.pub) {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const j = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    k = S.settings.connectKey = { kid: 'h' + Date.now().toString(36), pub: { kty: j.kty, crv: j.crv, x: j.x, y: j.y }, priv: { kty: j.kty, crv: j.crv, x: j.x, y: j.y, d: j.d } };
+    if (!hubcSaved(await shSaveWhenFree())) throw new Error('key not saved');   /* the key is kept before anyone seals to it */
+  }
+  if (HUBC.keyPub !== k.kid) {
+    const sn = await NC.db.doc('hubKey/pub').get(), cur = sn.exists ? sn.data() : null;
+    if (!cur || cur.kid !== k.kid) await NC.db.doc('hubKey/pub').set({ pub: k.pub, kid: k.kid, at: firebase.firestore.FieldValue.serverTimestamp() });
+    HUBC.keyPub = k.kid;
+  }
+  return k;
+}
+function hubcFail(req, why) {
+  const f = S.settings.hubcFailed = (S.settings.hubcFailed || []).filter(x => x.request !== req);
+  f.push({ request: req, why: why, at: new Date().toISOString() }); if (f.length > 20) f.splice(0, f.length - 20);
+}
+async function hubcApply(k) {
+  const docs = (await NC.db.collection('hubReq').get()).docs; if (!docs.length) return;
+  const priv = await crypto.subtle.importKey('jwk', Object.assign({ ext: true }, k.priv), { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  const done = [];
+  for (const d of docs) {
+    const id = d.id, x = d.data() || {};
+    if ((S.notes || []).some(n => n && n.connectReq === id)) { done.push(id); continue; }   /* added before; the request just wasn't taken away */
+    if (x.kid !== k.kid) { hubcFail(id, 'sealed to an older Staff Hub key'); done.push(id); continue; }
+    let b = null; try { b = await NCX.openJSON(priv, x, 'hubReq:' + id); } catch (e) { }
+    const p = b && b.req === id ? (S.staff || []).find(q => q && q.rosterId === b.staff) : null;
+    const text = b ? String(b.text || '').trim().slice(0, 4000) : '';
+    if (!b || b.req !== id) { hubcFail(id, 'could not be opened'); done.push(id); continue; }
+    if (!p || !text) { hubcFail(id, !p ? 'no one in Staff Hub has that id now' : 'the note was empty'); done.push(id); continue; }
+    if (!Array.isArray(S.notes)) S.notes = [];
+    S.notes.push({ id: uid(), staffId: p.id, date: SEP_YMD.test(b.date || '') ? b.date : todayYMD(), cat: NOTE_CATS[b.cat] ? b.cat : 'general', text: text,
+      followUp: !!b.followUp, followUpDone: false, created: Date.now(), via: 'claude', connectReq: id });
+    act('Claude added a note for ' + p.name);
+    done.push(id);
+  }
+  if (!done.length) return;
+  if (!hubcSaved(await shSaveWhenFree())) return;   /* not saved yet: leave the requests for next time */
+  for (const id of done) { try { await NC.db.doc('hubReq/' + id).delete(); } catch (e) { } }
+  if (typeof render === 'function') render();
+}
+async function hubcRun() {
+  if (HUBC.off || HUBC.busy || !S || !rosterNcReady() || !Array.isArray(S.staff) || !S.staff.length) return;
+  HUBC.busy = true;
+  try {
+    if (!HUBC.rptAt || Date.now() - HUBC.rptAt > 600000) {
+      const sn = await NC.db.doc('meta/rptKey').get(), x = sn.exists ? sn.data() : null;
+      HUBC.rptKey = x && x.pub && x.kid ? { pub: x.pub, kid: String(x.kid) } : null; HUBC.rptAt = Date.now();
+    }
+    if (!HUBC.rptKey) return;   /* NLO Connect isn't set up */
+    const k = await hubcKey();
+    await hubcApply(k);
+    const body = hubcBody(), json = JSON.stringify(body.staff) + JSON.stringify(body.failed || []);
+    if (json === HUBC.sig) return;
+    const box = await NCX.sealTo(HUBC.rptKey.pub, await hubcGzip(NCX.te.encode(JSON.stringify(body))), 'hubRpt:digest');
+    await NC.db.doc('hubRpt/digest').set({ kid: HUBC.rptKey.kid, epk: box.epk, iv: box.iv, ct: box.ct, at: firebase.firestore.FieldValue.serverTimestamp() });
+    HUBC.sig = json;
+  } catch (e) {
+    if (/permission/i.test(String((e && (e.code || e.message)) || ''))) HUBC.off = true;   /* the rules don't have this part yet: stop until reopened */
+  } finally { HUBC.busy = false; }
+}
+
 H.rosterNow = () => { rosterSent = ''; rosterNcSent = ''; rosterQueue(0); };
 H.rosterDatesToggle = t => {
   if (!S) return;

@@ -14,11 +14,27 @@
 //   replaced. Each request is logged here (old and new value) and can be undone with undo_change.
 // - Office Calendar: Claude can add events and tasks and change them (never delete); each change keeps the entry's earlier
 //   copy in the log, and undo_change puts it back. Staff Hub's roster (names and roles) and the Staff Meeting Hub: read only.
-// - Inventory and Time Clock are read only.
+// - NLO Inventory (14 Dec 2026, Amir: "Need you to be able to add to the cart and send emails for the ones I approve (place the
+//   order) and then move them ordered."): Claude can add to the cart and change a cart line, write the vendor's order email
+//   exactly as the app's Email button does (Claude sends it from Dr. A's Gmail only on his yes to that email), and mark the lines
+//   ordered as "It's ordered" does. Each change only with his confirmation, logged, and undo_change takes it back. No patient data
+//   there. 15 Dec 2026 (Amir: "can you work on being able to move orders to received through your connector?"): Claude can also
+//   receive an order as the app's Receive does (stock, dollars, a backorder for what came short, the price paid remembered), only
+//   with his yes; undo_change reopens it as "Reopen (undo the receive)" does. Nothing else in Inventory changes (stock counts,
+//   vendors, prices stay with the app). Time Clock is read only.
+// - Month-End Numbers (15 Dec 2026, Amir: "make a connector for month end app ... automatically fill that out and also read it
+//   and put it on staff ... because it's connected to the staff meeting"): read it; fill or correct one month's boxes only after
+//   Dr. A's yes to the exact boxes and their old and new values (never a month marked complete); the totals are worked out as
+//   the app does, so the Staff Meeting Hub's tiles follow. The whole earlier copy is logged and undo_change puts it back.
+// - Onboarding: read only (training plans and progress; new hires as first name and last initial; no quiz answers or sign-off notes).
 // No dependencies: Node 20's own http, fetch and WebCrypto.
 import http from 'node:http';
 import { sign, verify, s256, randId, importPrivJwk, openFrom, openJSONFrom, sealJSONTo, fromFields, toFields } from './lib.mjs';
 import { gunzipSync } from 'node:zlib';
+import * as IC from './invcart.mjs';
+import { addVtTools } from './vt.mjs';
+import { addMonthEndTools, meetingMonth } from './monthend.mjs';
+import { addCadenceTools } from './cadence.mjs';
 
 /* ---------- settings (env; the secrets come from Secret Manager at deploy) ---------- */
 export function loadConfig(env = process.env) {
@@ -32,6 +48,8 @@ export function loadConfig(env = process.env) {
     rptKey: JSON.parse(need('RPT_KEY')), // {kid, pub, priv} - NLO Connect's own key pair (meta/rptKey holds the public half)
     tokenVer: Number(env.TOKEN_VERSION || 1), // raise it to sign out every connection at once
     tz: env.TZ_OFFICE || 'America/New_York',
+    aisaUrl: (env.AISA_URL || 'https://aisa-worker.akhavan-ak.workers.dev').replace(/\/+$/, ''), // AISA's worker: the live office manual
+    aisaKey: env.AISA_KB_KEY || '', // the worker's KB_READ_KEY (read-only manual access)
     redirects: (env.REDIRECTS || 'https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback').split(',').map(s => s.trim()).filter(Boolean),
   };
 }
@@ -78,6 +96,28 @@ export function firestore(project, tokenFn, fetchFn = fetch) {
     async replace(path, data, updateTime, timeFields = []) {
       const fields = toFields(data); timeFields.forEach(k => { fields[k] = { timestampValue: new Date().toISOString() }; });
       return call('PATCH', base + '/' + path + '?currentDocument.updateTime=' + encodeURIComponent(updateTime), { fields });
+    },
+    // several writes that go in together or not at all (NLO Inventory's cart, its orders and its change counter, as the app's
+    // own transactions do). Each: { path, data, mask (only these fields), exists (true: must be there / false: must be new),
+    // updateTime (only if nobody changed it since), serverTime: [fields], inc: { field: n } }. Never a delete.
+    async commit(writes) {
+      const w = writes.map(x => {
+        const o = { update: { name: root + '/' + x.path, fields: toFields(x.data || {}) } };
+        if (x.mask) o.updateMask = { fieldPaths: x.mask };
+        if (x.updateTime) o.currentDocument = { updateTime: x.updateTime }; else if (x.exists !== undefined) o.currentDocument = { exists: x.exists };
+        const tr = (x.serverTime || []).map(f => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' })).concat(Object.keys(x.inc || {}).map(f => ({ fieldPath: f, increment: { integerValue: String(x.inc[f]) } })));
+        if (tr.length) o.updateTransforms = tr;
+        return o;
+      });
+      const j = await call('POST', 'https://firestore.googleapis.com/v1/' + root + ':commit', { writes: w });
+      return ((j && j.writeResults) || []).map(r => r.updateTime || '');
+    },
+    // documents whose string field is between lo and hi (both included); used for Cadence's day lists by date
+    async between(col, field, lo, hi) {
+      const f = (op, v) => ({ fieldFilter: { field: { fieldPath: field }, op, value: { stringValue: v } } });
+      const j = await call('POST', 'https://firestore.googleapis.com/v1/' + root + ':runQuery', { structuredQuery: {
+        from: [{ collectionId: col }], where: { compositeFilter: { op: 'AND', filters: [f('GREATER_THAN_OR_EQUAL', lo), f('LESS_THAN_OR_EQUAL', hi)] } }, limit: 20000 } });
+      return (j || []).filter(x => x.document).map(x => doc(x.document));
     },
     async since(col, field, ms) {
       const j = await call('POST', 'https://firestore.googleapis.com/v1/' + root + ':runQuery', { structuredQuery: {
@@ -162,6 +202,10 @@ export function makeApp(cfg, store, opts = {}) {
   const tool = (name, description, props, required, handler, write) => T.push({ name, description, inputSchema: { type: 'object', properties: props, required: required || [], additionalProperties: false },
     annotations: { readOnlyHint: !write, destructiveHint: false, idempotentHint: !write, openWorldHint: false }, handler });
   const S = (d, extra) => Object.assign({ type: 'string', description: d }, extra || {});
+  // Virtual Tech on the lab PC (vt.mjs); its log entries go in cxlog with app 'vt', sealed like the others
+  const logVt = async (id, body) => { if (body === undefined) { const d = await store.get('cxlog/' + id); if (!d) return null; try { const e = await openJSONFrom(await priv(), d.data, 'cxlog:' + id); return e && e.app === 'vt' ? e : null; } catch (x) { return null; } }
+    await store.create('cxlog', id, Object.assign({ kid: cfg.rptKey.kid }, await sealJSONTo(cfg.rptKey.pub, body, 'cxlog:' + id)), ['at']); };
+  const VT = addVtTools({ tool, S, store, cfg, priv, now, logVt });
 
   tool('cases_overview', 'NLO Cases at a glance: open cases by kind and stage, deliveries in the next 7 days, appointments past with the case still open, and ship-to-patient cases not shipped yet. Patients are first name and last initial.', {}, [], async () => {
     const list = open(await reports()), today = todayIn(cfg.tz), wk = addDays(today, 7), byKind = {}, byStage = {};
@@ -225,22 +269,31 @@ export function makeApp(cfg, store, opts = {}) {
     const req = String(a.request || ''); if (!/^c[0-9a-f]{32}$/.test(req)) return { error: 'Not a request id.' };
     const e = await logEntry(req); if (!e) return { error: 'No such request.' };
     if (e.app === 'calendar') return { request: req, app: 'Office Calendar', title: e.title, status: 'done', at: e.at };
+    if (e.app === 'inventory') return { request: req, app: 'NLO Inventory', change: e.what, status: 'done', at: e.at };
     const o = await outcome(req);
     return { request: req, patient: e.patient, field: FIELDS[e.field], from: e.fromLabel, to: e.toLabel, sentAt: e.at,
       status: !o ? 'waiting for NLO Cases to be open on an office computer' : o.ok ? 'done' : 'not applied', why: o && !o.ok ? whyText(o.why) : undefined };
   });
-  tool('recent_changes', 'The changes Claude made or sent (NLO Cases and the Office Calendar), newest first, with old and new values and whether each went in.', { limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], async a => {
+  tool('recent_changes', 'The changes Claude made or sent (NLO Cases, the Office Calendar, the NLO Inventory cart and orders, Month-End Numbers, Cadence lists and duties, and Virtual Tech plan corrections), newest first, with old and new values and whether each went in.', { limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], async a => {
     const docs = (await store.list('cxlog', 2000)).sort((x, y) => (y.data.at || 0) - (x.data.at || 0)).slice(0, a.limit || 20), out = [];
     for (const d of docs) { const e = await logEntry(d.id); if (!e) continue;
+      if (e.app === 'vt') { out.push(await VT.row(d.id, e)); continue; }
+      if (e.app === 'monthend') { out.push(ME.row(d.id, e)); continue; }
+      if (e.app === 'cadence') { out.push(CAD.row(d.id, e)); continue; }
+      if (e.app === 'inventory') { out.push({ request: d.id, at: e.at, app: 'NLO Inventory', change: e.what, undoOf: e.undoOf || undefined, status: 'done' }); continue; }
       if (e.app === 'calendar') { out.push({ request: d.id, at: e.at, app: 'Office Calendar', title: e.title, change: !e.before ? 'added' : e.undoOf ? 'undone' : 'changed', before: e.before ? calRow(e.event, e.before) : undefined, after: calRow(e.event, e.after), status: 'done' }); continue; }
       const o = await outcome(d.id);
       out.push({ request: d.id, at: e.at, patient: e.patient, field: FIELDS[e.field], from: e.fromLabel, to: e.toLabel, undoOf: e.undoOf || undefined, status: !o ? 'waiting' : o.ok ? 'done' : 'not applied', why: o && !o.ok ? whyText(o.why) : undefined }); }
     return { changes: out };
   });
-  tool('undo_change', 'Put back what a change replaced: a case field that went in, or an Office Calendar entry Claude changed. ONLY after Dr. A confirms, with confirmed: true. If someone changed the field again since, NLO Cases leaves it alone.', {
+  tool('undo_change', 'Put back what a change replaced: a case field that went in, an Office Calendar entry Claude changed, an NLO Inventory cart line Claude added or changed, or an order Claude marked ordered (the order is voided and its lines go back in the cart; an email already sent to the vendor is not taken back), an order Claude received (it is reopened as the app\'s "Reopen (undo the receive)" does: its stock and dollars are taken back, and a backorder it made is voided), a Month-End month Claude filled (its whole earlier copy goes back, totals and all), a Cadence change (lists go back to who had them, a duty to its old holder, an out-of-office entry comes off the board; a list certified or moved since is left alone), or a Virtual Tech plan correction (the lab PC puts the plan back as it was). ONLY after Dr. A confirms, with confirmed: true. If someone changed it again since, it is left alone.', {
     request: S('The request id of the change to undo'), confirmed: { type: 'boolean' } }, ['request', 'confirmed'], async (a, user) => {
     if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm the undo first, then call again with confirmed: true.' };
-    const req = String(a.request || ''), e = /^c[0-9a-f]{32}$/.test(req) ? await logEntry(req) : null; if (!e) return { error: 'No such request.' };
+    const req = String(a.request || ''), e = /^[cq][0-9a-f]{32}$/.test(req) ? await logEntry(req) : null; if (!e) return { error: 'No such request.' };
+    if (e.app === 'vt') return VT.undo(user, req, e);
+    if (e.app === 'monthend') return ME.undo(user, req, e);
+    if (e.app === 'cadence') return CAD.undo(user, req, e);
+    if (e.app === 'inventory') return invUndo(user, req, e);
     if (e.app === 'calendar') {
       if (!e.before) return { error: 'That entry was added by Claude; to take it off, remove it in the Office Calendar.' };
       const d = await store.get('calEvents/' + e.event); if (!d) return { error: 'That entry is no longer on the Office Calendar.' };
@@ -263,11 +316,78 @@ export function makeApp(cfg, store, opts = {}) {
      Dr. A moved them onto the NLO Cases system (calMeta/moved, mtgMeta/moved) ----- */
   const moved = async (path, app) => { const d = await store.get(path); if (!d || d.data.on !== true) throw new Error(app + ' is still in its old database (outside this Google project). Move it from its Admin settings ("Move to the NLO Cases system") to use it here.'); };
   const nameOf = async () => { const people = await roster(); return sid => (people.find(p => p.sid === sid) || {}).name || ''; };
-  tool('staff_list', 'Staff Hub: the people on staff with their role (names and roles only; no HR records).', {}, [], async () => {
+  tool('staff_list', 'Staff Hub: the people on staff with their role, start date and full- or part-time (current staff only; staff_details has the rest).', {}, [], async () => {
     const d = await store.get('hubRoster/live'), ppl = d && d.data.people && typeof d.data.people === 'object' ? d.data.people : {};
-    const list = Object.values(ppl).filter(p => p && p.name && !/^(former|terminated|inactive|left)/i.test(String(p.status || ''))).map(p => ({ name: String(p.name), role: String(p.role || '') }));
+    const list = Object.values(ppl).filter(p => p && p.name && p.active !== false && !/^(former|terminated|inactive|left)/i.test(String(p.status || '')))
+      .map(p => { const o = { name: String(p.name), role: String(p.title || p.role || '') }; if (p.start) o.start = String(p.start); if (p.employment) o.employment = String(p.employment); return o; });
     return { count: list.length, staff: list.sort((a, b) => a.name.localeCompare(b.name)), asOf: d && d.data.updatedAt ? new Date(d.data.updatedAt).toISOString() : undefined };
   });
+
+  /* ----- Staff Hub's own details (15 Dec 2026). Amir: "there's a lot more information on Staff Hub that you should know" - role,
+     start date, their color, the notes he keeps. Staff Hub's data is sealed with his passphrase, so like NLO A/R an unlocked Staff
+     Hub writes ONE copy for NLO Connect (hubRpt/digest, gzip, sealed to meta/rptKey): per person the work record (name, role,
+     full/part time, start and last day, next review, birthday month and day, chairside, color and color quiz, profile note,
+     certification names and expiry dates, open discussion topics) and his notes. Never phone, email, photo, pay, incidents,
+     reviews, paperwork or new-hire records. Notes go the other way only as a NEW note: staff_add_note seals the note to Staff
+     Hub's own key (hubKey/pub) at hubReq/<id>; the next time Staff Hub is open it adds it to that person's notes (never edits or
+     removes one) and takes the request away. ----- */
+  let hubCache = { at: 0, v: null };
+  async function hubDigest() {
+    const d = await store.get('hubRpt/digest');
+    if (d && hubCache.v && hubCache.at === d.data.at && hubCache.ct === d.data.ct) return hubCache.v;   /* only reopen a new copy */
+    if (!d) return { error: 'Staff Hub has not shared its details yet. Open Staff Hub once on a computer (unlocked, with the NLO Cases login), wait about half a minute, then ask again.' };
+    if (String(d.data.kid) !== String(cfg.rptKey.kid)) return { error: 'The Staff Hub copy was sealed to an older NLO Connect key. Open Staff Hub once so it writes a new one.' };
+    let v = null; try { v = JSON.parse(gunzipSync(Buffer.from(await openFrom(await priv(), d.data, 'hubRpt:digest'))).toString('utf8')); } catch (e) { }
+    if (!v || v.app !== 'staff-hub' || !Array.isArray(v.staff)) return { error: 'The Staff Hub copy could not be opened. Open Staff Hub once so it writes a new one.' };
+    v.written = typeof d.data.at === 'number' && isFinite(d.data.at) ? new Date(d.data.at).toISOString() : (v.at || '');
+    hubCache = { at: d.data.at, ct: d.data.ct, v }; return v;
+  }
+  const hubNorm = x => String(x || '').toLowerCase().normalize('NFKD').replace(/[^a-z ]/g, '').trim();
+  const hubFind = (v, q) => {
+    const n = hubNorm(q); if (!n) return [];
+    const exact = v.staff.filter(p => [p.name, p.legalName, p.first].some(x => hubNorm(x) === n));
+    const words = p => [p.name, p.legalName, p.first].map(hubNorm).join(' ').split(' ').filter(Boolean), tok = n.split(' ');
+    return exact.length ? exact : v.staff.filter(p => { const w = words(p); return tok.every(t => w.some(x => x.startsWith(t))); });
+  };
+  async function hubWaiting() {
+    const out = [];
+    for (const d of await store.list('hubReq', 200)) { const e = await logEntry(d.id); if (e && e.app === 'staff-hub') out.push({ request: d.id, person: e.person, date: e.date, category: e.category, text: e.text, asked: e.at }); }
+    return out;
+  }
+  tool('staff_details', 'Staff Hub: each staff member\'s work record - role, full- or part-time, start date (and how long they have been here), last day for former staff, next review, birthday (month and day), chairside, their communication color (Red/Blue/Green/Purple from the Shimmin color system, with how to talk to them) and color quiz, profile note, certifications with expiry dates, open discussion topics, and Dr. A\'s notes about them (praise, coaching, concern, general; newest first). Read only. Current staff unless includeFormer.', {
+    name: S('One person (first name, the name they go by, or full name); leave out for everyone'), includeFormer: { type: 'boolean', description: 'Also list people who have left' },
+    notes: { type: 'integer', minimum: 0, maximum: 200, description: 'How many of each person\'s newest notes to include (default 20 for one person, 5 for everyone)' }
+  }, [], async a => {
+    const v = await hubDigest(); if (v.error) return v;
+    let list = a.name ? hubFind(v, a.name) : v.staff.filter(p => a.includeFormer || p.status !== 'former');
+    if (a.name && !list.length) return { error: 'No one in Staff Hub matches "' + a.name + '".', staff: v.staff.filter(p => p.status !== 'former').map(p => p.name) };
+    const k = a.notes != null ? a.notes : (a.name ? 20 : 5), today = todayIn(cfg.tz, now());
+    const yrs = s => { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return undefined; const m = (Number(today.slice(0, 4)) - Number(s.slice(0, 4))) * 12 + Number(today.slice(5, 7)) - Number(s.slice(5, 7)) - (today.slice(8) < s.slice(8) ? 1 : 0); return m < 0 ? undefined : (m >= 12 ? Math.floor(m / 12) + ' yr ' : '') + (m % 12) + ' mo'; };
+    list = list.map(p => { const o = Object.assign({}, p); if (p.start) o.timeHere = yrs(p.start); o.notesTotal = (p.notes || []).length; o.notes = (p.notes || []).slice(0, k); return o; });
+    const waiting = await hubWaiting();
+    return { staffHubCopyWritten: v.written, note: 'From Staff Hub\'s copy; it refreshes while Staff Hub is open.', count: list.length, staff: list,
+      notesWaitingForStaffHub: waiting.length ? waiting : undefined, notAddedFromEarlier: (v.failed || []).length ? v.failed : undefined };
+  });
+  tool('staff_add_note', 'Staff Hub: add ONE new dated note to one staff member\'s notes (append only; it never changes or removes a note). Before calling, tell Dr. A the person, the category and the exact note text and wait for his yes. The note goes into Staff Hub the next time Staff Hub is open and unlocked on a computer.', {
+    name: S('The staff member (first name, the name they go by, or full name)'), text: S('The note, as Dr. A approved it', { maxLength: 2000 }),
+    category: { type: 'string', enum: ['general', 'praise', 'coaching', 'concern'], description: 'Default general' }, date: S('YYYY-MM-DD the note is about (default today)'),
+    followUp: { type: 'boolean', description: 'Mark it for follow-up' }
+  }, ['name', 'text'], async (a, user) => {
+    const text = String(a.text || '').trim(); if (!text) return { error: 'The note is empty.' };
+    const date = a.date || todayIn(cfg.tz, now()); if (!dateOk(date) || !date) return { error: 'The date must be YYYY-MM-DD.' };
+    const cat = a.category || 'general';
+    const v = await hubDigest(); if (v.error) return v;
+    const m = hubFind(v, a.name); if (!m.length) return { error: 'No one in Staff Hub matches "' + a.name + '".' };
+    if (m.length > 1) return { error: 'More than one person matches "' + a.name + '": ' + m.map(p => p.name).join(', ') + '. Say which one.' };
+    const p = m[0], k = await store.get('hubKey/pub');
+    if (!k || !k.data.pub || !k.data.kid) return { error: 'Staff Hub has not set up its key for NLO Connect yet. Open Staff Hub once (unlocked), then try again.' };
+    const req = 'h' + randId(16), at = now();
+    const body = { v: 1, req, staff: p.id, name: p.name, date, cat, text, followUp: !!a.followUp, at };
+    await store.create('cxlog', req, Object.assign({ kid: cfg.rptKey.kid }, await sealJSONTo(cfg.rptKey.pub,
+      { req, app: 'staff-hub', person: p.name, staff: p.id, date, category: cat, text, followUp: !!a.followUp, by: user, at: new Date(at).toISOString() }, 'cxlog:' + req)), ['at']);
+    await store.create('hubReq', req, Object.assign({ kid: String(k.data.kid) }, await sealJSONTo(k.data.pub, body, 'hubReq:' + req)), ['at']);
+    return { request: req, person: p.name, date, category: cat, text, followUp: !!a.followUp, status: 'sent', note: 'It goes into ' + p.name + '\'s notes the next time Staff Hub is open and unlocked; staff_details shows it waiting until then.' };
+  }, true);
   tool('meeting_actions', 'Staff Meeting Hub: action items that are still open (or all), with who owns them and when they are due (read only).', { all: { type: 'boolean', description: 'true to include finished ones' } }, [], async a => {
     await moved('mtgMeta/moved', 'The Staff Meeting Hub'); const nm = await nameOf();
     const list = (await store.list('mtgActions')).map(d => d.data).filter(x => a.all || !/^(done|closed|complete)/i.test(String(x.status || '')));
@@ -299,7 +419,7 @@ export function makeApp(cfg, store, opts = {}) {
       Object.keys(outs).forEach(k => { if (!keys.includes(k)) keys.push(k); });
       const topics = keys.map(k => { const o = obj(outs[k]); return { topic: topic(k), kind: k.startsWith('r:') ? 'action review' : k.startsWith('i:') ? 'raised item' : 'standing', outcome: String(o.type || '') }; }).filter(t => t.topic);
       const mins = obj(d.data.minutes);
-      return { date: dateOf(d), title: String(m.title || ''), status: String(m.status || ''), attendance: arr(run.attendance).length || undefined,
+      return { date: dateOf(d), title: String(m.title || ''), status: String(m.status || ''), numbersFor: meetingMonth(m, d.id) || undefined, attendance: arr(run.attendance).length || undefined,
         topics, minutes: mins.text ? String(mins.text).slice(0, 4000) : '' };
     });
     const collecting = out.find(x => x.status === 'collecting');
@@ -309,10 +429,128 @@ export function makeApp(cfg, store, opts = {}) {
     return { meetings: out };
   });
 
+  /* ----- Month-End Numbers (monthend.mjs): read; fill only with Dr. A's yes; the Staff Meeting Hub's tiles follow its totals ----- */
+  const ME = addMonthEndTools({ tool, S, store, cfg, priv, now, todayIn, moved, ownerSid: () => ownerSid(),
+    sealLog: async (id, body) => store.create('cxlog', id, Object.assign({ kid: cfg.rptKey.kid }, await sealJSONTo(cfg.rptKey.pub, body, 'cxlog:' + id)), ['at']) });
+
+  /* ----- Onboarding (read only): each new hire's training plan, what's due today, what's behind, what's waiting for a
+     trainer's sign-off and what's done. Same rules as the Onboarding page: a module's target date is training day N
+     (Day 1 = the first office day on or after the start; office days from its Settings, Mon-Thu by default), a quiz counts
+     at its pass mark, a skill check only once a trainer signs it off. Names as first name and last initial. Quiz answers,
+     sign-off notes and feedback are never read out. Amir, 14 Dec 2026: "include the onboarding ... give me a summary of
+     what needs to be done for that day." ----- */
+  const oObj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  const oArr = v => Array.isArray(v) ? v.filter(x => x != null) : v && typeof v === 'object' ? Object.keys(v).sort((a, b) => (+a) - (+b)).map(k => v[k]).filter(x => x != null) : [];
+  const shortName = n => { const w = String(n || '').replace(/\s*\(.*\)\s*$/, '').trim().split(/\s+/).filter(Boolean); if (!w.length) return ''; if (/^dr\.?$/i.test(w[0])) return w.join(' '); return w.length > 1 ? w[0] + ' ' + w[w.length - 1][0].toUpperCase() + '.' : w[0]; };
+  const wdOf = ymd => new Date(ymd + 'T12:00:00Z').getUTCDay();
+  const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const KINDS = { read: 'Read', sop: 'SOP', doc: 'Document', video: 'Video', quiz: 'Quiz', skill: 'Skill check', task: 'Checklist', ack: 'Policy' };
+  async function onbData() {
+    await moved('onbMeta/moved', 'Onboarding');
+    const [people, mods, tracks, setDoc, hub] = await Promise.all([store.list('onbPeople'), store.list('onbMods'), store.list('onbTracks'), store.get('onbState/settings'), store.get('hubRoster/live')]);
+    const set = oObj(setDoc && setDoc.data);
+    let od = oArr(set.officeDays).map(Number).filter(n => n >= 0 && n <= 6); if (!od.length) od = [1, 2, 3, 4];
+    const pass = +set.pass >= 1 && +set.pass <= 100 ? +set.pass : 80;
+    const M = {}; mods.forEach(d => { const m = d.data || {}; m.id = m.id || d.id; m.tracks = oArr(m.tracks); m.lessons = oArr(m.lessons).map(l => { l = oObj(l); if (l.kind === 'task') l.steps = oArr(l.steps); return l; }); M[m.id] = m; });
+    const TR = {}; tracks.forEach(d => { TR[d.id] = Object.assign({ id: d.id }, d.data); });
+    const ros = oObj(hub && hub.data && hub.data.people);
+    return { people, M, TR, od, pass, ros };
+  }
+  function onbOf(D, doc, today) {
+    const rec = oObj(doc.data), plan = oObj(rec.plan), prog = oObj(rec.progress), sign = oObj(rec.signoffs), log = oObj(rec.log), rid = doc.id;
+    const isOff = ymd => D.od.includes(wdOf(ymd));
+    const firstOff = ymd => { let d = ymd; for (let i = 0; i < 14 && !isOff(d); i++) d = addDays(d, 1); return d; };
+    const dateOfDay = n => { if (!plan.start) return null; let d = firstOff(plan.start), c = 1, g = 0; while (c < n && g++ < 1000) { d = addDays(d, 1); if (isOff(d)) c++; } return d; };
+    const dayNo = on => { if (!plan.start) return 0; let d = firstOff(plan.start); if (on < d) return 0; let c = 0, g = 0; while (d <= on && g++ < 2000) { if (isOff(d)) c++; d = addDays(d, 1); } return c; };
+    const nextOff = ymd => { let d = addDays(ymd, 1); for (let i = 0; i < 14 && !isOff(d); i++) d = addDays(d, 1); return d; };
+    const p = (m, l) => oObj(oObj(prog[m])[l]);
+    const signed = (m, l) => !!oObj(sign[m])[l] && Object.keys(oObj(sign[m])[l]).length > 0;
+    const state = (m, l) => {
+      const x = p(m.id, l.id), has = Object.keys(x).length > 0, steps = oArr(l.steps), ticked = steps.filter((_, i) => oObj(x.checks)[i] || (Array.isArray(x.checks) && x.checks[i])).length;
+      const done = l.kind === 'quiz' ? x.best != null && +x.best >= (+l.pass >= 1 && +l.pass <= 100 ? +l.pass : D.pass)
+        : l.kind === 'skill' ? signed(m.id, l.id) : l.kind === 'ack' ? !!x.ack : l.kind === 'task' ? !!(x.done || (steps.length && ticked >= steps.length)) : !!x.done;
+      if (done) return 'done';
+      if (!has) return 'to do';
+      if (l.kind === 'skill' && x.ready) return 'waiting for sign-off';
+      if (l.kind === 'quiz' && x.tries) return 'quiz not passed yet (best ' + (x.best != null ? x.best + '%' : '-') + ')';
+      if (l.kind === 'task' && ticked) return 'started (' + ticked + ' of ' + steps.length + ' steps)';
+      return x.opened ? 'started' : 'to do';
+    };
+    const tids = Object.keys(oObj(plan.tracks)).filter(t => plan.tracks[t] && D.TR[t]);
+    const tOrd = t => (D.TR[t] && D.TR[t].order) || 99;
+    const seen = {}, mods = [];
+    tids.forEach(t => Object.values(D.M).filter(m => m.tracks.includes(t)).forEach(m => { if (!seen[m.id]) { seen[m.id] = 1; mods.push(m); } }));
+    mods.sort((a, b) => (a.day || 0) - (b.day || 0) || tOrd(a.tracks[0]) - tOrd(b.tracks[0]) || (a.order || 0) - (b.order || 0));
+    const day = dayNo(today);
+    const name = shortName((D.ros[rid] && D.ros[rid].name) || plan.name || rid);
+    const lead = plan.lead ? shortName((D.ros[plan.lead] && D.ros[plan.lead].name) || plan.lead) : '';
+    const sod = Date.parse(today + 'T00:00:00Z') - 14 * 3600e3; // (a little early; checked against the office's date below)
+    const doneTodayKeys = new Set(Object.values(log).filter(e => e && e.at && e.at >= sod && todayIn(cfg.tz, e.at) === today && ['done', 'ack', 'quiz', 'task', 'signoff'].includes(e.t)).map(e => e.m + '|' + e.l));
+    const all = mods.map(m => {
+      const due = plan.start ? dateOfDay(Math.max(1, m.day || 1)) : null;
+      const ls = m.lessons.map(l => ({ m, l, state: state(m, l) }));
+      const done = ls.filter(x => x.state === 'done').length;
+      return { m, due, ls, done, total: ls.length, complete: ls.length > 0 && done === ls.length };
+    });
+    const left = x => x.ls.filter(y => y.state !== 'done').map(y => ({ item: String(y.l.title || ''), kind: KINDS[y.l.kind] || y.l.kind || '', status: y.state, minutes: y.l.minutes || undefined }));
+    const modOut = x => ({ module: String(x.m.title || x.m.id), trainingDay: x.m.day || 1, target: x.due || '', done: x.done + ' of ' + x.total, left: left(x) });
+    const total = all.reduce((s, x) => s + x.total, 0), doneN = all.reduce((s, x) => s + x.done, 0);
+    const status = String(plan.status || 'active');
+    const waiting = []; all.forEach(x => x.ls.forEach(y => { if (y.state === 'waiting for sign-off') waiting.push({ module: String(x.m.title || ''), item: String(y.l.title || ''), since: (() => { const r = p(x.m.id, y.l.id).ready; return r ? todayIn(cfg.tz, r) : ''; })() }); }));
+    const lastAt = Math.max(0, ...Object.values(log).map(e => (e && e.at) || 0));
+    const nxt = nextOff(today);
+    return {
+      rid, name, title: String(plan.title || (D.ros[rid] && D.ros[rid].role) || ''), status, start: plan.start || '', trainer: lead,
+      tracks: tids.map(t => String(D.TR[t].name || t)),
+      trainingDay: day, officeDayToday: isOff(today), percentDone: total ? Math.round(doneN * 100 / total) : 0, itemsDone: doneN, itemsTotal: total,
+      complete: total > 0 && doneN === total,
+      dueToday: all.filter(x => !x.complete && x.due === today).map(modOut),
+      overdue: all.filter(x => !x.complete && x.due && x.due < today).map(modOut),
+      nextOfficeDay: nxt,
+      dueNextOfficeDay: all.filter(x => !x.complete && x.due === nxt).map(modOut),
+      waitingForSignOff: waiting,
+      doneToday: all.flatMap(x => x.ls.filter(y => y.state === 'done' && doneTodayKeys.has(x.m.id + '|' + y.l.id)).map(y => ({ module: String(x.m.title || ''), item: String(y.l.title || '') }))),
+      lastActivity: lastAt ? todayIn(cfg.tz, lastAt) : '',
+      all
+    };
+  }
+  const onbPick = (list, who) => { const q = String(who || '').trim().toLowerCase(); if (!q) return list; return list.filter(x => x.name.toLowerCase().includes(q) || x.rid.toLowerCase() === q); };
+  const onbActive = x => x.status === 'active';
+  tool('onboarding_today', 'Onboarding: what each new hire in training needs to do today (or on the date given) - the modules due that day with the items still left, anything overdue, what is waiting for a trainer to sign off, what they finished that day, and what is due the next office day. Leave who empty for everyone in training. Names are first name and last initial. Read only.', {
+    who: S('A new hire\'s first name (optional)'), date: S('YYYY-MM-DD; defaults to today in the office')
+  }, [], async a => {
+    if (a.date && !(a.date && dateOk(a.date))) return { error: 'The date must be YYYY-MM-DD.' };
+    const today = a.date || todayIn(cfg.tz);
+    const D = await onbData();
+    const list = onbPick(D.people.map(d => onbOf(D, d, today)).filter(x => x.start || x.itemsTotal), a.who);
+    const act = a.who ? list : list.filter(onbActive);
+    if (!act.length) return { date: today, people: [], note: a.who ? 'No one on an onboarding plan matches "' + a.who + '".' : 'No one is in onboarding training right now.' };
+    return { date: today, weekday: WD[wdOf(today)], people: act.map(x => {
+      const { all, rid, ...o } = x;
+      if (!x.officeDayToday) o.note = 'Not an office training day; nothing is due on this date.';
+      if (x.status !== 'active') o.note = 'Plan is ' + x.status + '.';
+      if (x.trainingDay === 0 && x.start) o.note = 'Training starts ' + x.start + '.';
+      return o;
+    }) };
+  });
+  tool('onboarding_progress', 'Onboarding: every new hire with a training plan - start date, trainer, training day, percent done, how many modules are behind, items waiting for sign-off and last activity; with who, also every module on their plan (target date, done or what is left). Read only.', {
+    who: S('A new hire\'s first name (optional; gives the full module list)'), all: { type: 'boolean', description: 'true to include finished, paused and archived plans' }
+  }, [], async a => {
+    const today = todayIn(cfg.tz), D = await onbData();
+    let list = onbPick(D.people.map(d => onbOf(D, d, today)).filter(x => x.start || x.itemsTotal), a.who);
+    if (!a.who && !a.all) list = list.filter(x => onbActive(x) && !x.complete);
+    return { date: today, count: list.length, people: list.map(x => {
+      const o = { name: x.name, title: x.title, status: x.complete ? 'complete' : x.status, start: x.start, trainer: x.trainer, tracks: x.tracks, trainingDay: x.trainingDay,
+        percentDone: x.percentDone, itemsDone: x.itemsDone, itemsTotal: x.itemsTotal, modulesBehind: x.overdue.length, waitingForSignOff: x.waitingForSignOff.length, lastActivity: x.lastActivity };
+      if (a.who) o.modules = x.all.map(m => ({ module: String(m.m.title || m.m.id), trainingDay: m.m.day || 1, target: m.due || '', status: m.complete ? 'done' : m.due && m.due < today ? 'behind' : m.done ? 'in progress' : 'not started', done: m.done + ' of ' + m.total, left: m.complete ? undefined : m.ls.filter(y => y.state !== 'done').map(y => String(y.l.title || '') + ' (' + y.state + ')') }));
+      return o;
+    }) };
+  });
 
   /* What the Office Calendar shows without storing it as entries: staff birthdays (Staff Hub's dates, else the
      calendar's staff list; first name only, never the year), holidays and office closures (NLO Time Off's feed, else the
-     handbook's fixed holidays, plus the calendar's own closures in Settings) and who is out (NLO Time Off's feed). */
+     handbook's fixed holidays, plus the calendar's own closures in Settings), who is out (NLO Time Off's feed) and admin
+     days (calState/adminDays: a flag on the day itself, 'admin' or 'meeting' = admin day + staff meeting; not an entry). */
   const ymdOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const nthWd = (y, m, wd, n) => { const d = new Date(y, m, 1); d.setDate(1 + ((wd - d.getDay() + 7) % 7) + 7 * (n - 1)); return d; };
   const lastWd = (y, m, wd) => { const d = new Date(y, m + 1, 0); d.setDate(d.getDate() - ((d.getDay() - wd + 7) % 7)); return d; };
@@ -334,7 +572,10 @@ export function makeApp(cfg, store, opts = {}) {
   }
   async function calDerived(from, to) {
     const rows = [], notes = [], y0 = +from.slice(0, 4), y1 = +to.slice(0, 4), inR = d => d >= from && d <= to;
-    const [hub, staffDoc, setDoc] = await Promise.all([store.get('hubRoster/live'), store.get('calState/staff'), store.get('calState/settings')]);
+    const [hub, staffDoc, setDoc, admDoc] = await Promise.all([store.get('hubRoster/live'), store.get('calState/staff'), store.get('calState/settings'), store.get('calState/adminDays')]);
+    const adm = (admDoc && admDoc.data) || {};
+    Object.keys(adm).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && inR(d) && (adm[d] === 'admin' || adm[d] === 'meeting'))
+      .forEach(d => rows.push({ type: 'admin', title: adm[d] === 'meeting' ? 'Admin day + staff meeting' : 'Admin day', startDate: d, endDate: d, canChange: false }));
     const ppl = (hub && hub.data.people) || {}, dates = (hub && hub.data.dates) || {}, staff = (staffDoc && staffDoc.data) || {};
     const today = todayIn(cfg.tz, now()), active = p => !!p && p.active !== false && !(p.end && p.end <= today);
     const seen = {};
@@ -358,7 +599,7 @@ export function makeApp(cfg, store, opts = {}) {
   const CAL_SHOW = ['event', 'task', 'pto', 'holiday', 'lab', 'bday', 'anniv'], CAL_EDIT = ['event', 'task']; // (HR entries are never shown)
   const calRow = (id, e) => ({ event: id, type: e.type === 'pto' ? 'out' : e.type, title: e.type === 'pto' ? 'Out: ' + (e.staffName || '') : String(e.title || ''), startDate: e.startDate || '', endDate: e.endDate || e.startDate || '',
     time: e.time || '', repeats: e.recurrence || undefined, until: e.until || undefined, notes: e.type === 'pto' ? undefined : (e.notes ? String(e.notes).slice(0, 300) : undefined), done: e.type === 'task' ? !!e.done : undefined, canChange: CAL_EDIT.includes(e.type) });
-  tool('calendar_list', 'Office Calendar: entries between two dates (default today and the next 14 days): events, tasks, who is out, holidays, birthdays. Repeating entries are listed once with how they repeat.', {
+  tool('calendar_list', 'Office Calendar: entries between two dates (default today and the next 14 days): events, tasks, who is out, holidays, birthdays, admin days (type admin: the whole day is an admin day, or an admin day + staff meeting). Repeating entries are listed once with how they repeat.', {
     from: S('YYYY-MM-DD (default today)'), to: S('YYYY-MM-DD (default 14 days on)'), q: S('Only entries whose title contains this') }, [], async a => {
     await moved('calMeta/moved', 'The Office Calendar');
     const from = dateOk(a.from || '') && a.from ? a.from : todayIn(cfg.tz, now()), to = dateOk(a.to || '') && a.to ? a.to : addDays(from, 14), q = String(a.q || '').toLowerCase();
@@ -367,10 +608,20 @@ export function makeApp(cfg, store, opts = {}) {
       const rep = e.recurrence && st <= to && (!e.until || e.until >= from);
       return (rep || (st <= to && en >= from)) && (!q || String(e.title || e.staffName || '').toLowerCase().includes(q));
     }).map(d => calRow(d.id, d.data));
-    const extra = await calDerived(from, to).catch(e => { console.error('calendar extras failed:', e && (e.status || e.name)); return { rows: [], note: 'Birthdays, holidays and time off could not be read just now.' }; });
+    const extra = await calDerived(from, to).catch(e => { console.error('calendar extras failed:', e && (e.status || e.name)); return { rows: [], note: 'Birthdays, holidays, time off and admin days could not be read just now.' }; });
     const all = list.concat(extra.rows.filter(r => !q || r.title.toLowerCase().includes(q))).sort((x, y) => (x.startDate + (x.time || '')).localeCompare(y.startDate + (y.time || '')));
     return { from, to, count: all.length, entries: all.slice(0, 300), note: extra.note };
   });
+  // who is out between two dates on the Office Calendar (its own time-off entries and NLO Time Off's feed), for Cadence
+  async function officeOut(from, to) {
+    const ev = (await store.list('calEvents')).map(d => d.data).filter(e => e.type === 'pto' && (e.startDate || '') <= to && (e.endDate || e.startDate || '') >= from)
+      .map(e => ({ name: first(e.staffName), startDate: e.startDate, endDate: e.endDate || e.startDate }));
+    const feed = await timeOffFeed();
+    return ev.concat(feed ? feed.timeOff.map(t => ({ name: first(t.employeeName), startDate: String(t.start || '').slice(0, 10), endDate: String(t.end || t.start || '').slice(0, 10) }))
+      .filter(t => t.startDate && t.startDate <= to && t.endDate >= from) : []);
+  }
+  const CAD = addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, moved, officeOut, ownerSid: () => ownerSid(), randId,
+    sealBody: async (id, body) => Object.assign({ kid: cfg.rptKey.kid }, await sealJSONTo(cfg.rptKey.pub, body, 'cxlog:' + id)) });
   async function ownerSid() { const r = (await store.list('roster', 500)).find(d => d.data.role === 'owner'); if (!r) throw new Error('No owner in the NLO Cases roster.'); return r.id; }
   function calCheck(x) {
     if (x.title !== undefined && !String(x.title).trim()) return 'Give it a title.';
@@ -424,14 +675,251 @@ export function makeApp(cfg, store, opts = {}) {
     const items = (await store.list('invItems')).map(d => d.data).filter(i => !i.archived && Number(i.min) > 0 && Number(i.qty) <= Number(i.min));
     return { count: items.length, items: items.map(i => ({ name: i.name, onHand: i.qty, min: i.min, unit: i.unit || '', vendor: i.vendor || '', category: i.cat || '', location: i.location || '' })).sort((a, b) => String(a.name).localeCompare(String(b.name))) };
   });
-  tool('inventory_search', 'Find NLO Inventory supplies by name, SKU, category or vendor (read only).', { q: S('What to look for') }, ['q'], async a => {
-    const q = String(a.q || '').toLowerCase(); const items = (await store.list('invItems')).map(d => d.data).filter(i => !i.archived && [i.name, i.sku, i.cat, i.vendor].some(v => String(v || '').toLowerCase().includes(q)));
-    return { count: items.length, items: items.slice(0, 50).map(i => ({ name: i.name, sku: i.sku || '', onHand: i.qty, min: i.min, unit: i.unit || '', vendor: i.vendor || '', category: i.cat || '', location: i.location || '', price: i.price })) };
+  tool('inventory_search', 'Find NLO Inventory supplies by name, SKU, category or vendor (read only). Gives each supply\'s id (for cart_add), what it is bought in, the vendors that sell it and how many are in the cart now.', { q: S('What to look for') }, ['q'], async a => {
+    const q = String(a.q || '').toLowerCase(), [docs, cart] = await Promise.all([store.list('invItems'), store.get('invState/cart')]);
+    const inCart = {}; IC.listOf(cart && cart.data.lines).forEach(c => { if (c && c.itemId) inCart[c.itemId] = (inCart[c.itemId] || 0) + (Number(c.qty) || 0); });
+    const items = docs.map(d => Object.assign({}, d.data, { id: d.data.id || d.id })).filter(i => !i.archived && [i.name, i.sku, i.cat, i.vendor].concat(IC.allSources(i).map(s => (s.vendor || '') + ' ' + (s.sku || ''))).some(v => String(v || '').toLowerCase().includes(q)));
+    return { count: items.length, items: items.slice(0, 50).map(i => ({ id: i.id, name: i.name, sku: i.sku || '', onHand: i.qty, min: i.min, unit: i.unit || '', vendor: i.vendor || '', category: i.cat || '', location: i.location || '', price: i.price,
+      boughtIn: IC.perBuy(i) > 1 ? IC.buyUnit(i) + ' of ' + IC.qtyUnit(IC.perBuy(i), IC.countUnit(i)) : IC.countUnit(i),
+      sources: IC.allSources(i).map(s => ({ vendor: s.vendor || '', sku: s.sku || '', pricePerBuyUnit: IC.buyPriceOf(i, s) })), inCart: inCart[i.id] || 0 })) };
   });
   tool('inventory_orders', 'NLO Inventory supply orders that are open or backordered (read only).', {}, [], async () => {
     const os = (await store.list('invOrders')).map(d => Object.assign({ id: d.id }, d.data)).filter(o => o.status === 'open' || o.status === 'backordered');
-    return { count: os.length, orders: os.map(o => ({ vendor: o.vendor || '', status: o.status, orderedAt: o.orderedAt || o.at || '', expected: o.expected || '', lines: Array.isArray(o.items) ? o.items.length : 0 })) };
+    const ids = [...new Set(os.flatMap(o => IC.listOf(o.items).map(l => l && l.itemId).filter(Boolean)))], its = {};
+    (await Promise.all(ids.map(id => store.get('invItems/' + id)))).forEach(d => { if (d) its[d.id] = d.data; });
+    return { count: os.length, orders: os.map(o => ({ id: o.id, vendor: o.vendor || '', status: o.status, orderedAt: o.orderedAt || o.at || '', orderedBy: o.orderedBy || '', method: o.method || '', orderNumber: o.orderNumber || '',
+      expected: o.expectedDelivery || o.expected || '', note: o.note || undefined, lines: IC.listOf(o.items).map((l, k) => {
+        const it = l.itemId ? its[l.itemId] : null, pp = IC.receivePlaceholderPrice(l, o, it ? Object.assign({ id: l.itemId }, it) : null);
+        return { line: k + 1, name: l.name || '', sku: l.sku || undefined, qty: Number(l.qty) || 0, unit: l.unit || 'ea', addsToStock: IC.linePer(l) > 1 ? IC.qtyUnit(IC.lineStockDelta(l), l.countUnit || 'ea') : undefined,
+          priceEach: pp != null ? pp : undefined, onHandNow: it ? Number(it.qty) || 0 : undefined, isSupply: !!it }; }) })) };
   });
+
+  /* ----- NLO Inventory: the cart, the order email and "It's ordered" (Amir, 14 Dec 2026: "Need you to be able to add to the
+     cart and send emails for the ones I approve (place the order) and then move them ordered.") Done as the app's own buttons do
+     them (invcart.mjs), as Dr. A: his adds carry his OK; an order leaves the cart and is saved in one step with the change counter
+     the alert script watches. The email itself goes from Dr. A's Gmail, sent by Claude only after he says yes to that email. ----- */
+  // NLO Inventory is in this project once it was moved over (the app checks invMeta/moved is there, backend.js)
+  const invMoved = async () => { if (!await store.get('invMeta/moved')) throw new Error('NLO Inventory is still in its old database. Move it from its Admin settings to use it here.'); };
+  const invStamp = async () => ({ by: 'Dr. A', byId: await ownerSid(), at: new Date(now()).toISOString() });
+  const invRev = sid => ({ path: 'invState/rev', data: { upBy: sid }, mask: ['upBy'], serverTime: ['up'], inc: { n: 1 } });
+  const invCartWrite = (cart, lines, ok, sid) => Object.assign({ path: 'invState/cart', data: { lines: IC.clean(lines) || [], ok: IC.clean(ok) || {}, upBy: sid }, serverTime: ['up'] }, cart ? { updateTime: cart.updateTime } : { exists: false });
+  const invLogWrite = (entry, sid) => { const mon = entry.date.slice(0, 7); return { path: 'invLog/m' + mon + '~' + sid, data: { e: { [entry.id]: IC.clean(Object.assign({}, entry, { byId: sid })) }, mon, who: sid, upBy: sid }, mask: ['e.`' + entry.id + '`', 'mon', 'who', 'upBy'], serverTime: ['up'] }; };
+  async function invCart() { const c = await store.get('invState/cart'); const d = c ? c.data : {}; return { doc: c, lines: IC.listOf(d.lines).map(x => IC.withLineId(Object.assign({}, x))), ok: Object.assign({}, d.ok && typeof d.ok === 'object' ? d.ok : {}) }; }
+  async function invItem(id) { id = String(id || ''); if (!/^[A-Za-z0-9_.:-]{1,120}$/.test(id)) return null; const d = await store.get('invItems/' + id); return d && !d.data.archived ? Object.assign({}, d.data, { id: d.data.id || d.id }) : null; }
+  async function invCommit(writes) { try { return await store.commit(writes); } catch (e) { if ([400, 409, 412].includes(e.status)) { const x = new Error('stale'); x.stale = true; throw x; } throw e; } }
+  async function invLog(user, req, body) {
+    await store.create('cxlog', req, Object.assign({ kid: cfg.rptKey.kid }, await sealJSONTo(cfg.rptKey.pub, Object.assign({ req, app: 'inventory', by: user, at: new Date(now()).toISOString() }, body), 'cxlog:' + req)), ['at']);
+  }
+  const STALE = { error: 'Someone changed the cart a moment ago; nothing was changed. Read it again (inventory_cart) and try again.' };
+  const lineRow = (c, ok) => ({ lineId: c.lineId, itemId: c.itemId || '', name: c.name || '', sku: c.sku || '', qty: Number(c.qty) || 0, unit: c.unit || 'ea', per: IC.linePer(c) > 1 ? IC.linePer(c) + ' ' + (c.countUnit || 'ea') + ' each' : undefined,
+    price: Number(c.price) || 0, lineTotal: IC.round2((Number(c.qty) || 0) * (Number(c.price) || 0)), addedBy: c.addedBy || '', addedAt: c.addedAt || '', note: c.note || undefined, okByDrA: !!IC.okOf(c, ok) });
+  const vendorKey = (lines, name) => { const vs = [...new Set(lines.map(c => c.vendor || ''))]; const n = String(name == null ? '' : name).trim(); return vs.find(v => v === n) ?? vs.find(v => v.toLowerCase() === n.toLowerCase()) ?? (n ? vs.find(v => v && IC.vendorNamesSimilar(v, n)) : undefined); };
+
+  tool('inventory_cart', 'NLO Inventory\'s shared cart, by vendor: each line (lineId, supply, qty, price, who added it, whether Dr. A OK\'d it), each vendor\'s total and how that vendor takes orders (read only).', {}, [], async () => {
+    const [{ lines, ok }, vendors] = await Promise.all([invCart(), store.list('invVendors').then(l => l.map(d => d.data))]), by = {};
+    lines.forEach(c => { (by[c.vendor || ''] = by[c.vendor || ''] || []).push(c); });
+    return { lines: lines.length, vendors: Object.keys(by).map(vn => { const v = IC.vendorByName(vendors, vn) || {}, ls = by[vn];
+      return { vendor: vn || '(no vendor)', orderEmail: v.repEmail || v.email || '', website: v.portal || '', phone: v.tollFree || v.phone || '', account: v.acct || '',
+        lines: ls.map(c => lineRow(c, ok)), total: IC.round2(ls.reduce((a, c) => a + (Number(c.qty) || 0) * (Number(c.price) || 0), 0)) }; }) };
+  });
+  tool('cart_add', 'NLO Inventory: add a supply to the cart, as the app\'s Add to cart does for Dr. A (his OK goes on with it). qty is in what the supply is bought in (inventory_search: boughtIn). If it is already in the cart, the qty is added to its line. ONLY after Dr. A confirms the exact supply and quantity, with confirmed: true. Logged; undo_change takes it back out.', {
+    item: S('The supply id from inventory_search'), qty: { type: 'number', exclusiveMinimum: 0, maximum: 999, description: 'How many, in what it is bought in' }, vendor: S('Which vendor (one of the supply\'s sources); leave out for its usual one'),
+    note: S('A note on the line (optional)'), confirmed: { type: 'boolean' } }, ['item', 'qty', 'confirmed'], async (a, user) => {
+    if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm this exact supply and quantity first, then call again with confirmed: true.' };
+    await invMoved();
+    const qty = IC.round2(a.qty); if (!(qty > 0 && qty <= 999)) return { error: 'Give a quantity above 0.' };
+    const item = await invItem(a.item); if (!item) return { error: 'No supply with that id (use inventory_search).' };
+    let vendor;
+    if (a.vendor) { const src = IC.allSources(item).find(s => s.vendor === a.vendor) || IC.allSources(item).find(s => IC.vendorNamesSimilar(s.vendor, a.vendor));
+      if (!src) return { error: item.name + ' is not set up with that vendor. Its vendors: ' + (IC.allSources(item).map(s => s.vendor).filter(Boolean).join(', ') || 'none') + '.' }; vendor = src.vendor || a.vendor; }
+    const s = await invStamp(), { doc, lines, ok } = await invCart();
+    const ex = lines.find(c => c && c.itemId === item.id);
+    if (ex && vendor && (ex.vendor || '') !== vendor) return { error: item.name + ' is already in the cart from ' + (ex.vendor || 'no vendor') + '. Change that line in NLO Inventory, or add it from there.' };
+    const before = ex ? JSON.parse(JSON.stringify(ex)) : null, okBefore = ex && ok[ex.lineId] ? Object.assign({}, ok[ex.lineId]) : null;
+    const line = IC.cartAddTo(lines, ok, item, qty, s, { vendor, note: a.note ? String(a.note).trim().slice(0, 300) : '' });
+    try { await invCommit([invCartWrite(doc, lines, ok, s.byId), invRev(s.byId)]); } catch (e) { if (e.stale) return STALE; throw e; }
+    const req = 'c' + randId(16), what = (before ? 'Added ' : 'Put ') + IC.qtyUnit(qty, line.unit) + ' of ' + line.name + ' ' + (before ? 'to its cart line (now ' + IC.qtyUnit(line.qty, line.unit) + ')' : 'in the cart') + (line.vendor ? ', from ' + line.vendor : '');
+    await invLog(user, req, { kind: 'cart', what, lineId: line.lineId, before, okBefore, after: IC.clean(line), okAfter: ok[line.lineId] });
+    return { request: req, done: what, line: lineRow(line, ok) };
+  }, true);
+  tool('cart_change', 'NLO Inventory: change how many of a supply are in the cart (0 takes its line out), as the app does for Dr. A. ONLY after Dr. A confirms the exact change, with confirmed: true. Logged; undo_change puts it back.', {
+    item: S('The supply id (inventory_cart: itemId)'), qty: { type: 'number', minimum: 0, maximum: 999, description: 'The new quantity, in what it is bought in; 0 takes it out of the cart' }, confirmed: { type: 'boolean' } }, ['item', 'qty', 'confirmed'], async (a, user) => {
+    if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm this exact change first, then call again with confirmed: true.' };
+    await invMoved();
+    const qty = Math.max(0, IC.round2(a.qty) || 0), s = await invStamp(), { doc, lines, ok } = await invCart();
+    const i = lines.findIndex(c => c && c.itemId === String(a.item || '')); if (i < 0) return { error: 'That supply is not in the cart.' };
+    const before = JSON.parse(JSON.stringify(lines[i])), okBefore = ok[before.lineId] ? Object.assign({}, ok[before.lineId]) : null;
+    if ((Number(before.qty) || 0) === qty) return { error: 'It already has that quantity.' };
+    let after = null, writes, what;
+    if (!qty) { lines.splice(i, 1); delete ok[before.lineId]; what = 'Took ' + before.name + ' out of the cart (' + IC.qtyUnit(before.qty, before.unit) + ')';
+      writes = [invCartWrite(doc, lines, ok, s.byId), invLogWrite(IC.removedLogEntry(before, s), s.byId), invRev(s.byId)]; }
+    else { after = IC.cartSetQtyIn(lines, ok, before.itemId, qty, s); what = 'Changed ' + before.name + ' in the cart from ' + IC.qtyUnit(before.qty, before.unit) + ' to ' + IC.qtyUnit(qty, before.unit);
+      writes = [invCartWrite(doc, lines, ok, s.byId), invRev(s.byId)]; }
+    try { await invCommit(writes); } catch (e) { if (e.stale) return STALE; throw e; }
+    const req = 'c' + randId(16);
+    await invLog(user, req, { kind: 'cart', what, lineId: before.lineId, before, okBefore, after: after ? IC.clean(after) : null, okAfter: after ? ok[after.lineId] : null });
+    return { request: req, done: what, line: after ? lineRow(after, ok) : undefined };
+  }, true);
+  tool('order_email', 'NLO Inventory: the order email for one vendor\'s cart lines, word for word what the app\'s Email button writes (to, subject, body, signed by Dr. A), and the lines it covers (read only; nothing is sent). Show Dr. A the whole email and the total; only on his yes to that exact email, send it from his Gmail (akhavan.ak@gmail.com is where the app\'s emails have gone from), then call mark_ordered with these same lines.', {
+    vendor: S('The vendor, as inventory_cart shows it'), lines: { type: 'array', items: { type: 'string' }, description: 'Only these lineIds (default: all of that vendor\'s lines)' } }, ['vendor'], async a => {
+    const [{ lines, ok }, vendors, ml, people] = await Promise.all([invCart(), store.list('invVendors').then(l => l.map(d => d.data)), store.get('invMl/info'), store.list('roster', 500)]);
+    const vn = vendorKey(lines, a.vendor); if (vn === undefined) return { error: 'No cart lines for that vendor. In the cart: ' + ([...new Set(lines.map(c => c.vendor || '(no vendor)'))].join(', ') || 'nothing') + '.' };
+    let ls = lines.filter(c => (c.vendor || '') === vn);
+    if (Array.isArray(a.lines) && a.lines.length) { const want = new Set(a.lines.map(String)); ls = ls.filter(c => want.has(c.lineId)); if (ls.length !== want.size) return { error: 'Some of those lines are not in the cart for ' + (vn || 'no vendor') + ' (read inventory_cart again).' }; }
+    const v = IC.vendorByName(vendors, vn) || { name: vn }, owner = people.find(d => d.data.role === 'owner'), mail = IC.orderEmail(v, vn, ls, owner && owner.data.name, IC.mlOrderSay(ml && ml.data, vn));
+    const total = IC.round2(ls.reduce((s2, c) => s2 + (Number(c.qty) || 0) * (Number(c.price) || 0), 0));
+    return { vendor: vn, to: mail.to, subject: mail.subject, body: mail.body, total, lines: ls.map(c => ({ lineId: c.lineId, qty: Number(c.qty) || 0, name: c.name, okByDrA: !!IC.okOf(c, ok) })),
+      note: mail.to ? 'Nothing is sent. Show Dr. A this email and the total; send it only on his yes, then mark_ordered with these lines.' : 'There is no email saved for ' + (vn || 'this vendor') + ' in NLO Inventory (Vendors). Ask Dr. A where it should go, or how he wants to order.' };
+  });
+  tool('mark_ordered', 'NLO Inventory: mark cart lines as ordered, as the app\'s "It\'s ordered" does: they leave the cart and become one open order for that vendor, stamped as ordered by Dr. A today, in one step. Call it after the order went out (for an email: after it was sent), with the lines order_email gave. ONLY with Dr. A\'s yes, with confirmed: true. Logged; undo_change voids the order and puts the lines back in the cart.', {
+    vendor: S('The vendor, as inventory_cart shows it'), lines: { type: 'array', minItems: 1, items: { type: 'object', properties: { lineId: S('Cart line id'), qty: { type: 'number', exclusiveMinimum: 0 } }, required: ['lineId', 'qty'], additionalProperties: false }, description: 'The lines and quantities ordered (from order_email)' },
+    method: S('How it was ordered (default email)', { enum: ['email', 'online', 'call', 'text', 'rep', 'other'] }), orderNumber: S('The vendor\'s order number, if there is one'), expected: S('Expected delivery, YYYY-MM-DD (optional)'), note: S('A note on the order (optional)'),
+    confirmed: { type: 'boolean' } }, ['vendor', 'lines', 'confirmed'], async (a, user) => {
+    if (a.confirmed !== true) return { error: 'Ask Dr. A first, then call again with confirmed: true.' };
+    await invMoved();
+    if (a.expected && !(dateOk(a.expected) && a.expected)) return { error: 'Use YYYY-MM-DD for the expected delivery.' };
+    const s = await invStamp(), [{ doc, lines, ok }, settings] = await Promise.all([invCart(), store.get('invState/settings')]);
+    const vn = vendorKey(lines, a.vendor); if (vn === undefined) return { error: 'No cart lines for that vendor (read inventory_cart again).' };
+    const snap = [], before = [];
+    for (const x of a.lines) {
+      const c = lines.find(l => l.lineId === String(x.lineId)); const q = IC.round2(x.qty);
+      if (!c || (c.vendor || '') !== vn) return { error: 'A line is no longer in the cart for ' + (vn || 'no vendor') + '; someone may have just ordered it. Read inventory_cart again.' };
+      if (!(q > 0) || q > (Number(c.qty) || 0)) return { error: c.name + ' has ' + IC.qtyUnit(c.qty, c.unit) + ' in the cart now, not ' + q + '. Read it again and redo the email.' };
+      const l = Object.assign({}, c, { qty: q }); l.okd = IC.okOf(l, ok) || null; snap.push(l);
+      before.push({ line: JSON.parse(JSON.stringify(c)), ok: ok[c.lineId] ? Object.assign({}, ok[c.lineId]) : null, qty: q });
+    }
+    const r = IC.placeIn(lines, ok, vn, snap, { method: a.method || 'email', orderNumber: a.orderNumber, expected: a.expected, note: a.note ? String(a.note).slice(0, 500) : '' }, s, todayIn(cfg.tz, now()));
+    if (!r) return { error: 'Those cart lines are gone; someone may have just ordered them.' };
+    const order = IC.clean(r.order), t = now(), items = (await Promise.all([...new Set(order.items.map(l => l.itemId).filter(Boolean))].map(id => store.get('invItems/' + id)))).filter(Boolean);
+    const writes = [invCartWrite(doc, r.lines, ok, s.byId), { path: 'invOrders/' + order.id, data: Object.assign({}, order, { upBy: s.byId }), exists: false, serverTime: ['up'] }]
+      .concat(items.map(d => ({ path: 'invItems/' + d.id, data: { lastOrderedVendorId: order.vendor || '', lastOrderedTimestamp: t, upBy: s.byId }, mask: ['lastOrderedVendorId', 'lastOrderedTimestamp', 'upBy'], exists: true, serverTime: ['up'] })));
+    if (settings && settings.data.alertsOn === true) writes.push({ path: 'invAlerts/a' + randId(10), data: Object.assign(IC.clean(IC.orderedAlert(order, t)), { upBy: s.byId }), exists: false, serverTime: ['up'] });
+    writes.push(invRev(s.byId));
+    let res; try { res = await invCommit(writes); } catch (e) { if (e.stale) return STALE; throw e; }
+    const total = IC.round2(order.items.reduce((x, l) => x + (Number(l.lineTotal) || 0), 0)), req = 'c' + randId(16);
+    const what = 'Marked ordered from ' + (vn || 'no vendor') + ' by ' + order.method + ': ' + order.items.map(l => IC.qtyUnit(l.qty, l.unit) + ' ' + l.name).join('; ') + ' (' + IC.money(total) + ')';
+    await invLog(user, req, { kind: 'order', what, order: order.id, orderUpdateTime: res[1] || '', vendor: vn, lines: before });
+    return { request: req, done: what, order: order.id, status: 'open', dateOrdered: order.dateOrdered, total, leftInCart: r.lines.filter(c => (c.vendor || '') === vn).length };
+  }, true);
+  /* ----- receiving (Amir, 15 Dec 2026: "can you work on being able to move orders to received through your connector?"): the
+     app's Receive dialog, as Dr. A, all in one step: the order received, a backorder for what came short, the stock, the dollars
+     in the activity log, the price paid remembered on the supply, the alert. undo_change reopens it as "Reopen (undo the receive)"
+     does, and voids the backorder it made if nobody touched it. ----- */
+  const invLogWrites = (entries, sid) => { const by = {}; entries.forEach(e => { const m = e.date.slice(0, 7); (by[m] = by[m] || {})[e.id] = IC.clean(Object.assign({}, e, { byId: sid })); });
+    return Object.keys(by).map(mon => ({ path: 'invLog/m' + mon + '~' + sid, data: { e: by[mon], mon, who: sid, upBy: sid }, mask: Object.keys(by[mon]).map(id => 'e.`' + id + '`').concat(['mon', 'who', 'upBy']), serverTime: ['up'] })); };
+  const invAllLog = async () => (await store.list('invLog', 20000)).flatMap(d => Object.values((d.data && d.data.e) || {})).filter(Boolean);
+  async function invItemsNow(ids) { const out = {}; (await Promise.all(ids.map(id => store.get('invItems/' + id)))).forEach((d, k) => { if (d && !d.data.deleted) out[ids[k]] = d; }); return out; }
+  // a patch, the app's way (backend.js patchOf): each field replaced whole, a null one removed
+  const orderPatchWrite = (path, patch, ut, sid) => { const data = {}; Object.keys(patch).forEach(k => { if (patch[k] != null) data[k] = IC.clean(patch[k]); });
+    return { path, data: Object.assign(data, { upBy: sid }), mask: Object.keys(patch).concat(['upBy']), updateTime: ut, serverTime: ['up'] }; };
+  const stockWrite = (d, delta, more, sid) => { const qty = Math.max(0, Math.round(((Number(d.data.qty) || 0) + Number(delta)) * 1000) / 1000), data = { qty, upBy: sid }, mask = ['qty', 'upBy'];
+    Object.keys(more || {}).forEach(k => { mask.push(k); if (more[k] != null) data[k] = IC.clean(more[k]); });
+    return { w: { path: 'invItems/' + d.id, data, mask, updateTime: d.updateTime, serverTime: ['up'] }, from: Number(d.data.qty) || 0, to: qty }; };
+  const RSTALE = { error: 'That order or one of its supplies changed a moment ago; nothing was changed. Read inventory_orders again and try again.' };
+
+  tool('mark_received', 'NLO Inventory: receive an open or backordered order, as the app\'s Receive does, as Dr. A, in one step: stock goes up by what came, its dollars go in the activity log (the budget), the price paid is remembered for that vendor, and a line that came short keeps the rest on order as a backorder (unless backorder: false). Lines you leave out came as ordered, at the price inventory_orders shows (priceEach). count: false is the app\'s "Mark received, don\'t count" (only the status changes). ONLY after Dr. A confirms this exact order and what came (each line\'s qty), with confirmed: true. Logged; undo_change reopens it (stock and dollars taken back).', {
+    order: S('The order id from inventory_orders'),
+    lines: { type: 'array', items: { type: 'object', properties: { line: { type: 'integer', minimum: 1, description: 'The line number from inventory_orders' }, qty: { type: 'number', minimum: 0, description: 'How many came, in what it was ordered in' },
+      price: { type: 'number', minimum: 0, description: 'Price each, if not the one shown' }, discount: { type: 'number', minimum: 0, description: 'Line discount in dollars' } }, required: ['line', 'qty'], additionalProperties: false }, description: 'Only the lines that differ from the order (came short, or another price)' },
+    shipping: { type: 'number', minimum: 0, description: 'Shipping on the invoice (default: what the order has)' }, tax: { type: 'number', minimum: 0, description: 'Sales tax on the invoice' }, discount: { type: 'number', minimum: 0, description: 'Order discount in dollars' },
+    invoiceNumber: S('Invoice number (optional)'), reason: S('What it cost (default paid)', { enum: ['paid', 'discount', 'points', 'free', 'sample'] }),
+    backorder: { type: 'boolean', description: 'Keep what came short on order (default true)' }, count: { type: 'boolean', description: 'false: mark received without adding to stock or the budget (default true)' },
+    confirmed: { type: 'boolean' } }, ['order', 'confirmed'], async (a, user) => {
+    if (a.confirmed !== true) return { error: 'Ask Dr. A to confirm this exact order and what came first, then call again with confirmed: true.' };
+    await invMoved();
+    const oid = String(a.order || ''); if (!/^[A-Za-z0-9_.:-]{1,120}$/.test(oid)) return { error: 'No order with that id (use inventory_orders).' };
+    const od = await store.get('invOrders/' + oid); if (!od) return { error: 'No order with that id (use inventory_orders).' };
+    const order = Object.assign({}, od.data, { id: od.data.id || oid });
+    if (order.status === 'received') return { error: 'That order was already received' + (order.receivedBy ? ' by ' + order.receivedBy : '') + '.' };
+    if (order.status !== 'open' && order.status !== 'backordered') return { error: 'That order is ' + (order.status || 'not open') + ', so it cannot be received.' };
+    const count = a.count !== false, n = IC.listOf(order.items).length, given = {};
+    if (!count && ((a.lines || []).length || a.shipping != null || a.tax != null || a.discount != null || a.reason)) return { error: 'With count: false nothing is counted, so leave out lines, prices, shipping, tax and the reason.' };
+    for (const x of a.lines || []) { const k = Number(x.line) - 1; if (!(k >= 0 && k < n)) return { error: 'That order has ' + n + ' line(s); line ' + x.line + ' is not one of them.' }; if (given[k]) return { error: 'Line ' + x.line + ' is given twice.' }; given[k] = x; }
+    const s = await invStamp(), [settings, log] = await Promise.all([store.get('invState/settings'), invAllLog()]);
+    const ids = [...new Set(IC.listOf(order.items).map(l => l && l.itemId).filter(Boolean))], docs = await invItemsNow(ids);
+    const itemById = id => docs[id] ? Object.assign({}, docs[id].data, { id }) : null, reason = a.reason || 'paid';
+    const opts = count ? { lines: IC.receiveLines(order, given, reason, itemById), discount: ['free', 'points', 'sample'].includes(reason) ? 0 : Number(a.discount) || 0, tax: Number(a.tax) || 0,
+      shipping: a.shipping != null ? a.shipping : '', reason, makeBackorder: a.backorder !== false, invoiceNumber: a.invoiceNumber ? String(a.invoiceNumber).trim().slice(0, 60) || null : null } : { count: false };
+    const P = IC.receivePlan(order, oid, opts, s, { log, itemById, today: todayIn(cfg.tz, now()) }), claim = 'k' + IC.uid();
+    const trail = IC.trailAdd(order.trail, 'received', s, count ? null : { note: 'stock not counted' });
+    const writes = [orderPatchWrite('invOrders/' + oid, Object.assign({}, P.patch, { trail, claim }), od.updateTime, s.byId)], stockRows = [], srcBefore = {}, srcAfter = {};
+    Object.keys(P.stock).forEach(id => { const d = docs[id]; if (!d) return; const more = P.items(id, Object.assign({}, d.data));
+      if (more.sources) { srcBefore[id] = d.data.sources == null ? null : d.data.sources; srcAfter[id] = IC.clean(more.sources); }
+      const r = stockWrite(d, P.stock[id], more, s.byId); writes.push(r.w); stockRows.push({ supply: d.data.name || id, added: P.stock[id], onHand: r.from + ' → ' + r.to }); });
+    writes.push(...invLogWrites(P.log, s.byId));
+    P.orders.forEach(b => writes.push({ path: 'invOrders/' + b.id, data: Object.assign(IC.clean(b), { upBy: s.byId }), exists: false, serverTime: ['up'] }));
+    const t = now(), after = Object.assign({}, order, P.patch);
+    if (settings && settings.data.alertsOn === true) writes.push({ path: 'invAlerts/a' + randId(10), data: Object.assign(IC.clean(IC.orderEventAlert('received', after, t)), { upBy: s.byId }), exists: false, serverTime: ['up'] });
+    writes.push(invRev(s.byId));
+    let res; try { res = await invCommit(writes); } catch (e) { if (e.stale) return RSTALE; throw e; }
+    const items = IC.listOf(after.items), sub = items.reduce((x, l) => x + IC.orderItemCost(l), 0);
+    const total = IC.round2(sub - (Number(after.discount) || 0) + (Number(after.invoiceTaxes) || 0) + (Number(after.invoiceShipping != null ? after.invoiceShipping : after.shipping) || 0));
+    const bo = P.orders[0], boIdx = bo ? writes.findIndex(w => w.path === 'invOrders/' + bo.id) : -1, req = 'c' + randId(16);
+    const what = (count ? 'Received the ' : 'Marked received (stock not counted) the ') + (order.vendor || '') + ' order: ' + items.map(l => IC.qtyUnit(l.qty, l.unit) + ' ' + l.name).join('; ') + (count ? ' (' + IC.money(total) + ')' : '') + (bo ? '; backorder for ' + bo.items.map(l => IC.qtyUnit(l.qty, l.unit) + ' ' + l.name).join('; ') : '');
+    const changed = {}; Object.keys(P.patch).concat(['trail', 'claim']).forEach(k => { changed[k] = { before: od.data[k] === undefined ? null : od.data[k], after: k === 'trail' ? null : k === 'claim' ? claim : IC.clean(P.patch[k]) }; });
+    await invLog(user, req, { kind: 'receive', what, order: oid, vendor: order.vendor || '', claim, changed, backorder: bo ? bo.id : '', backorderUpdateTime: boIdx >= 0 ? res[boIdx] || '' : '', srcBefore, srcAfter });
+    return { request: req, done: what, order: oid, status: 'received', receivedBy: s.by, received: s.at, total: count ? total : undefined, stock: stockRows, backorder: bo ? { order: bo.id, lines: bo.items.map(l => IC.qtyUnit(l.qty, l.unit) + ' ' + l.name) } : undefined };
+  }, true);
+
+  async function invUndo(user, req, e) {
+    await invMoved();
+    const s = await invStamp(), { doc, lines, ok } = await invCart(), same = (x, y) => JSON.stringify(IC.clean(x)) === JSON.stringify(IC.clean(y));
+    const nreq = 'c' + randId(16);
+    if (e.kind === 'cart') {
+      const i = lines.findIndex(c => c.lineId === e.lineId), cur = i >= 0 ? lines[i] : null;
+      if (e.after ? !(cur && same(cur, e.after)) : !!cur || lines.some(c => e.before && c.itemId === e.before.itemId)) return { error: 'That cart line was changed again since (or ordered), so it was left alone.' };
+      const writes = [];
+      if (!e.before) { lines.splice(i, 1); delete ok[e.lineId]; writes.push(invLogWrite(IC.removedLogEntry(cur, s), s.byId)); }
+      else { const back = JSON.parse(JSON.stringify(e.before)); if (cur) lines[i] = back; else lines.push(back); if (e.okBefore) ok[e.lineId] = e.okBefore; else delete ok[e.lineId]; }
+      try { await invCommit([invCartWrite(doc, lines, ok, s.byId)].concat(writes, [invRev(s.byId)])); } catch (x) { if (x.stale) return STALE; throw x; }
+      const what = 'Undid: ' + e.what;
+      await invLog(user, nreq, { kind: 'cart', what, lineId: e.lineId, before: cur ? IC.clean(cur) : null, okBefore: e.okAfter || null, after: e.before, okAfter: e.okBefore || null, undoOf: req });
+      return { request: nreq, undoes: req, done: what, status: 'done' };
+    }
+    if (e.kind === 'order') {
+      const od = await store.get('invOrders/' + e.order); if (!od) return { error: 'That order is gone.' };
+      if (od.data.status !== 'open' || (e.orderUpdateTime && od.updateTime !== e.orderUpdateTime)) return { error: 'That order was changed since (received, edited or voided), so it was left alone. Change it in NLO Inventory.' };
+      e.lines.forEach(b => {
+        const c = lines.find(x => x.itemId === b.line.itemId && IC.linePer(x) === IC.linePer(b.line));
+        if (c) { c.qty = IC.round2((Number(c.qty) || 0) + b.qty); c.trail = IC.trailAdd(c.trail, 'more', s, { qty: b.qty }); ok[c.lineId] = IC.okStamp(c, s); }
+        else { const l = Object.assign(JSON.parse(JSON.stringify(b.line)), { qty: b.qty }); if (lines.some(x => x.lineId === l.lineId)) l.lineId = 'c-' + IC.uid(); lines.push(l); ok[l.lineId] = IC.okStamp(l, s); }
+      });
+      const voided = { status: 'voided', dateVoided: s.at, voidedBy: s.by, voidedById: s.byId, trail: IC.clean(IC.trailAdd(od.data.trail, 'voided', s, { note: 'Undone in Claude' })), upBy: s.byId };
+      try { await invCommit([invCartWrite(doc, lines, ok, s.byId), { path: 'invOrders/' + e.order, data: voided, mask: Object.keys(voided), updateTime: od.updateTime, serverTime: ['up'] }, invRev(s.byId)]); } catch (x) { if (x.stale) return { error: 'Someone changed the cart or that order a moment ago; nothing was changed. Try again.' }; throw x; }
+      const what = 'Undid: ' + e.what + '. The order is voided and its lines are back in the cart.';
+      await invLog(user, nreq, { kind: 'undo-order', what, order: e.order, undoOf: req });
+      return { request: nreq, undoes: req, done: what, status: 'done', note: 'An email already sent to the vendor is not taken back; tell them if the order should not go ahead.' };
+    }
+    if (e.kind === 'receive') {
+      const od = await store.get('invOrders/' + e.order); if (!od) return { error: 'That order is gone.' };
+      if (od.data.status !== 'received' || od.data.claim !== e.claim) return { error: 'That order was reopened or received again since, so it was left alone. Change it in NLO Inventory.' };
+      const order = Object.assign({}, od.data, { id: e.order }), log = await invAllLog(), same = (x, y) => JSON.stringify(IC.clean(x)) === JSON.stringify(IC.clean(y));
+      const ids = [...new Set(log.filter(l => l && l.orderId === e.order && l.itemId).map(l => l.itemId).concat(Object.keys(e.srcAfter || {})))], docs = await invItemsNow(ids);
+      const R = IC.reopenPlan(order, s, { log, itemById: id => docs[id] ? Object.assign({}, docs[id].data, { id }) : null });
+      // the order as it was, field by field, where nobody changed it since (paperwork added later stays)
+      const patch = {}; Object.keys(e.changed || {}).forEach(k => { if (k === 'trail' || k === 'claim') return; const c = e.changed[k]; if (same(od.data[k] === undefined ? null : od.data[k], c.after)) patch[k] = c.before; });
+      Object.assign(patch, { status: 'open', claim: 'k' + IC.uid(), trail: IC.trailAdd(od.data.trail, 'reopened', s, { note: 'Undone in Claude' }) });
+      if (patch.dateReceived === undefined) patch.dateReceived = null;
+      const writes = [orderPatchWrite('invOrders/' + e.order, patch, od.updateTime, s.byId)], stockRows = [], kept = [];
+      ids.forEach(id => { const d = docs[id]; if (!d) return; const more = {};
+        if (e.srcAfter && e.srcAfter[id] !== undefined) { if (same(d.data.sources, e.srcAfter[id])) more.sources = e.srcBefore[id]; else kept.push(d.data.name || id); }
+        if (!R.stock[id] && !Object.keys(more).length) return;
+        const r = stockWrite(d, R.stock[id] || 0, more, s.byId); writes.push(r.w); if (R.stock[id]) stockRows.push({ supply: d.data.name || id, takenBack: -R.stock[id], onHand: r.from + ' → ' + r.to }); });
+      writes.push(...invLogWrites(R.log, s.byId));
+      let boNote = '';
+      if (e.backorder) { const bd = await store.get('invOrders/' + e.backorder);
+        if (bd && bd.data.status === 'open' && (!e.backorderUpdateTime || bd.updateTime === e.backorderUpdateTime)) writes.push(orderPatchWrite('invOrders/' + e.backorder, { status: 'voided', dateVoided: s.at, voidedBy: s.by, voidedById: s.byId, trail: IC.trailAdd(bd.data.trail, 'voided', s, { note: 'Undone in Claude' }) }, bd.updateTime, s.byId));
+        else if (bd) boNote = 'The backorder it made was changed since, so it was left as it is.'; }
+      const settings = await store.get('invState/settings');
+      if (settings && settings.data.alertsOn === true) writes.push({ path: 'invAlerts/a' + randId(10), data: Object.assign(IC.clean(IC.orderEventAlert('reopened', Object.assign({}, order, { status: 'open' }), now(), s.by)), { upBy: s.byId }), exists: false, serverTime: ['up'] });
+      writes.push(invRev(s.byId));
+      try { await invCommit(writes); } catch (x) { if (x.stale) return RSTALE; throw x; }
+      const what = 'Undid: ' + e.what + '. The order is open again; its stock and dollars are taken back' + (e.backorder && !boNote ? ' and the backorder is voided' : '') + '.';
+      await invLog(user, nreq, { kind: 'undo-receive', what, order: e.order, undoOf: req });
+      return { request: nreq, undoes: req, done: what, status: 'done', stock: stockRows, note: [boNote, kept.length ? 'Prices remembered on ' + kept.join(', ') + ' were changed since and were left.' : ''].filter(Boolean).join(' ') || undefined };
+    }
+    return { error: 'That change cannot be undone here.' };
+  }
   tool('timeclock_today', 'NLO Time Clock: who has clocked in today and their last punch (read only).', {}, [], async () => {
     const [p, people] = await Promise.all([store.since('tcPunch', 'at', startOfDayMs(cfg.tz, now())), roster()]), name = sid => (people.find(x => x.sid === sid) || {}).name || 'Unknown';
     const by = {}; p.map(d => d.data).sort((a, b) => a.at - b.at).forEach(x => { (by[x.sid] = by[x.sid] || []).push(x); });
@@ -497,6 +985,28 @@ export function makeApp(cfg, store, opts = {}) {
       followUps: (act.followUps || []).filter(m), resolvedLast30Days: (act.resolvedLast30Days || []).filter(m) });
   });
 
+  /* ----- AISA: the office manual, read live from AISA's worker (read only) ----- */
+  const aisa = async (route, body) => {
+    if (!cfg.aisaKey) return { error: 'The AISA manual is not connected yet: AISA_KB_KEY is not set on NLO Connect (run deploy.sh, then add the same key to the AISA worker as KB_READ_KEY).' };
+    let r;
+    try { r = await fetchFn(cfg.aisaUrl + route, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-KB-Key': cfg.aisaKey }, body: JSON.stringify(body || {}) }); }
+    catch (e) { return { error: 'Could not reach AISA: ' + ((e && e.message) || e) }; }
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (r.status === 401) return { error: 'AISA refused the key: the AISA worker\'s KB_READ_KEY must match NLO Connect\'s AISA_KB_KEY.' };
+    if (!j || (r.status === 404 && j.error && !j.sections && !j.kb)) return { error: 'AISA does not have the read-only manual routes yet: paste the new aisa-worker.js (2.9.1 or later) into Cloudflare.' };
+    if (!r.ok && !(j && (j.sections || j.choices))) return { error: (j && j.error) || ('AISA answered ' + r.status) };
+    return j;
+  };
+  tool('kb_search', 'Search the NLO office manual (the AISA knowledge base the staff use, read live, so always the current version) for how the office does things: A/R and collections steps, payment plans, insurance, scheduling, front desk and clinical protocols, SOPs, policies, fees, phone scripts. Returns the manual\'s own passages with their section names, plus the manual version. Quote or follow the passages and name the section; if lowConfidence is true, say the manual may not cover it. Read only.', {
+    query: S('What to look up, in plain words (up to 500 characters)')
+  }, ['query'], async a => {
+    const q = String(a.query || '').trim(); if (!q) return { error: 'Say what to look up.' };
+    return aisa('/kb-search', { query: q.slice(0, 500) });
+  });
+  tool('kb_section', 'Read a whole section of the NLO office manual (AISA knowledge base, live) when a search passage is not enough. With no section, lists the manual\'s sections. Section by number ("14"), name ("Collections Protocol") or sub-section name. Long sections come in pages: pass nextOffset as offset for the next page. Read only.', {
+    section: S('Section number or name (optional; leave out to list sections)'), offset: { type: 'integer', minimum: 0, description: 'Where to continue a long section (nextOffset from the last page)' }
+  }, [], async a => aisa('/kb-section', { section: String(a.section || '').trim(), offset: a.offset || 0 }));
+
   /* ----- MCP over Streamable HTTP (JSON responses) ----- */
   const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
   async function rpc(m, user) {
@@ -505,7 +1015,7 @@ export function makeApp(cfg, store, opts = {}) {
     if (m.id === undefined) return null; // a notification
     if (m.method === 'initialize') return ok({ protocolVersion: VERSIONS.includes(m.params && m.params.protocolVersion) ? m.params.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: 'nlo-connect', version: '1.0.0' },
-      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (names and roles), the Staff Meeting Hub, the Office Calendar and NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity). Patients are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Changes go into NLO Cases when it is open on an office computer.' });
+      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (roles, start dates, colors, his notes about each person; adding a note), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history without notes, and staff activity), Month-End Numbers (the month-end report the staff meeting\'s KPI tiles come from), Cadence (the office\'s recurring checklists: who is behind, which lists were missed or certified late, per person and period; cadence_overview first), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Virtual Tech (the aligner setup app on the lab PC): when Dr. A says "check <patient>", read vt_check and answer in one short summary - the setup is ready, or what is off and the exact correction you suggest. Before vt_change (or undoing one), tell Dr. A the exact teeth and amounts and wait for his yes; vt_change never makes models or exports. Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Month-End: read it with month_end; to fill or correct boxes, call month_end_fill without confirmed first, show Dr. A the month and each box with its old and new value, and only after his yes call it again with confirmed: true (a month marked complete is never changed). The Staff Meeting Hub\'s tiles follow the month\'s totals by themselves. Cadence: to give lists to someone, take them away, change a duty\'s holder or mark someone out, call cadence_assign, cadence_duty or cadence_mark_out without confirmed first, show Dr. A exactly what will change (person, lists, date, who has them now and after), and only after his yes call it again with confirmed: true. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: T.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })) });
     if (m.method === 'tools/call') {

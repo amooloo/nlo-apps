@@ -28,12 +28,40 @@ delivery for this patient … you're not gonna do anything that is like irrevers
   and HR entries aren't shown at all. Before a change, the entry's whole earlier copy goes into the sealed log; the change
   only goes in if nobody edited the entry since it was read; `undo_change` puts the earlier copy back (and leaves it alone
   if someone edited it again since). An entry Claude added is taken off in the Office Calendar itself.
+- **Month-End Numbers: read, and fill only with Dr. A's yes.** One month at a time, only the app's own boxes (each TC's
+  new-patient outcomes and starts; production and collections; patients at month end; accounts). `month_end_fill` first
+  shows each box with its old and new value and saves nothing; it saves only when called again with `confirmed: true`
+  after his yes, only if nobody changed the month since Claude read it, never a month marked complete. The totals are
+  worked out exactly as the app does (the tests compare them with `month-end.html`), so the Staff Meeting Hub's KPI tiles
+  follow by themselves. Each section's "filled by" line says "Dr. A via Claude". The whole earlier copy goes into the
+  sealed log and `undo_change` puts it back. Practice totals only: no patient names.
 - **No deletes.** Its Google role can read, add and update Firestore documents, with no delete permission at all, and
   there are no delete tools. (Google can't limit the update permission to one collection, so the code does: the only
-  update it makes is to an Office Calendar entry.)
+  updates it makes are to an Office Calendar entry, NLO Inventory's cart and orders as below, and a Month-End month.)
 - **Staff Hub: names and roles only**, from the roster copy Staff Hub keeps in `nlo-cases` (`hubRoster/live`). HR records
   and candidates stay in `nlo-staff-hub`, which NLO Connect can't reach.
-- **Read only:** Inventory, Time Clock, Staff Hub's roster and the Staff Meeting Hub (action items, decisions, meetings).
+- **NLO Inventory: the cart and placing orders** (Amir, 14 Dec 2026: "Need you to be able to add to the cart and send
+  emails for the ones I approve (place the order) and then move them ordered."). Done the way the app's own buttons do it
+  (`invcart.mjs` is ported from `nlo-inventory-src`, and the tests run the app's own code beside it): `cart_add` and
+  `cart_change` as Dr. A (his adds carry his OK); `order_email` writes the vendor's email word for word as the app's Email
+  button does, and sends nothing; Claude shows Dr. A the whole email and sends it from his Gmail only on his yes to it;
+  `mark_ordered` then does what "It's ordered" does: the lines leave the cart and become one open order, stamped as ordered
+  by Dr. A, in one step with the change counter the alert script watches (and the "ordered" alert email when alerts are on).
+  Every one needs `confirmed: true` after his yes, is logged sealed, and `undo_change` takes it back (an order is voided and
+  its lines go back in the cart). Stock counts, vendors and prices stay with the app.
+- **NLO Inventory: receiving** (Amir, 15 Dec 2026: "can you work on being able to move orders to received through your
+  connector?"). `inventory_orders` now lists each open order's lines (qty, what it adds to stock, the price the Receive
+  dialog would show). `mark_received` does what the app's Receive does, as Dr. A, in one Firestore commit: the order is
+  received (stamped Dr. A, now), stock goes up by what came (a case of 10 adds 10 boxes), the dollars go in the activity log
+  (receipt, shipping, tax: the budget reads them), the price paid is remembered on the supply for that vendor, a line that
+  came short leaves a backorder for the rest, and the "received" alert goes out when alerts are on. Lines left out came as
+  ordered. `count: false` is "Mark received, don't count". Only with `confirmed: true` after Dr. A's yes; logged sealed;
+  `undo_change` reopens it as "Reopen (undo the receive)" does (stock and dollars taken back from the log entries) and
+  voids the backorder it made if nobody touched it. The tests run the app's own `receiveOrder` and `planReopen` beside it.
+- **Read only:** Time Clock, Staff Hub's roster, the Staff Meeting Hub (action items, decisions, meetings) and
+  Onboarding (training plans and progress, `onbPeople`, `onbMods`, `onbTracks`, `onbState/settings`; new hires as first
+  name and last initial; quiz answers, sign-off notes, feedback and the paperwork in Staff Hub are never read). Amir, 14 Dec
+  2026: "include the onboarding … give me a summary of what needs to be done for that day."
 - The Office Calendar and the Staff Meeting Hub work here once each is moved onto the NLO Cases system (its Admin
   settings → "Move to the NLO Cases system"). Until then their data is in the older `nlo-inventory` database, outside this
   project, and the tools say so instead of reading it.
@@ -45,11 +73,24 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `cases_overview` | Open cases by kind and stage; deliveries in 7 days; dates passed with the case open; not shipped yet |
 | `find_cases`, `upcoming`, `case_details` | Look cases up |
 | `change_case`, `change_status`, `undo_change`, `recent_changes` | The case changes above |
-| `inventory_low_stock`, `inventory_search`, `inventory_orders` | NLO Inventory |
+| `inventory_low_stock`, `inventory_search`, `inventory_orders`, `inventory_cart` | NLO Inventory (read) |
+| `cart_add`, `cart_change`, `order_email`, `mark_ordered`, `mark_received` | NLO Inventory's cart, placing an order and receiving it (`undo_change` and `recent_changes` cover these too) |
 | `timeclock_today` | Who clocked in today |
 | `staff_list` | Staff names and roles (Staff Hub) |
 | `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub |
-| `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too) |
+| `month_end`, `month_end_fill` | Month-End Numbers: a month (or a year) with its totals, the boxes still empty and where each is in Edge, and the Staff Meeting Hub tiles it fills; fill boxes with Dr. A's yes |
+| `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too); `calendar_list` also lists birthdays, holidays, who is out and admin days (read only) |
+| `cadence_overview`, `cadence_lists`, `cadence_setup` | Cadence, read only (once moved onto the NLO Cases system): for a period, each person's lists due, certified on time, certified late and not done (who is behind), the lists missed most, today's past-due lists and lists nobody has, Cadence's own 30-day score; the lists themselves; checklists, duties and holders, and who is out on Cadence's board vs. the Office Calendar |
+| `cadence_assign`, `cadence_duty`, `cadence_mark_out` | Cadence changes, each only with Dr. A's yes (called first without `confirmed`, they change nothing and show who gets which lists on which day): give a day's lists to someone or take them off (back to the team); make someone a duty's holder for the quarter; mark someone out on Cadence's board and take that day's open lists off them. One commit each, with Cadence's activity log; never a delete (`undo_change` and `recent_changes` cover these too) |
+| `kb_search`, `kb_section` | The AISA office manual, read live from the AISA worker (read only): search it, or read a whole section |
+| `onboarding_today` | Onboarding: for each new hire in training, what's due today (or a given date) with the items left, what's behind, what waits for a trainer's sign-off, what they finished that day and what's due the next office day |
+| `onboarding_progress` | Onboarding: each new hire's plan, trainer, training day, percent done and modules behind; with a name, every module on the plan |
+
+**The AISA manual.** `kb_search` and `kb_section` ask the AISA worker (`/kb-search`, `/kb-section`, worker 2.9.1+) with a
+read-only key, so Claude always reads the same manual version the staff's AISA answers from; nothing is copied. The key
+lives in Secret Manager as `nlo-connect-aisa-key` (made by `deploy.sh`) and in the worker as the secret `KB_READ_KEY`.
+To turn it on: paste the new `aisa-worker.js` into Cloudflare and deploy, add `KB_READ_KEY` there (`deploy.sh` prints the
+command that shows the key), and run `./deploy.sh` again. Until both are done the two tools say what is missing.
 
 ## Turning it on (Dr. A, about 15 minutes, once)
 

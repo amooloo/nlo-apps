@@ -199,7 +199,7 @@ service cloud.firestore {
     // public key (meta/rptKey: only the owner sets it); members can write and remove those copies but never read them back.
     // The outcome of a change Dr. A asked for (cxr) is sealed the same way, written once by the office app that applied it.
     match /meta/rptKey {
-      allow get: if isMember();
+      allow get: if isMember() || isLabBot();
       allow list: if false;
       allow create, update: if isOwner() && request.resource.data.keys().hasOnly(['pub', 'kid', 'at'])
         && request.resource.data.pub is map && request.resource.data.kid is string && request.resource.data.kid.size() <= 40;
@@ -222,6 +222,49 @@ service cloud.firestore {
       allow get: if isMember();
       allow list, update: if false;
       allow create: if isMember() && id.matches('^c[0-9a-f]{32}$') && okSealedToConnect();
+      allow delete: if isOwner();
+    }
+
+    // ---------- Virtual Tech checks for Claude (14 Dec 2026) ----------
+    // Amir, 14 Dec 2026: "I'll tell you, hey, I check this setup and then get an answer ... your setup is ready. Here's a
+    // summary of it, and I can check it and then either approve it or make" changes. NLO VT Bridge on the lab PC (the lab
+    // PC's robot login) runs Virtual Tech's own checker on each changed case and leaves the result sealed to NLO Connect
+    // (vtRpt); it publishes its own public key (vtLab/lab). A change Dr. A approves in Claude is queued by NLO Connect itself
+    // (vtq, sealed to the lab PC's key; NLO Connect writes with its own Google service account, not through these rules) and the
+    // bridge answers once (vtr, sealed to NLO Connect). No one reads these back through the apps; only NLO Connect opens them.
+    function isLabBot() { return isBot() && request.auth.token.email.matches('^labbot[.][a-z0-9]+@.*$'); }
+    function okSealedFromLab(max) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['kid', 'epk', 'iv', 'ct', 'at'])
+        && d.kid is string && d.kid.size() <= 40
+        && d.epk is map && d.epk.keys().hasOnly(['kty', 'crv', 'x', 'y'])
+        && d.iv is string && d.iv.size() <= 24 && d.ct is string && d.ct.size() <= max
+        && d.at == request.time;
+    }
+    match /vtLab/{id} {
+      allow get, list: if false;
+      allow create, update: if isLabBot() && id == 'lab'
+        && request.resource.data.keys().hasOnly(['pub', 'kid', 'ver', 'pc', 'cases', 'err', 'at']) && 'pub' in request.resource.data
+        && okPub(request.resource.data) && request.resource.data.kid is string && request.resource.data.kid.size() <= 40
+        && request.resource.data.ver is string && request.resource.data.ver.size() <= 20
+        && request.resource.data.pc is string && request.resource.data.pc.size() <= 120
+        && request.resource.data.cases is int && request.resource.data.err is string && request.resource.data.err.size() <= 300
+        && request.resource.data.at == request.time;
+      allow delete: if isOwner();
+    }
+    match /vtRpt/{id} {
+      allow get, list: if false;
+      allow create, update: if isLabBot() && (id.matches('^v[0-9a-f]{24}$') || id == '_tool') && okSealedFromLab(900000);
+      allow delete: if isLabBot() || isOwner();
+    }
+    match /vtq/{id} {
+      allow get, list: if isLabBot();
+      allow create, update: if false;
+      allow delete: if isLabBot() || isOwner();
+    }
+    match /vtr/{id} {
+      allow get, list, update: if false;
+      allow create: if isLabBot() && id.matches('^q[0-9a-f]{32}$') && okSealedFromLab(400000);
       allow delete: if isOwner();
     }
 
@@ -1918,6 +1961,36 @@ service cloud.firestore {
         && request.resource.data.get('people', {}) is map && request.resource.data.get('people', {}).size() <= 200
         && request.resource.data.get('dates', {}) is map && request.resource.data.get('dates', {}).size() <= 200;
       allow delete: if false;
+    }
+
+    // Staff Hub's copy for NLO Connect, and notes Claude adds (15 Dec 2026). Amir: "there's a lot more information on Staff Hub
+    // that you should know" (role, start date, color, his notes) and "if I tell you ... add this to their note ... just add it to
+    // their notes". hubRpt/digest: written only by Dr. A's Staff Hub, sealed to NLO Connect's own key (meta/rptKey); nobody reads
+    // it back in a browser. hubKey/pub: the public half of Staff Hub's own key (its private half stays in Staff Hub's encrypted
+    // record). hubReq: a note NLO Connect sealed to that key (written on the server, never by a browser); Dr. A's Staff Hub reads
+    // it, adds it as a new note and removes it. Nothing here is patient data.
+    match /hubRpt/{id} {
+      allow read: if false;
+      allow create, update: if isOwner() && id == 'digest'
+        && request.resource.data.keys().hasOnly(['kid', 'epk', 'iv', 'ct', 'at'])
+        && request.resource.data.kid is string && request.resource.data.kid.size() <= 40
+        && request.resource.data.epk is map && request.resource.data.epk.keys().hasOnly(['kty', 'crv', 'x', 'y'])
+        && request.resource.data.iv is string && request.resource.data.iv.size() <= 24
+        && request.resource.data.ct is string && request.resource.data.ct.size() <= 1000000
+        && request.resource.data.at == request.time;
+      allow delete: if false;
+    }
+    match /hubKey/{id} {
+      allow get: if isOwner();
+      allow list: if false;
+      allow create, update: if isOwner() && id == 'pub'
+        && request.resource.data.keys().hasOnly(['pub', 'kid', 'at']) && 'pub' in request.resource.data && okPub(request.resource.data)
+        && request.resource.data.kid is string && request.resource.data.kid.size() <= 40 && request.resource.data.at == request.time;
+      allow delete: if false;
+    }
+    match /hubReq/{id} {
+      allow get, list, delete: if isOwner();
+      allow create, update: if false;
     }
 
     // =====================================================================

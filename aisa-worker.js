@@ -1,5 +1,5 @@
 // ====================================================================
-// AISA Worker — v2.4 (2026-09-27) — ACCURACY + SPEED UPDATE
+// AISA Worker — v2.9.0 (2026-11-13) — see the version notes below (the v2.4 rewrite of 2026-09-27 is the base)
 // Deployed as the Cloudflare Worker "aisa-worker". This file in the
 // nlo-apps repo is the master copy: edit here, then paste into the
 // Cloudflare editor (or wrangler deploy). Bindings: AI, VECTORIZE
@@ -97,12 +97,31 @@
 //      a name, chart #, date, note or picture, and anything date-, phone- or ID-shaped is scrubbed here anyway.
 //      Out: {ok, summary, findings[], check[]}. Nothing is cached or stored; only counts are logged. Counts toward the
 //      per-minute limit and the daily cap like a question. Deploy this BEFORE using the button in the X-Ray Reader.
+// v2.9.0 (13 Nov 2026, worker review items 1-3):
+//   a. BARE CODE NUMBERS: "312?" or "what does 708 do" now gets the same exact lookup as "code 312" — but only when the
+//      number is a real appointment code (the code list is read from the manual's own "Name | Code: ### | Class: X"
+//      rows, once per index generation) and it isn't a price, a length or part of a phone number.
+//   b. APPOINTMENT CODE LIST: when a question is about codes, booking or scheduling (or names a code), the complete
+//      list (code, name, class) goes into the prompt after the office map, so "list every 300-series code" can be
+//      answered in full. Other questions don't carry it.
+//   c. FOLLOW-UPS: the previous question is blended into the search only when the new one leans on it (short, or
+//      "what about…", "it", "that step"…). A question that stands on its own is searched on its own; if that search
+//      is weak, the blended search is tried and kept only when it scores better. Logged as "blend".
+//   No change to the index or the chunker — no retrain needed. The answer cache is keyed by worker version, so
+//   answers written under 2.8.0 are not reused.
+// v2.9.1 (14 Dec 2026, Claude for Dr. A): NEW ROUTES POST /kb-search and POST /kb-section, read-only and keyed.
+//      They let NLO Connect (Dr. A's Claude connector) read the same live manual AISA answers from, so Claude's
+//      answers follow the current protocols with no copy to keep up to date. Header X-KB-Key must match the
+//      secret KB_READ_KEY (or the admin key). /kb-search {query} → the passages AISA's own search picks (no
+//      Gemini call, not counted toward the daily cap). /kb-section {section?, offset?} → the list of sections,
+//      or one section's text in pages of ~30,000 characters. Only lengths and timings are logged, never the query.
+//      Set KB_READ_KEY in Settings → Variables and Secrets before these work; until then they answer 503.
 // Earlier history: v2.3 (KB version visibility), v2.2 (follow-up-aware
 // search, /health), v2.1 (/purge-stale, polite deletes, CORS exact
 // match), v2.0 (streaming, answer cache).
 // ====================================================================
 
-const WORKER_VERSION = '2.8.0';
+const WORKER_VERSION = '2.9.1';
 
 // ---------- Model (fallback — the live choice is saved from the portal) ----------
 const MODEL = 'gemini-3.8-flash';
@@ -157,6 +176,7 @@ let USAGE = { day: '', count: 0, ts: 0 };
 let LIVE = { kv: null, ts: 0, model: MODEL, thinking: THINKING_LEVEL, updatedAt: null };
 let MAP_CACHE = { kv: null, ts: 0, val: null };
 let VOCAB = { key: '', words: null, byLen: null };
+let CODES = { key: '', map: null, text: '' };
 
 export default {
   async fetch(request, env, ctx) {
@@ -187,6 +207,16 @@ export default {
       // NLO X-Ray Reader's "AI summary": one tracing's numbers → a paragraph for the chart (public like /ask; never stored or logged)
       if (path === '/ceph-summary' && request.method === 'POST') {
         return await handleCephSummary(request, env, ctx, origin);
+      }
+
+      // ---------- Read-only manual access for NLO Connect (X-KB-Key header) ----------
+      if ((path === '/kb-search' || path === '/kb-section') && request.method === 'POST') {
+        const auth = checkKbKey(request, env);
+        if (auth === 'unset') return jsonResponse({ error: 'KB_READ_KEY is not set on this worker yet.' }, 503, origin);
+        if (!auth) return jsonResponse({ error: 'Unauthorized: send the KB read key in the X-KB-Key header.' }, 401, origin);
+        if (rateLimit(request)) return jsonResponse({ error: 'Too many requests, please wait a moment.' }, 429, origin);
+        if ((parseInt(request.headers.get('Content-Length') || '0', 10) || 0) > 20000) return jsonResponse({ error: 'Request too large' }, 413, origin);
+        return path === '/kb-search' ? await handleKbSearch(request, env, ctx, origin) : await handleKbSection(request, env, ctx, origin);
       }
 
       // ---------- Admin (X-Admin-Key header only) ----------
@@ -267,8 +297,8 @@ async function handleAsk(request, env, ctx, origin, stream) {
     lowConfidence: r.lowConfidence, topScore: round3(r.topScore), topVec: round3(r.topVec), exact: r.exactTokens,
     top: r.chosen.slice(0, 5).map(c => ({ s: round3(c.rr), v: round3(c.vs), p: c.path.slice(0, 90) })),
     spelling: r.fixes ? { fixes: r.fixes.map(f => f.from + '→' + f.to), used: !!r.spellFixed, firstScore: round3(r.firstScore) } : undefined,
-    choicesUI: reqJson.choices === true,
-    ms: { retrieval: tRetrieved - t0, embed: r.ms.embed, vector: r.ms.vector, rerank: r.ms.rerank, retry: r.ms.retry }
+    choicesUI: reqJson.choices === true, blend: r.blend, codeList: /=== APPOINTMENT CODE LIST/.test(geminiBody.system_instruction.parts[0].text),
+    ms: { retrieval: tRetrieved - t0, embed: r.ms.embed, vector: r.ms.vector, rerank: r.ms.rerank, retry: r.ms.retry, blend: r.ms.blend }
   };
 
   if (!stream) {
@@ -335,7 +365,23 @@ function validateAsk(reqJson) {
 // ====================================================================
 async function retrieve(reqJson, env) {
   const { question, history } = reqJson;
-  const out = await retrieveOnce(question, buildSearchQuery(question, history), env);
+  // Follow-ups: blend the previous question into the search only when this one leans on it.
+  // A question that stands on its own is searched on its own, so a change of topic mid-chat
+  // isn't pulled back toward the last topic. If that search is weak, try the blended one and
+  // keep it only when it scores better (same test as the spelling retry).
+  const blended = buildSearchQuery(question, history);
+  let useBlend = blended !== question && leansOnPrevious(question);
+  let out = await retrieveOnce(question, useBlend ? blended : question, env);
+  out.blend = blended === question ? 'none' : (useBlend ? 'yes' : 'no');
+  if (blended !== question && !useBlend && !out.degraded && out.topScore < TYPO_RETRY_BELOW && !out.exactTokens.length) {
+    const tb = Date.now();
+    const alt = await retrieveOnce(question, blended, env);
+    const altBetter = !alt.degraded && (
+      (alt.topScore >= out.topScore + 0.1 && alt.topScore >= LOW_CONF_SCORE) ||
+      (out.lowConfidence && !alt.lowConfidence && alt.topVec >= out.topVec + 0.03));
+    if (altBetter) { alt.blend = 'fallback'; useBlend = true; out = alt; } else out.blend = 'tried';
+    out.ms.blend = Date.now() - tb;
+  }
   if (out.degraded || out.mode !== 'v2' || out.topScore >= TYPO_RETRY_BELOW) return out;
 
   // Weak search: the question may be misspelled ("adjusmtnet"). The search
@@ -350,7 +396,7 @@ async function retrieve(reqJson, env) {
     fix = vocab ? spellFix(question, vocab) : null;
   } catch (e) { console.error('Spelling check failed:', e && e.message); }
   if (!fix || !fix.fixes.length) return out;
-  const again = await retrieveOnce(fix.text, buildSearchQuery(fix.text, history), env);
+  const again = await retrieveOnce(fix.text, useBlend ? buildSearchQuery(fix.text, history) : fix.text, env);
   // Better = a clearly higher rerank score, or (like the "nothing found" test)
   // it turns a weak search into a confident one on the vector score — the
   // reranker under-scores tables such as the vacation accrual table.
@@ -358,6 +404,8 @@ async function retrieve(reqJson, env) {
     (again.topScore >= out.topScore + 0.1 && again.topScore >= LOW_CONF_SCORE) ||
     (out.lowConfidence && !again.lowConfidence && again.topVec >= out.topVec + 0.03));
   const pick = better ? again : out;
+  pick.blend = out.blend;
+  if (out.ms.blend != null) pick.ms.blend = out.ms.blend;
   pick.fixes = fix.fixes;
   pick.firstScore = out.topScore;
   if (better) pick.spellFixed = fix.text;
@@ -397,8 +445,10 @@ async function retrieveOnce(question, searchQuery, env) {
   if (pool.length < 8) pool = all;
   pool = pool.slice(0, RERANK_POOL);
 
-  // Exact-code matches (SOP IDs, appointment codes, letter names, CDT codes, quoted phrases)
-  const tokens = exactTokens(question);
+  // Exact-code matches (SOP IDs, appointment codes — with or without the word "code" —, letter names, CDT codes, quoted phrases)
+  let codes = null;
+  try { codes = idx.mode === 'v2' ? await getCodeList(env, idx) : null; } catch (e) { console.error('Code list failed:', e && e.message); }
+  const tokens = exactTokens(question, codes && codes.map);
   out.exactTokens = tokens.map(x => x.label);
   const exactHits = [];
   if (tokens.length && Object.keys(idx.labels).length) {
@@ -490,6 +540,79 @@ function buildSearchQuery(question, history) {
   return (question + '\n(Context from previous question: ' + prev + ')').slice(0, 1500);
 }
 
+// Does this question need the previous one to make sense? ("what about step 3?", "and for aligners?", "how long is it?")
+function leansOnPrevious(question) {
+  const q = String(question || '').trim();
+  if (!q) return false;
+  if (q.split(/\s+/).length <= 3) return true;
+  if (/^(and|also|or|but|so|then|what about|how about|what if|why|how come|same)\b/i.test(q)) return true;
+  return /\b(it|its|it's|that|this|those|these|they|them|their|there|same|above|previous|earlier|instead|else|another|again|the (first|second|third|last|next) (one|step|option))\b|\bstep \d+\b/i.test(q);
+}
+
+// ---------- Appointment codes (read from the manual's own code rows, once per index generation) ----------
+// Rows look like "NAW (1-2) Complex | Code: 601 | Class: J" (also "| Search: EXAM" and "| Status: Start Needed").
+const CODE_ROW_RE = /^\s*(.+?)\s+\|\s+Code:\s*(\d{3}[A-Z]{0,4})\s+\|\s+((?:Class|Search|Status):.+?)\s*$/;
+async function getCodeList(env, idx) {
+  const labels = Object.keys(idx.labels || {});
+  const key = labels.map(l => l + ':' + idx.labels[l].gen).join('|');
+  if (!key) return null;
+  if (CODES.key === key) return CODES.map ? CODES : null;
+  const map = new Map();
+  for (const label of labels) {
+    const store = await getChunkStore(env, label, idx.labels[label].gen);
+    if (!store) continue;
+    for (const text of store) {
+      if (text.indexOf('| Code:') === -1) continue;
+      for (const line of text.split('\n')) {
+        const m = line.match(CODE_ROW_RE);
+        if (!m) continue;
+        const e = map.get(m[2]) || { name: m[1].trim().slice(0, 110), tags: [] };
+        for (const part of m[3].split(/\s+\|\s+/)) {
+          const kv = part.match(/^(Class|Search|Status):\s*(.+)$/);
+          const tag = kv ? kv[1].toLowerCase() + ' ' + kv[2].trim().slice(0, 60) : '';
+          if (tag && !e.tags.includes(tag)) e.tags.push(tag);
+        }
+        map.set(m[2], e);
+      }
+    }
+  }
+  if (map.size < 20) { CODES = { key, map: null, text: '' }; return null; }  // not a manual with a code table
+  const text = [...map.keys()].sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || (a < b ? -1 : 1))
+    .map(c => c + ' — ' + map.get(c).name + ' [' + map.get(c).tags.join('; ') + ']').join('\n');
+  CODES = { key, map, text };
+  return CODES;
+}
+
+// A 3-digit number in a question that is a real appointment code — and not a price, a length, a count or a phone number.
+function bareCodes(question, codeMap) {
+  const out = [];
+  if (!codeMap) return out;
+  const q = String(question || '');
+  for (const m of q.matchAll(/(?<![\w$.#\/-])(\d{3}[A-Za-z]{0,4})(?![\w\/-]|\.\d)/g)) {
+    const code = m[1].toUpperCase();
+    if (!codeMap.has(code)) continue;
+    const after = q.slice(m.index + m[1].length, m.index + m[1].length + 14);
+    if (/^\s*(%|mm\b|µm|um\b|oz\b|g\b|ml\b|min|hrs?\b|hours?\b|days?\b|weeks?\b|months?\b|years?\b|dollars?\b|bucks\b|°|degrees?\b|swings?\b|turns?\b|patients?\b|people\b|times\b)/i.test(after)) continue;
+    if (/^[\s.)-]*\d{3}\b/.test(after)) continue;   // "352 332 7466"
+    if (!out.includes(code)) out.push(code);
+  }
+  return out;
+}
+
+// Is this question about appointment codes, booking or scheduling? (decides whether the full code list goes in the prompt)
+function wantsCodeList(reqJson, r, codeMap) {
+  if (r && Array.isArray(r.exactTokens) && r.exactTokens.some(t => /^Code /.test(t))) return true;
+  let text = String(reqJson.question || '');
+  if (leansOnPrevious(text) && Array.isArray(reqJson.history)) {
+    for (let i = reqJson.history.length - 1; i >= 0; i--) {
+      const t = reqJson.history[i];
+      if (t && t.role === 'user' && Array.isArray(t.parts)) { text += ' ' + t.parts.map(p => String((p && p.text) || '')).join(' ').slice(0, 600); break; }
+    }
+  }
+  if (/\b(codes?|series|procedure codes?|appointment (types?|codes?)|appt (types?|codes?)|book(s|ed|ing)?|schedul\w*|reschedul\w*)\b/i.test(text)) return true;
+  return bareCodes(text, codeMap).length > 0;
+}
+
 // ---------- Spelling (built from the manual itself, once per index generation) ----------
 async function getVocab(env, idx) {
   const labels = Object.keys(idx.labels || {});
@@ -576,15 +699,19 @@ function splitChoices(answer) {
   return { text: s.slice(0, i).trim(), choices };
 }
 
-function exactTokens(question) {
+function exactTokens(question, codeMap) {
   const q = String(question || '');
   const out = [];
-  const add = (label, re) => { if (!out.some(x => x.label === label)) out.push({ label, re }); };
+  const add = (label, re, prefer) => { if (!out.some(x => x.label === label)) out.push({ label, re, prefer }); };
+  // For an appointment code, the chunk with the code's own row ("… | Code: 312 | …") or definition ("312 = …") comes first.
+  const codePrefer = (c) => new RegExp('(\\|\\s*Code:\\s*' + c + '\\s*\\||\\b' + c + '\\s*=)', 'i');
   for (const m of q.matchAll(/\bSOP[-\s]?([A-Z]{2,5})[-\s]?(\d{1,3})([A-Z]?)\b/gi)) {
     const id = ('SOP-' + m[1] + '-' + m[2].padStart(3, '0') + m[3]).toUpperCase();
     add(id, new RegExp('\\b' + id + '\\b', 'i'));
   }
-  for (const m of q.matchAll(/\bcode\s*#?\s*(\d{3})\b/gi)) add('Code ' + m[1], new RegExp('\\b(code:?\\s*#?\\s*' + m[1] + '|' + m[1] + '\\s*=)', 'i'));
+  for (const m of q.matchAll(/\bcode\s*#?\s*(\d{3})\b/gi)) add('Code ' + m[1], new RegExp('\\b(code:?\\s*#?\\s*' + m[1] + '|' + m[1] + '\\s*=)', 'i'), codePrefer(m[1]));
+  // The same lookup without the word "code" ("312?", "what does 708 do") when the number is a real appointment code.
+  for (const code of bareCodes(q, codeMap)) add('Code ' + code, new RegExp('\\b(code:?\\s*#?\\s*' + code + '\\b|' + code + '\\s*=)', 'i'), codePrefer(code));
   for (const m of q.matchAll(/\b(FC|SC|AC|TC)\s*-?\s*#\s*(\d{1,2})\b/gi)) add(m[1].toUpperCase() + '- #' + m[2], new RegExp('\\b' + m[1] + '\\s*-\\s*#\\s*' + m[2] + '\\b', 'i'));
   for (const m of q.matchAll(/\bD\d{4}\b/g)) add(m[0], new RegExp('\\b' + m[0] + '\\b'));
   for (const m of q.matchAll(/["“]([^"”]{4,60})["”]/g)) add('"' + m[1] + '"', new RegExp(m[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
@@ -598,15 +725,15 @@ async function lexicalSearch(env, idx, tokens) {
     const store = await getChunkStore(env, label, rec.gen);
     if (!store) continue;
     for (const tok of tokens) {
-      const inPath = [], inBody = [];
+      const inPath = [], preferred = [], inBody = [];
       for (let i = 0; i < store.length; i++) {
         const text = store[i];
         if (!tok.re.test(text)) continue;
         const nl = text.indexOf('\n');
-        (tok.re.test(nl > 0 ? text.slice(0, nl) : '') ? inPath : inBody).push(i);
+        (tok.re.test(nl > 0 ? text.slice(0, nl) : '') ? inPath : (tok.prefer && tok.prefer.test(text)) ? preferred : inBody).push(i);
         if (inPath.length >= 4) break;
       }
-      const pick = inPath.length ? inPath.slice(0, 3) : inBody.slice(0, 3);
+      const pick = inPath.length ? inPath.slice(0, 3) : preferred.concat(inBody).slice(0, 3);
       for (const i of pick) hits.push({ id: vecId(label, rec.gen, i), text: store[i] });
     }
   }
@@ -660,6 +787,15 @@ async function buildGeminiBody(reqJson, env, r, thinking) {
   const mapBlock = (officeMap && officeMap.text)
     ? `\n=== OFFICE MAP (automatic overview of the whole manual, rebuilt on every upload) ===\n${officeMap.text.trim()}\n`
     : '';
+
+  // The complete appointment-code list, only for questions about codes, booking or scheduling.
+  let codeBlock = '';
+  try {
+    const codes = env.KNOWLEDGE_KV ? await getCodeList(env, await getIndexState(env)) : null;
+    if (codes && codes.text && wantsCodeList(reqJson, r, codes.map)) {
+      codeBlock = `\n=== APPOINTMENT CODE LIST (complete; copied from the manual's own code rows at upload: code — name [scheduling class / exam search / status it sets]) ===\nThis list is part of the manual. Use it to say what a code is, to find the code for a visit, and to list EVERY code in a series or of a kind. For appointment lengths, steps, and when to use which code, rely on the excerpts.\n${codes.text}\n`;
+    }
+  } catch (e) { console.error('Code list for prompt failed:', e && e.message); }
 
   let knowledge = '';
   r.chosen.forEach((c, k) => { knowledge += `\n--- Excerpt ${k + 1} ---\n${c.text.trim()}\n`; });
@@ -760,7 +896,7 @@ ${clarifyRule}
 3. CHAT HISTORY: You have access to the recent conversation. Use it to stay in context.
 
 4. GROUNDING — THESE RULES COME BEFORE EVERYTHING ELSE ABOUT CONTENT:
-   a. Office-specific facts — names, phone numbers, emails, addresses, fees, codes, appointment lengths, products and brands, materials, machine settings, protocol steps, timings and counts (turns, swings, weeks, seconds) — must come ONLY from the knowledge base excerpts or the OFFICE MAP below. Never fill a gap with a "typical" value.
+   a. Office-specific facts — names, phone numbers, emails, addresses, fees, codes, appointment lengths, products and brands, materials, machine settings, protocol steps, timings and counts (turns, swings, weeks, seconds) — must come ONLY from the knowledge base excerpts, the OFFICE MAP or the APPOINTMENT CODE LIST below (when it is shown). Never fill a gap with a "typical" value.
    b. NEVER invent contact details. Give a name, phone number, email or address only if it appears in the excerpts. If it is not there, say you don't have it on file and suggest checking with Sarah or Dr. Akhavan.
    c. NEVER say or imply that the office uses a product, brand, device, material or technique unless the excerpts say so. General dental knowledge must be labeled as general ("In general, ..."), never phrased as "we use" or "our office".
    d. General orthodontic knowledge is fine for definitions and background (the FOUNDATIONAL category), clearly labeled as general.
@@ -783,7 +919,7 @@ ${clarifyRule}
    - For DOCUMENTS: Use a regular Markdown link: [View: Document title](URL)
 
 7. PRIVACY: Do not ask for or repeat patient names or other patient identifiers. If a question includes them, answer the general question without repeating the identifiers.
-${mapBlock}${searchNote}
+${mapBlock}${codeBlock}${searchNote}
 === KNOWLEDGE BASE EXCERPTS (most relevant first) ===
 ${knowledge}`;
 
@@ -1157,6 +1293,7 @@ async function getChunkStore(env, label, gen) {
 async function warmCaches(env) {
   const idx = await getIndexState(env);
   for (const label of Object.keys(idx.labels)) await getChunkStore(env, label, idx.labels[label].gen);
+  if (idx.mode === 'v2') await getCodeList(env, idx);
 }
 
 function locateId(id, idx) {
@@ -1502,6 +1639,23 @@ function checkAdmin(request, env) {
   const authKey = request.headers.get('X-Admin-Key') || '';
   const storedKey = env['ADMIN-KEY'] || env['ADMIN_KEY'];
   return !!storedKey && !!authKey && authKey === storedKey;
+}
+
+// Constant-time-ish compare for the KB read key (also accepts the admin key).
+function safeEq(a, b) {
+  a = String(a || ''); b = String(b || '');
+  if (!a || !b || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function checkKbKey(request, env) {
+  const sent = request.headers.get('X-KB-Key') || '';
+  const kbKey = env.KB_READ_KEY || env['KB-READ-KEY'] || '';
+  const adminKey = env['ADMIN-KEY'] || env['ADMIN_KEY'] || '';
+  if (!kbKey && !adminKey) return 'unset';
+  if (!sent) return kbKey ? false : 'unset';
+  return safeEq(sent, kbKey) || safeEq(sent, adminKey);
 }
 
 function rateLimit(request) {
@@ -2126,7 +2280,7 @@ const CEPH_MAX_CALLS = 14;
 const CEPH_SYSTEM = `You write the cephalometric summary of ONE lateral ceph for an orthodontist's chart. You are given the numbers of the tracing as JSON: the measurements with their norms and how many standard deviations each is from its norm ("sd_off"), the calls the tracing software already made (skeletal class, vertical pattern, facial thirds, incisors to the forehead, jaws, incisors, lips, growth stage), the patient's age in years and sex when known, notes about the tracing, and sometimes "change": the same measurements on this patient's earlier x-ray ("before") with the months between the two.
 
 WHAT TO WRITE
-- "summary": one paragraph of 70 to 170 words in plain clinical English, as an orthodontist would dictate it for the chart. Order: age and sex if given; skeletal front-to-back relationship (class, with the jaw or jaws responsible when the numbers show it); vertical pattern; incisors; soft tissue (lips, facial thirds, incisors to the forehead) when there is something to say; growth stage (CVM) and what it means for growth still to come, when given. If "change" is given, end with one or two sentences on what changed since the earlier x-ray and over how many months.
+- "summary": one paragraph of 70 to 140 words in plain clinical English, as an orthodontist would dictate it for the chart. Order: age and sex if given; skeletal front-to-back relationship (class, with the jaw or jaws responsible when the numbers show it); vertical pattern; incisors; soft tissue (lips, facial thirds, incisors to the forehead) when there is something to say; growth stage (CVM) and what it means for growth still to come, when given. If "change" is given, end with one or two sentences on what changed since the earlier x-ray and over how many months.
 - "findings": 3 to 6 short lines, the most notable first: the things furthest from their norms or that matter most for the diagnosis. Each line names the measurement and its value. Do not list things that are within norms unless nearly everything is.
 - "check": 0 to 3 short lines for the doctor to look at: two measures that disagree (for example ANB and Wits calling different classes), a value so far from its norm that a landmark may be misplaced (about 4 SD or more), or a note about the tracing that limits the reading (vertebrae not checked, no pixel size, tracing not confirmed yet). Empty when there is nothing.
 
@@ -2134,7 +2288,6 @@ RULES
 - Use ONLY the numbers in the data. Quote a value exactly as given, with its unit. Never calculate a new figure except a simple difference between a "before" and a "now" value. Never invent a measurement, a norm, a stage or a finding that is not in the data.
 - Keep the software's calls: if it says Class II, write Class II; if it says "Borderline", say it is borderline and why. You may explain a call from the numbers, not overrule it.
 - Describe; do not prescribe. No treatment plan, no appliance, no extraction or surgery advice, no prognosis. The doctor decides.
-- If an "Andrews' Six Elements" call is given, add one or two sentences reporting it as distances from Andrews' goals, exactly as given (for example "the maxilla is 4.1 mm behind GALL and the mandible 8.3 mm behind its goal; pogonion is 2.5 mm behind Will's plane"), and say whether the incisors were first set upright or taken as traced. These are distances, not surgical movements: never write them as an amount to advance, set back, impact or reduce.
 - If a note says the growth stage is only a guess, say so wherever you mention it. If millimetre values are missing, do not mention them.
 - Do not use a name, a date, or any identifying detail; none is given and none is wanted. Refer to "the patient".
 - Use the measurement names as given (SNA, ANB, Wits, FMA, IMPA, U1 to SN, E-line …). No markdown, no bullet marks, no headings.
@@ -2217,4 +2370,123 @@ async function handleCephSummary(request, env, ctx, origin) {
   if (!out.summary) return jsonResponse({ ok: false, error: 'The AI sent back nothing. Try again.' }, 502, origin);
   logEvent(ctx, { evt: 'ceph', ok: true, ...stats, words: out.summary.split(' ').length, findings: out.findings.length, checks: out.check.length, model: live.model, ms: Date.now() - t0 });
   return jsonResponse({ ok: true, summary: out.summary, findings: out.findings, check: out.check }, 200, origin);
+}
+
+// ====================================================================
+// READ-ONLY MANUAL ACCESS (/kb-search, /kb-section) for NLO Connect
+// ====================================================================
+function kbBody(text) {
+  return String(text || '').replace(/^\[[^\]\n]{1,300}\]\s*/, '').trim();
+}
+function kbTop(path) {
+  return String(path || '').split(' › ')[0].trim();
+}
+async function kbMeta(env) {
+  let v = null;
+  try { v = await getKbVersion(env); } catch (e) {}
+  return { version: (v && v.version) || null, lastUpdated: (v && v.lastUpdated) || null, trainedAt: (v && v.trainedAt) || null };
+}
+
+async function handleKbSearch(request, env, ctx, origin) {
+  const t0 = Date.now();
+  let body;
+  try { body = await request.json(); } catch (e) { return jsonResponse({ error: 'Invalid JSON body' }, 400, origin); }
+  const query = String((body && body.query) || '').replace(/\s+/g, ' ').trim();
+  if (!query) return jsonResponse({ error: 'Send {"query": "..."}.' }, 400, origin);
+  if (query.length > 500) return jsonResponse({ error: 'Query is over 500 characters.' }, 400, origin);
+  const r = await retrieve({ question: query, history: [] }, env);
+  const excerpts = (r.chosen || []).map(c => ({
+    section: c.path || pathOf(c.text) || '',
+    text: kbBody(c.text),
+    score: typeof c.rr === 'number' ? Math.round(c.rr * 1000) / 1000 : null,
+    exact: !!c.exact,
+    followsPrevious: !!c.neighbor
+  })).filter(e => e.text);
+  logEvent(ctx, { ev: 'kb_search', qlen: query.length, n: excerpts.length, top: r.topScore, low: !!r.lowConfidence, ms: Date.now() - t0 });
+  return jsonResponse({
+    kb: await kbMeta(env), worker: WORKER_VERSION,
+    lowConfidence: !!r.lowConfidence, degraded: !!r.degraded, spellFixed: r.spellFixed || null,
+    sources: r.sources || [], excerpts
+  }, 200, origin);
+}
+
+// All chunks of the live index, in manual order: [{path, text}]
+async function kbAllChunks(env) {
+  const idx = await getIndexState(env);
+  const out = [];
+  for (const label of idx.fileIndex) {
+    const rec = idx.labels[label];
+    if (!rec) continue;
+    const arr = await getChunkStore(env, label, rec.gen);
+    if (!Array.isArray(arr)) continue;
+    for (const t of arr) out.push({ label, path: pathOf(t), text: t });
+  }
+  return out;
+}
+
+function kbSectionMatches(want, top) {
+  const w = String(want || '').trim().toLowerCase().replace(/^§\s*/, '').replace(/^section\s+/, '');
+  if (!w) return false;
+  const t = top.toLowerCase();
+  const num = t.match(/^section\s+([0-9]+[a-z]?)\b/);
+  if (/^[0-9]+[a-z]?$/.test(w)) return !!num && num[1] === w;
+  return t.includes(w);
+}
+
+async function handleKbSection(request, env, ctx, origin) {
+  const t0 = Date.now();
+  let body;
+  try { body = await request.json(); } catch (e) { body = {}; }
+  const want = String((body && body.section) || '').trim().slice(0, 200);
+  const offset = Math.max(0, parseInt((body && body.offset) || 0, 10) || 0);
+  const all = await kbAllChunks(env);
+  if (!all.length) return jsonResponse({ error: 'The manual is not indexed on this worker.' }, 503, origin);
+  const meta = await kbMeta(env);
+
+  // Ordered list of top-level sections with chunk counts.
+  const order = []; const counts = {};
+  for (const c of all) {
+    const top = kbTop(c.path) || '(untitled)';
+    if (!(top in counts)) { counts[top] = 0; order.push(top); }
+    counts[top]++;
+  }
+  if (!want) {
+    logEvent(ctx, { ev: 'kb_section_list', n: order.length, ms: Date.now() - t0 });
+    return jsonResponse({ kb: meta, worker: WORKER_VERSION, sections: order.map(s => ({ section: s, parts: counts[s] })) }, 200, origin);
+  }
+  let hits = order.filter(s => kbSectionMatches(want, s));
+  if (!hits.length) {
+    // Fall back to sub-sections (e.g. an SOP name inside a section)
+    const sub = [];
+    for (const c of all) if (c.path && c.path.toLowerCase().includes(want.toLowerCase()) && !sub.includes(c.path)) sub.push(c.path);
+    if (sub.length === 1) hits = sub;
+    else if (sub.length > 1) {
+      const tops = [...new Set(sub.map(kbTop))];
+      if (tops.length === 1) hits = [sub[0]];
+      else return jsonResponse({ kb: meta, worker: WORKER_VERSION, ambiguous: true, error: 'More than one part of the manual matches. Pick one.', choices: sub.slice(0, 25) }, 200, origin);
+    }
+  }
+  if (!hits.length) return jsonResponse({ kb: meta, worker: WORKER_VERSION, error: 'No section matches "' + want + '".', sections: order }, 404, origin);
+  if (hits.length > 1) return jsonResponse({ kb: meta, worker: WORKER_VERSION, ambiguous: true, error: 'More than one section matches. Pick one.', choices: hits }, 200, origin);
+  const target = hits[0];
+  const isTop = order.includes(target);
+  const parts = all.filter(c => isTop ? kbTop(c.path) === target : c.path === target);
+
+  // Join chunk bodies, dropping a first paragraph that repeats the end of the one before (chunk overlap).
+  let text = ''; let prevLast = '';
+  let lastSub = '';
+  for (const c of parts) {
+    let b = kbBody(c.text);
+    const paras = b.split(/\n{2,}/);
+    if (prevLast && paras.length > 1 && paras[0].trim() === prevLast) paras.shift();
+    prevLast = paras.length ? paras[paras.length - 1].trim() : '';
+    b = paras.join('\n\n');
+    if (c.path && c.path !== lastSub && c.path !== target) { text += (text ? '\n\n' : '') + '## ' + c.path; lastSub = c.path; }
+    text += (text ? '\n\n' : '') + b;
+  }
+  const PAGE = 30000;
+  const page = text.slice(offset, offset + PAGE);
+  const next = offset + PAGE < text.length ? offset + PAGE : null;
+  logEvent(ctx, { ev: 'kb_section', len: page.length, total: text.length, ms: Date.now() - t0 });
+  return jsonResponse({ kb: meta, worker: WORKER_VERSION, section: target, offset, totalChars: text.length, nextOffset: next, text: page }, 200, origin);
 }
