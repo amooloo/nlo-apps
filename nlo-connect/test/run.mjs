@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { newKeyPair, importPrivJwk, sealJSONTo, openJSONFrom, s256, randId, TE, TD } from '../lib.mjs';
-import { makeApp } from '../server.mjs';
+import { makeApp, todayIn } from '../server.mjs';
 import * as IC from '../invcart.mjs';
 import * as MEX from '../monthend.mjs';
 const here = new URL('.', import.meta.url).pathname, repo = here + '../../';
@@ -401,8 +401,36 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
     assert.equal((await tool('ar_accounts', { q: 'maria' })).accounts[0].history, undefined);
     const ac = await tool('ar_activity', { who: 'sarah' }); assert.equal(ac.weeks[0].people.length, 1); assert.equal(ac.weeks[0].people[0].calls, 12); assert.equal(ac.followUps[0].lateOver7Days, 40);
     assert.ok(!(await call('tools/list', {})).tools.some(t => /^ar_/.test(t.name) && t.annotations && t.annotations.readOnlyHint === false));
+    assert.match((await tool('ar_activity_detail')).error, /older summary/);
   } finally { Date.now = realNow; }
   ok('NLO A/R: trends over time, account step history (no notes) and staff activity');
+}
+{ // NLO A/R v3: each logged step with its account and note
+  const arCore = fs.readFileSync(repo + 'nlo-ar-src/src/core.js', 'utf8');
+  const actx = vm.createContext({ crypto: webcrypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array, JSON, String, Response, Blob, CompressionStream, DecompressionStream });
+  vm.runInContext('const TE = new TextEncoder(), TD = new TextDecoder();\n' + arCore.slice(arCore.indexOf('function b64(buf)'), arCore.indexOf('function recoveryCodeNorm')) + '\nthis.Crypto = Crypto; this.gzip = gzip;', actx);
+  const t = todayIn('America/New_York', Date.now() + 120000), back = n => new Date(new Date(t + 'T12:00:00Z').getTime() - n * 86400000).toISOString().slice(0, 10);
+  const st = (on, who, type, patient, note, x) => Object.assign({ at: on + 'T15:05:00.000Z', on, who, what: type === 'call' ? 'Left a voicemail' : type === 'resolved' ? 'Resolved — paid' : 'Note', type, patient, rp: patient, kind: 'patient', record: 'past due' }, note ? { note } : {}, x || {});
+  const body = { v: 3, app: 'nlo-ar', asOf: back(2), today: t, logDays: 90, accounts: [{ patient: 'Maria G.', rp: 'Carlos L.', kind: 'patient', pastDue: 600, steps: 1,
+      history: [{ on: back(1), what: 'Left a voicemail', who: 'Sarah', note: 'Dad says Friday' }] }],
+    log: [st(t, 'Sarah', 'resolved', 'Jane D.', 'Paid in full at the desk', { outcome: 'Paid', amount: 420 }), st(back(1), 'Sarah', 'call', 'Maria G.', 'Dad says Friday'),
+      st(back(3), 'Dr. A', 'note', 'Tom N.', 'Waive the late fee'), st(back(5), 'Sarah', 'call', 'Ann L.'), st(back(20), 'Sarah', 'call', 'Old A.', 'old')], at: new Date().toISOString() };
+  const box = await actx.Crypto.sealTo(kp.pub, await actx.gzip(TE.encode(JSON.stringify(body))), 'arRpt:digest');
+  db.set('arRpt/digest', { kid: 'k1', epk: box.epk, iv: box.iv, ct: box.ct, asOf: body.asOf, at: Date.now() });
+  const realNow = Date.now; Date.now = () => realNow() + 240000;
+  try {
+    const d = await tool('ar_activity_detail');
+    assert.equal(d.from, back(6)); assert.equal(d.to, t); assert.equal(d.count, 4); assert.deepEqual(d.steps.map(x => x.patient), ['Jane D.', 'Maria G.', 'Tom N.', 'Ann L.']);
+    assert.equal(d.steps[0].note, 'Paid in full at the desk'); assert.equal(d.steps[0].amount, 420); assert.equal(d.steps[0].outcome, 'Paid'); assert.equal(d.steps[0].time, '10:05 AM'); assert.equal(d.steps[3].note, undefined);
+    assert.deepEqual(d.people.find(p => p.who === 'Sarah'), { who: 'Sarah', steps: 3, accounts: 3, withNote: 2 });
+    const s1 = await tool('ar_activity_detail', { who: 'sarah', withNote: true }); assert.deepEqual(s1.steps.map(x => x.patient), ['Jane D.', 'Maria G.']);
+    assert.equal((await tool('ar_activity_detail', { q: 'tom', type: 'note' })).steps[0].note, 'Waive the late fee');
+    assert.equal((await tool('ar_activity_detail', { from: back(30) })).count, 5);
+    assert.match((await tool('ar_activity_detail', { from: t, to: back(3) })).error, /after/); assert.match((await tool('ar_activity_detail', { from: '12/1' })).error, /YYYY-MM-DD/);
+    assert.equal((await tool('ar_account_history', { q: 'maria' })).accounts[0].history[0].note, 'Dad says Friday');
+    const tl = (await call('tools/list', {})).tools.find(x => x.name === 'ar_activity_detail'); assert.equal(tl.annotations.readOnlyHint, true);
+  } finally { Date.now = realNow; }
+  ok('NLO A/R: each logged step with its account (first name and last initial) and note, by date, person, account and kind; read only');
 }
 {
   assert.match((await tool('kb_search', { query: 'collections' })).error, /not connected yet/);

@@ -911,6 +911,30 @@ const cfg = A.arCfg({});
     ok(bad2, 'and only as theirs');
   }
 
+  section('A/R copy for NLO Connect: the steps with their notes (v3)');
+  {
+    const day = 86400000, now = Date.now();
+    const R = load(['core.js', 'edge.js', 'ar.js', 'rpt.js'], "const S = { items: [] };\nfunction shortName(sid) { return sid === 'u1' ? 'Sarah' : sid === 'own' ? 'Dr. A' : 'Someone'; }");
+    eq(R.arRptNote('Spoke w/ mom, call back at (352) 555-0101 or mom@example.com. Card 4111 1111 1111 1111. Promised $250 on 12/20/2026.', 500),
+      'Spoke w/ mom, call back at [phone] or [email]. Card [number]. Promised $250 on 12/20/2026.', 'a note keeps its words and amounts; phone, email and long numbers come out');
+    eq(R.arRptNote('  two\n lines  ', 500), 'two lines', 'a note is one line');
+    eq(R.arRptNote('x'.repeat(600), 500).length, 500, 'a long note is cut to 500 characters');
+    R.S.items.push({ name: 'Doe, Jane', rp: 'John Doe', src: 'pt', kind: 'pd', log: [
+      { at: now - 100 * day, by: 'u1', k: 'pt_vm', note: 'old one' },
+      { at: now - 3 * day, by: 'u1', k: 'pt_vm', note: 'Left VM for dad 352-555-0199' },
+      { at: now - 2 * day, by: 'u1', k: 'edgetask', note: 'Edge task text' },
+      { at: now - 1 * day, by: 'u1', k: 'done', outcome: 'paid', note: 'Paid in full', amt: 420 }] },
+      { locked: true }, { name: 'Smith, Tom', rp: 'Ins: Delta Dental', src: 'ins', kind: 'pd', log: [{ at: now - 2 * day, by: 'own', k: 'note', note: 'Asked Sarah to call Delta' }] });
+    const L = R.arRptLog();
+    eq(L.map(e => [e.who, e.type, e.patient, e.kind, e.note]), [['Sarah', 'resolved', 'Jane D.', 'patient', 'Paid in full'], ['Dr. A', 'note', 'Tom S.', 'insurance', 'Asked Sarah to call Delta'], ['Sarah', 'call', 'Jane D.', 'patient', 'Left VM for dad [phone]']],
+      'the 90-day log: newest first, who, kind of work, the account as first name and last initial, and the note; no Edge tasks, nothing older');
+    eq([L[0].outcome, L[0].amount, L[2].rp], ['Paid', 420, 'John D.'], 'a resolved step keeps its outcome and amount; the responsible party is shortened too');
+    eq(R.arRptStep({ at: now, by: 'u1', k: 'pt_vm', note: 'call 3525550101' }).note, 'call [phone]', 'an account\'s steps carry the note too');
+    const big = { log: Array.from({ length: 4000 }, () => ({ note: 'x'.repeat(500) })), accounts: [{ history: [{ note: 'y' }] }] };
+    const fit = R.arRptFit(big);
+    ok(JSON.stringify(fit).length <= 1500000 && fit.logCut && fit.accounts[0].history[0].note === undefined, 'a copy too big for the rules drops the account notes, then the oldest of the log');
+  }
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
