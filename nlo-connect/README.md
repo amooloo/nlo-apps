@@ -58,6 +58,10 @@ delivery for this patient … you're not gonna do anything that is like irrevers
   ordered. `count: false` is "Mark received, don't count". Only with `confirmed: true` after Dr. A's yes; logged sealed;
   `undo_change` reopens it as "Reopen (undo the receive)" does (stock and dollars taken back from the log entries) and
   voids the backorder it made if nobody touched it. The tests run the app's own `receiveOrder` and `planReopen` beside it.
+- **NLO A/R: read only, notes included** (Amir, 16 Dec 2026: "can you give yourself access so you can use those going
+  forward?"). Accounts are first name and last initial. From the A/R page's copy v3, each logged step carries the note as
+  written in A/R (up to 500 characters on the 90-day log, 300 on an account's last 20 steps) with phone numbers, email
+  addresses and long numbers taken out; a name typed into a note stays as typed. There are no A/R write tools.
 - **Read only:** Time Clock, Staff Hub's roster, the Staff Meeting Hub (action items, decisions, meetings) and
   Onboarding (training plans and progress, `onbPeople`, `onbMods`, `onbTracks`, `onbState/settings`; new hires as first
   name and last initial; quiz answers, sign-off notes, feedback and the paperwork in Staff Hub are never read). Amir, 14 Dec
@@ -79,6 +83,7 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `staff_list` | Staff names and roles (Staff Hub) |
 | `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub |
 | `month_end`, `month_end_fill` | Month-End Numbers: a month (or a year) with its totals, the boxes still empty and where each is in Edge, and the Staff Meeting Hub tiles it fills; fill boxes with Dr. A's yes |
+| `ar_overview`, `ar_accounts`, `ar_trends`, `ar_account_history`, `ar_activity`, `ar_activity_detail` | NLO A/R, read only, from the sealed copy an open A/R page writes (`arRpt/digest`, `../nlo-ar-src/src/rpt.js`): totals and goals, accounts, trends, each account's last 20 steps, who did the work, and (`ar_activity_detail`, A/R copy v3) every step of the last 90 days with its account and note |
 | `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too); `calendar_list` also lists birthdays, holidays, who is out and admin days (read only) |
 | `cadence_overview`, `cadence_lists`, `cadence_setup` | Cadence, read only (once moved onto the NLO Cases system): for a period, each person's lists due, certified on time, certified late and not done (who is behind), the lists missed most, today's past-due lists and lists nobody has, Cadence's own 30-day score; the lists themselves; checklists, duties and holders, and who is out on Cadence's board vs. the Office Calendar |
 | `cadence_assign`, `cadence_duty`, `cadence_mark_out` | Cadence changes, each only with Dr. A's yes (called first without `confirmed`, they change nothing and show who gets which lists on which day): give a day's lists to someone or take them off (back to the team); make someone a duty's holder for the quarter; mark someone out on Cadence's board and take that day's open lists off them. One commit each, with Cadence's activity log; never a delete (`undo_change` and `recent_changes` cover these too) |
@@ -117,6 +122,6 @@ changed and undone.
 
 - **Staff Hub's HR and candidate records** (its own project, `nlo-staff-hub`, sealed): not included.
 - **Apps still in `nlo-inventory`'s Realtime Database** (outside the covered project): once moved, as above.
-- **Leads, A/R, Time Off, IPR Tracker, Letters**: sealed like cases; each needs its own report copy first.
+- **Leads, Time Off, IPR Tracker, Letters**: sealed like cases; each needs its own report copy first.
 - **Vault**: never.
 - **Lab PC apps** (Tray Maker, TAD Guide, Virtual Tech): on the lab PC only, not reachable from the cloud.

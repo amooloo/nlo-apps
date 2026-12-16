@@ -6,7 +6,10 @@
    let people with A/R write it and nobody read it back in the browser. It's what a report needs and no more: the newest
    report's totals and goals, and for each account past due or in credit the patient's and responsible party's first name and
    last initial ("Jane D."), the amounts by age, Edge's status and days, the collections step, and the record's stage,
-   follow-up, who has it and the last thing done (as its label). No full names, chart #, phone, address, notes or Edge notes.
+   follow-up, who has it and the last thing done (as its label). No full names, chart #, phone, address or Edge notes.
+   Amir (16 Dec 2026, on a call): "can you give yourself access so you can use those going forward?" - the notes too. So from
+   v3 each step also carries its note as written in A/R (up to 500 characters on the 90-day log, 300 on an account's last 20
+   steps), with phone numbers, email addresses and long numbers taken out (arRptNote). Names typed into a note stay as typed.
    Written a little after a change (20 s), and at least hourly while A/R is open; nothing when NLO Connect isn't set up or the
    rules aren't live yet (the write is refused and the app stops trying until it's reopened). Read-only for NLO Connect:
    it can't change anything in A/R. ---------- */
@@ -57,8 +60,8 @@ function arRptBody() {
   });
   accts.sort((x, y) => (y.pastDue - x.pastDue) || (y.credit - x.credit));
   const recs = openItemsList();
-  return {
-    v: 2, app: 'nlo-ar', asOf: s(rep.asOf, 10), today: t, reports: (S.reports || []).filter(r => !r.locked).slice(0, 12).map(r => s(r.asOf, 10)),
+  return arRptFit({
+    v: 3, app: 'nlo-ar', asOf: s(rep.asOf, 10), today: t, reports: (S.reports || []).filter(r => !r.locked).slice(0, 12).map(r => s(r.asOf, 10)),
     cover: rep.cover ? { full: !!rep.cover.full, pastDue: !!rep.cover.pastDue, credit: !!rep.cover.credit, insurance: !!rep.cover.ins } : null,
     totals: sum ? {
       pastDue: { accounts: sum.pd.n, total: sum.pd.total, b0: sum.pd.b0, b31: sum.pd.b30, b61: sum.pd.b60, b91: sum.pd.b90,
@@ -69,14 +72,57 @@ function arRptBody() {
       book: sum.book ? { balance: sum.book.bal } : null, netDue: sum.netDue, monthEnd: sum.monthEnd || null
     } : null,
     goals: kp ? { patientDelinquency: goal(kp.pt), insuranceDelinquency: goal(kp.ins) } : null,
-    trend: arRptTrend(), activity: arRptActivity(recs),
+    trend: arRptTrend(), activity: arRptActivity(recs), log: arRptLog(), logDays: 90,
     work: { openRecords: recs.length, followUpsDueToday: recs.filter(it => it.follow && it.follow <= t).length, waitingOnDrA: recs.filter(it => it.drA).length },
     accounts: accts.slice(0, 1500), more: Math.max(0, accts.length - 1500), at: new Date().toISOString()
-  };
+  });
 }
-/* one logged step on an account: when, what (its label, never the note), who, and any amount */
+/* keep the sealed copy well under the rules' 1 MB: first drop the notes on each account's last 20 steps (the 90-day log keeps
+   them), then shorten the log from its oldest end */
+function arRptFit(b) {
+  const big = () => JSON.stringify(b).length > 1500000;
+  if (big()) (b.accounts || []).forEach(a => (a.history || []).forEach(e => { delete e.note; }));
+  while (big() && b.log && b.log.length > 50) { b.log = b.log.slice(0, Math.floor(b.log.length * 0.8)); b.logCut = true; }
+  return b;
+}
+/* a note as NLO Connect gets it: one line, phone numbers, email addresses and long numbers (card, account, chart) taken out */
+function arRptNote(t, n) {
+  let s = String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); if (!s) return '';
+  s = s.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+    .replace(/(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, '[phone]')
+    .replace(/\b\d(?:[\s-]?\d){7,}\b/g, '[number]');
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+}
+/* the kind of work a step is, as the This week card counts it */
+function arRptType(e) {
+  if (e.k === 'ladder' && own(LAD_BY, e.step)) { const st = LAD_BY[e.step]; return st.call ? 'call' : st.n ? 'letter' : 'text'; }
+  if (/^ins_/.test(e.k)) return 'insurance';
+  return ({ pt_vm: 'call', pt_noans: 'call', pt_spoke: 'call', pt_text: 'text', pt_email: 'letter', pt_letter: 'letter', done: 'resolved', note: 'note', reopen: 'reopened' })[e.k] || 'other';
+}
+/* every step logged on any A/R record in the last 90 days, newest first (Edge tasks brought in are not steps): when, who,
+   what (its label), the kind of work, the account (first name and last initial) and the note */
+function arRptLog() {
+  const t0 = Date.now() - 90 * 86400000, out = [];
+  (S.items || []).forEach(it => {
+    if (!it || it.locked) return;
+    (it.log || []).forEach(e => {
+      if (!e || !e.at || e.at < t0 || e.k === 'edgetask') return;
+      const o = { at: new Date(e.at).toISOString(), on: isoOf(new Date(e.at)), who: e.by ? String(shortName(e.by) || '').slice(0, 30) : '',
+        what: String(logLabel(e) || '').slice(0, 80), type: arRptType(e), patient: arShort(it.name).slice(0, 40), rp: arShort(rpName(it)).slice(0, 40),
+        kind: it.src === 'ins' ? 'insurance' : 'patient', record: it.kind === 'cr' ? 'credit' : 'past due' };
+      const nt = arRptNote(e.note, 500); if (nt) o.note = nt;
+      if (e.k === 'done') o.outcome = String(OUTCOMES[e.outcome] || e.outcome || '').slice(0, 40);
+      if (e.amt != null && isFinite(Number(e.amt))) o.amount = Math.round(Number(e.amt) * 100) / 100;
+      if (e.date) o.date = String(e.date).slice(0, 10);
+      out.push(o);
+    });
+  });
+  return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, 3000);
+}
+/* one logged step on an account: when, what (its label), who, any amount, and its note (v3) */
 function arRptStep(e) {
   const o = { on: e && e.at ? isoOf(new Date(e.at)) : '', what: String(logLabel(e) || '').slice(0, 80), who: e && e.by ? String(shortName(e.by) || '').slice(0, 30) : '' };
+  const nt = e ? arRptNote(e.note, 300) : ''; if (nt) o.note = nt;
   if (e && e.amt != null && isFinite(Number(e.amt))) o.amount = Math.round(Number(e.amt) * 100) / 100;
   if (e && e.date) o.date = String(e.date).slice(0, 10);
   return o;
