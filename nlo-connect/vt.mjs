@@ -6,6 +6,11 @@
 // checked in are at vtLab/lab. A correction Dr. A approves is queued here (vtq/{id}, sealed to the lab PC's key) and the bridge
 // runs it with checkcorrect.py's own commands (each backs up the case first), checks the case again and answers once
 // (vtr/{id}). Only plan numbers leave the lab PC: no scans, pictures or models. Patients are first name and last initial.
+// Second eye (16 Dec 2026, Amir: "I need the checker to be my second eye! build as much into it as possible"): the bridge also
+// runs nlo_vt_second_eye.py right after the checker (Class II / anchorage, tooth shape and segmentation, refinement teeth the
+// goals don't name, goals not done, and his other limits) and sends it as secondEye. Every case gets one verdict - problems,
+// needs a look, clean, or not checked - and a plan with no per-tooth numbers is "not checked", never clean. Its limits are
+// settings he changes with vt_second_eye_set (queued like a correction; never touches the plan).
 import { gunzipSync } from 'node:zlib';
 import { randId, openFrom, sealJSONTo } from './lib.mjs';
 
@@ -49,7 +54,18 @@ export function addVtTools({ tool, S, store, cfg, priv, now, logVt }) {
     walk(c, 0, ''); if (out.rulesBroken == null && n) out.rulesBroken = n;
     return out;
   }
-  const row = v => Object.assign({ patient: v.patient, case: v.case, checkedAt: v.checkedAt, planChangedAt: v.filesChangedAt, checkerRan: v.checkerOk }, headline(v.check));
+  // one verdict per case: problems / needs a look / clean / not checked - never clean without per-tooth numbers and the second eye
+  function verdict(v) {
+    const c = v.check && typeof v.check === 'object' ? v.check : null, se = v.secondEye && typeof v.secondEye === 'object' ? v.secondEye : null;
+    const teeth = !!(c && c.teeth && typeof c.teeth === 'object' && Object.values(c.teeth).some(m => m && typeof m === 'object' && Object.keys(m).length));
+    const own = c && Array.isArray(c.findings) ? c.findings : [];
+    if (!c) return { verdict: 'not checked', why: v.note ? 'the checker\'s full result was too big to send' : 'Virtual Tech\'s checker gave no result (Virtual Tech closed, or the checker failed)' };
+    if (!teeth) return { verdict: 'not checked', why: 'the checker sent no per-tooth numbers, so nothing per tooth was checked - not a clean plan' };
+    if (se && ['problems', 'needs a look', 'clean', 'not checked'].includes(se.verdict)) return { verdict: se.verdict, why: se.why, notChecked: Array.isArray(se.notChecked) && se.notChecked.length ? se.notChecked : undefined };
+    if (own.some(f => f && f.level === 'break')) return { verdict: 'problems', why: 'Virtual Tech\'s checker found rules broken (the second eye has not run on this case yet)' };
+    return { verdict: own.some(f => f && f.level === 'check') ? 'needs a look' : 'not checked', why: 'only Virtual Tech\'s own checker ran: the second eye (Class II / anchorage, tooth shape, refinement teeth, goals and the other limits) has not run on this case yet - ' + (se ? 'it failed: ' + (se.why || '') : 'update NLO VT Bridge on the lab PC') };
+  }
+  const row = v => Object.assign({ patient: v.patient, case: v.case, checkedAt: v.checkedAt, planChangedAt: v.filesChangedAt, checkerRan: v.checkerOk }, headline(v.check), { verdict: verdict(v).verdict });
   function match(list, q) {
     const s = String(q || '').trim().toLowerCase().replace(/\.$/, ''); if (!s) return list;
     if (/^v[0-9a-f]{24}$/.test(s)) return list.filter(v => v.case === s);
@@ -64,13 +80,14 @@ export function addVtTools({ tool, S, store, cfg, priv, now, logVt }) {
     return Object.assign(labState(l), { count: list.length, cases: list.slice(0, 100).map(row) });
   });
 
-  tool('vt_check', 'Virtual Tech: the latest check of one case\'s plan, done on the lab PC by Virtual Tech\'s own checker (tools\\checkcorrect.py) every time the plan changes - every rule it checks, what is broken, and the plan\'s numbers (per-tooth movements, IPR, overjet and overbite, stages, Bolton) as the checker reports them. Use it when Dr. A says "check <patient>": answer with one short summary (ready, or what is off and the correction you suggest), from this result only. Read only; nothing on the lab PC is run or changed.', {
+  tool('vt_check', 'Virtual Tech: the latest check of one case\'s plan, done on the lab PC every time the plan changes by Virtual Tech\'s own checker (tools\\checkcorrect.py) and then the second eye (secondEye: Class II / anchorage with the case\'s Class, elastics and distalization by side; tooth shape and segmentation; teeth a refinement\'s goals don\'t name; goals not done; second molars, intrusion, extrusion, rotation, overbite, overjet, arch IPR, U1-SN / IMPA, upper expansion, aligner count) - every finding, every rule that could not be checked and why, the settings it used, and the plan\'s numbers. Use it when Dr. A says "check <patient>": answer with one short summary that starts from verdict (problems, needs a look, clean, or not checked) and gives what is off and the correction you suggest, from this result only. Never call a plan ready unless verdict is clean; when verdict is not checked, say so and why; name the rules listed in notChecked. Read only; nothing on the lab PC is run or changed.', {
     patient: S('The patient, e.g. "Jarrette" or "Jarrette T.", or the case key from vt_cases') }, ['patient'], async a => {
     const l = await lab(); const list = match(await all(), a.patient);
     if (list.length === 0) return Object.assign(labState(l), { error: 'No checked Virtual Tech case for "' + a.patient + '". A new case is checked within a few minutes of its plan being run in Virtual Tech, while the lab PC is on.' });
     if (list.length > 1) return Object.assign(labState(l), { error: 'More than one case matches; say which.', matches: list.map(row) });
-    const v = list[0];
-    return Object.assign(labState(l), { patient: v.patient, case: v.case, planChangedAt: v.filesChangedAt, checkedAt: v.checkedAt, checkerRan: v.checkerOk, checkerExit: v.checkerExit,
+    const v = list[0], vd = verdict(v);
+    return Object.assign(labState(l), { patient: v.patient, case: v.case, planChangedAt: v.filesChangedAt, checkedAt: v.checkedAt, verdict: vd.verdict, verdictWhy: vd.why, notChecked: vd.notChecked,
+      secondEye: v.secondEye || undefined, checkerRan: v.checkerOk, checkerExit: v.checkerExit,
       headline: headline(v.check), check: v.check, checkText: v.checkText || undefined, checkerErrors: v.checkerErrors || undefined, note: v.note || undefined, caseSettings: v.caseSettings });
   });
 
@@ -115,6 +132,27 @@ export function addVtTools({ tool, S, store, cfg, priv, now, logVt }) {
     return queue(user, list[0], a.changes.map(tidyOp));
   }, true);
 
+  // the second eye's settings: the case's Class, elastics and distalization by side, and every limit (each with a default)
+  const SE_NAME = /^[a-z][a-z0-9_]{1,40}$/;
+  tool('vt_second_eye_set', 'Virtual Tech second eye: change its settings on the lab PC - for one case (scope case: its Class by side, class_right / class_left = auto, I, II or III; elastics_right / elastics_left and distalize_right / distalize_left = true or false; or any limit for this case only) or for every case (scope all: the limits, e.g. lower_back_forward_mm, refine_back_mm, overjet_max_mm). null puts a setting back to its default. vt_check shows every setting and its value now in secondEye.settings (and secondEye.caseOnly for the case). It never touches the plan: the case is checked again with the new settings. ONLY after Dr. A has said yes to these exact settings in the conversation, with confirmed: true. To take a change back, set the old values again (vt_change_status shows them).', {
+    scope: { type: 'string', enum: ['case', 'all'] }, patient: S('For scope case: the patient or the case key from vt_check'),
+    set: { type: 'object', description: 'Setting name -> new value (number, true/false, auto/I/II/III, or null for the default)', additionalProperties: { type: ['number', 'boolean', 'string', 'null'] } },
+    confirmed: { type: 'boolean' } }, ['scope', 'set', 'confirmed'], async (a, user) => {
+    if (a.confirmed !== true) return { error: 'Tell Dr. A exactly which settings will change (old and new value, and for which case or for every case), wait for his yes, then call again with confirmed: true.' };
+    const st = a.set; if (!st || typeof st !== 'object' || Array.isArray(st) || !Object.keys(st).length || Object.keys(st).length > 20) return { error: 'Give one to 20 settings.' };
+    for (const k of Object.keys(st)) { const x = st[k];
+      if (!SE_NAME.test(k)) return { error: '"' + k + '" is not a setting name.' };
+      if (!(x === null || typeof x === 'boolean' || (typeof x === 'number' && isFinite(x)) || (typeof x === 'string' && /^(auto|I|II|III)$/.test(x)))) return { error: k + ' must be a number, true or false, auto/I/II/III, or null.' }; }
+    if (a.scope === 'all') {
+      if (Object.keys(st).some(k => /^(class|elastics|distalize)_/.test(k))) return { error: 'The Class, elastics and distalization are set for one case (scope case).' };
+      return queue(user, { case: '', patient: 'all cases' }, [{ op: 'second-eye', scope: 'all', set: st }]);
+    }
+    if (a.scope !== 'case') return { error: 'scope is case or all.' };
+    const list = match(await all(), a.patient || '');
+    if (!a.patient || list.length !== 1) return { error: !a.patient ? 'Say which patient.' : list.length ? 'More than one case matches; use the case key.' : 'No checked Virtual Tech case for "' + a.patient + '".', matches: list.map(row) };
+    return queue(user, list[0], [{ op: 'second-eye', scope: 'case', set: st }]);
+  }, true);
+
   async function result(id) {
     const d = await store.get('vtr/' + id); if (!d) return null;
     try { return JSON.parse(gunzipSync(Buffer.from(await openFrom(await priv(), d.data, 'vtr:' + id))).toString('utf8')); } catch (e) { return null; }
@@ -125,7 +163,9 @@ export function addVtTools({ tool, S, store, cfg, priv, now, logVt }) {
     if (!r) { const q = await store.get('vtq/' + id), l = await lab();
       return { request: id, patient: e.patient, changes: e.ops, sentAt: e.at, status: q ? (l && l.minutesAgo <= STALE_MIN ? 'waiting for the lab PC (it checks every 20 seconds)' : 'waiting: the lab PC is offline') : 'running on the lab PC' }; }
     return { request: id, patient: e.patient, changes: e.ops, sentAt: e.at, doneAt: r.at, status: r.ok ? 'done' : 'not done', why: r.ok ? undefined : (WHY[r.why] || (r.note || 'a step failed')) + (r.note && WHY[r.why] ? ' (' + r.note + ')' : ''),
-      steps: (r.steps || []).map(s => ({ change: s.op, ok: s.ok, output: s.out })), notRun: r.notRun || undefined, planNow: r.after ? Object.assign({ checkerRan: r.after.checkerOk }, headline(r.after.check), { check: r.after.check, checkText: r.after.checkText || undefined }) : undefined };
+      steps: (r.steps || []).map(s => ({ change: s.op, ok: s.ok, output: s.out, before: s.before })), notRun: r.notRun || undefined,
+      planNow: r.after ? Object.assign({ checkerRan: r.after.checkerOk }, r.after.check ? headline(r.after.check) : {}, { check: r.after.check, checkText: r.after.checkText || undefined, secondEye: r.after.secondEye || undefined },
+        r.after.secondEye ? { verdict: r.after.secondEye.verdict } : {}) : undefined };
   }
   tool('vt_change_status', 'Virtual Tech: whether a change sent with vt_change (or its undo) was made on the lab PC, what each step printed, and the plan\'s new check.', { request: S('The request id vt_change returned') }, ['request'], async a => {
     const id = String(a.request || ''); if (!/^q[0-9a-f]{32}$/.test(id)) return { error: 'Not a Virtual Tech request id.' };
@@ -138,6 +178,7 @@ export function addVtTools({ tool, S, store, cfg, priv, now, logVt }) {
     async row(id, e) { const s = await status(id, e); return { request: id, at: e.at, app: 'Virtual Tech', patient: e.patient, change: e.ops, undoOf: e.undoOf || undefined, status: s.status, why: s.why }; },
     async undo(user, id, e) {
       if (e.undoOf) return { error: 'That was already an undo; to change the plan again, send a new correction.' };
+      if ((e.ops || []).some(o => o && o.op === 'second-eye')) return { error: 'That was a second-eye settings change, not a plan change: set the old values again with vt_second_eye_set (vt_change_status shows them under before).' };
       const r = await result(id); if (!r) return { error: 'That change has not run on the lab PC yet, so there is nothing to undo.' };
       const done = (r.steps || []).filter(s => s.ok).length; if (!done) return { error: 'None of that change went in, so there is nothing to undo.' };
       const list = await all(), v = list.find(x => x.case === e.case); if (!v) return { error: 'The case is no longer in Virtual Tech.' };

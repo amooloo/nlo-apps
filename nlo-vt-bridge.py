@@ -23,14 +23,24 @@ Team & security -> Lab PC). That login can only write its own sealed reports and
 Set up once, signed in as the Laboratory user, in PowerShell:
     python nlo-vt-bridge.py --install
 Other switches: --selftest (checks the encryption and the checker here, sends nothing), --dryrun (shows what it would
-send), --once (one pass, then stop), --uninstall.
+send), --once (one pass, then stop), --stop (stops the running one), --uninstall.
 Python 3.8+ standard library only; nothing to install.
+
+Second eye (v1.1, 16 Dec 2026): right after the checker it runs nlo_vt_second_eye.py (kept next to this file) on the
+checker's numbers - Class II / anchorage, tooth shape and segmentation, refinement teeth the goals don't name, goals not
+done, and Dr. A's other limits - and sends its findings with the checker's. A rule with no numbers to work on says "not
+checked", never clean. Its limits are settings he changes from Claude (a queued "second-eye" change), kept in this
+folder in second-eye.json; it never writes in the case's folder.
 """
 import argparse, base64, ctypes, gzip, hashlib, hmac, json, os, re, secrets, shutil, subprocess, sys, time, traceback
 import urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try: import nlo_vt_second_eye as SE
+except Exception as _e: SE = None; SE_ERR = str(_e)
+else: SE_ERR = ''
 
-VER = '1.0'
+VER = '1.1'
 PROJECT = 'nlo-cases'
 REFERER = 'https://amooloo.github.io/nlo-apps/nlo-cases.html'
 POLL_S = 20             # how often it looks for approved changes
@@ -548,7 +558,56 @@ class Bridge:
                 'checkerOk': res['code'] == 0, 'checkerExit': res['code'], 'check': sc.tree(res['json'], cap=1200) if res['json'] is not None else None,
                 'checkText': sc.s(res['text'], 20000) if res['text'] else '', 'checkerErrors': sc.s(res['err'], 3000) if res['err'].strip() else '',
                 'caseSettings': info, 'pc': os.environ.get('COMPUTERNAME', ''), 'ver': VER}
+        body['secondEye'] = sc.tree(self.second_eye(folder, key, res), cap=1500)
         return key, body
+    # --- the second eye (nlo_vt_second_eye.py): its settings, kept here in second-eye.json, never in the case folder
+    def se_file(self): return os.path.join(self.appdir, 'second-eye.json')
+    def se_load(self):
+        st = read_json(self.se_file()) or {}
+        if not isinstance(st.get('all'), dict): st['all'] = {}
+        if not isinstance(st.get('cases'), dict): st['cases'] = {}
+        return st
+    def se_save(self, st):
+        tmp = self.se_file() + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f: json.dump(st, f, indent=1)
+        os.replace(tmp, self.se_file())
+    def second_eye(self, folder, key, res):
+        if SE is None: return {'verdict': 'not checked', 'why': 'the second eye is not installed on the lab PC (%s)' % SE_ERR[:200], 'findings': [], 'rules': []}
+        try:
+            st = self.se_load()
+            settings = SE.merge_settings(st['all'], st['cases'].get(key))
+            out = SE.review(res['json'], self.vt.case_info(folder), settings, os.path.join(self.vt.cases_dir, folder), folder)
+            out['caseOnly'] = st['cases'].get(key) or {}
+            return out
+        except Exception as e:
+            return {'verdict': 'not checked', 'why': 'the second eye failed on this case (%s)' % str(e)[:300], 'findings': [], 'rules': []}
+    def se_apply(self, rid, folder, op):
+        """a queued second-eye settings change: scope 'case' (this case) or 'all'; set {name: value or null for the default}"""
+        if SE is None: return self.finish(rid, folder, {'ok': False, 'why': 'refused', 'note': 'the second eye is not installed on the lab PC', 'steps': []})
+        scope = op.get('scope')
+        if scope not in ('case', 'all') or (scope == 'case' and not folder):
+            return self.finish(rid, folder, {'ok': False, 'why': 'refused', 'note': 'scope must be case (with a case) or all', 'steps': []})
+        clean, bad = SE.check_settings(op.get('set'), scope == 'case')
+        if bad: return self.finish(rid, folder, {'ok': False, 'why': 'refused', 'note': bad, 'steps': []})
+        st = self.se_load(); key = self.key_of(folder) if folder else ''
+        layer = st['all'] if scope == 'all' else st['cases'].setdefault(key, {})
+        before = {k: layer.get(k) for k in clean}
+        for k, v in clean.items():
+            if v is None: layer.pop(k, None)
+            else: layer[k] = v
+        if scope == 'case' and not layer: st['cases'].pop(key, None)
+        self.se_save(st)
+        self.log('Second-eye settings changed (%s): %s' % ('all cases' if scope == 'all' else short_name(folder)[0], ', '.join('%s=%s' % kv for kv in clean.items())))
+        steps = [{'op': op, 'ok': True, 'exit': 0, 'before': before, 'out': 'Saved for %s. Before: %s' % ('every case' if scope == 'all' else 'this case', json.dumps(before))}]
+        after = None
+        if scope == 'all':   # (every case is checked again over the next few minutes)
+            for f in self.state['cases'].values(): f['sig'] = 0
+            self.save_state()
+        if folder:
+            try: _, after = self.send_case(folder, self.vt.sig(folder))
+            except Exception as e: self.log('Could not check %s again: %s' % (short_name(folder)[0], e))
+        self.finish(rid, folder, {'ok': True, 'settingsOnly': True, 'steps': steps, 'notRun': 0,
+                                  'after': {'checkerOk': after['checkerOk'], 'secondEye': after.get('secondEye')} if after else None})
     def send_case(self, folder, sig, dry=False):
         key, body = self.summary(folder, sig)
         if dry: return key, body
@@ -605,12 +664,17 @@ class Bridge:
                 self.log('A queued change could not be opened (%s); left for NLO Connect to see' % e)
                 self.finish(rid, None, {'ok': False, 'why': 'unreadable', 'steps': []}); continue
             folder = folders.get(str(req.get('case', '')))
-            if not folder: self.finish(rid, None, {'ok': False, 'why': 'no-case', 'steps': []}); continue
+            ops = req.get('ops') or []
+            se_all = len(ops) == 1 and isinstance(ops[0], dict) and ops[0].get('op') == 'second-eye' and ops[0].get('scope') == 'all'
+            if not folder and not se_all: self.finish(rid, None, {'ok': False, 'why': 'no-case', 'steps': []}); continue
             if now_ms() - int(req.get('at', 0)) > REQ_MAX_AGE_S * 1000: self.finish(rid, folder, {'ok': False, 'why': 'expired', 'steps': []}); continue
             self.apply(rid, folder, req); ran += 1
         return ran
     def apply(self, rid, folder, req):
         ops = req.get('ops') or []
+        if any(isinstance(op, dict) and op.get('op') == 'second-eye' for op in ops):
+            if len(ops) != 1: return self.finish(rid, folder, {'ok': False, 'why': 'refused', 'note': 'a second-eye settings change goes alone', 'steps': []})
+            return self.se_apply(rid, folder, ops[0])
         sc = Scrubber(folder, self.key_of(folder))
         try: cmds = [op_args(folder, op) for op in ops]
         except ValueError as e: self.finish(rid, folder, {'ok': False, 'why': 'refused', 'note': str(e), 'steps': []}); return
@@ -625,7 +689,7 @@ class Bridge:
         after = None
         try: _, after = self.send_case(folder, self.vt.sig(folder))
         except Exception as e: self.log('Could not check %s again: %s' % (short_name(folder)[0], e))
-        self.finish(rid, folder, {'ok': ok, 'steps': steps, 'notRun': len(cmds) - len(steps), 'after': {'checkerOk': after['checkerOk'], 'check': after['check'], 'checkText': after['checkText'][:6000]} if after else None})
+        self.finish(rid, folder, {'ok': ok, 'steps': steps, 'notRun': len(cmds) - len(steps), 'after': {'checkerOk': after['checkerOk'], 'check': after['check'], 'checkText': after['checkText'][:6000], 'secondEye': after.get('secondEye')} if after else None})
     def finish(self, rid, folder, res):
         res = dict(res, id=rid, case=self.key_of(folder) if folder else '', patient=short_name(folder)[0] if folder else '', at=iso(), pc=os.environ.get('COMPUTERNAME', ''))
         try:
@@ -653,9 +717,17 @@ class Bridge:
         fields, _ = self.sealed_fields({'app': 'nlo-vt', 'tool': True, 'help': helps, 'at': iso(), 'ver': VER}, 'vtRpt:_tool')
         self.put('vtRpt/_tool', fields)
 
+def stop_file(appdir): return os.path.join(appdir, 'stop')
 def run_loop(b, once=False):
     last_scan = 0; last_beat = 0; last_help = 0; n = 0; err_at = 0
+    try: os.remove(stop_file(b.appdir))
+    except OSError: pass
     while True:
+        if os.path.exists(stop_file(b.appdir)):   # (--stop, or --install of a newer version)
+            b.log('Stopped (asked to)')
+            try: os.remove(stop_file(b.appdir))
+            except OSError: pass
+            return
         try:
             if os.path.getmtime(b.cfg_file) != getattr(b, '_cfg_m', None): b.load_cfg(); b._cfg_m = os.path.getmtime(b.cfg_file)
         except Exception: pass
@@ -672,7 +744,8 @@ def run_loop(b, once=False):
             try: b.beat(n); last_beat = time.time()
             except Exception: pass
         if once: return
-        time.sleep(300 if re.search(r'HTTP (401|403)|sign-in failed', b.last_err) else POLL_S)
+        until = time.time() + (300 if re.search(r'HTTP (401|403)|sign-in failed', b.last_err) else POLL_S)
+        while time.time() < until and not os.path.exists(stop_file(b.appdir)): time.sleep(2)
 
 # ====================================================================== install / modes
 def make_logger(appdir):
@@ -699,9 +772,24 @@ def single_instance():
     try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); return f
     except OSError: return None
 
+def stop_running(appdir, wait_s=45):
+    """asks a running bridge (v1.1 or newer) to stop, and waits for it; -> True if one stopped"""
+    p = stop_file(appdir)
+    with open(p, 'w') as f: f.write('stop')
+    t = time.time()
+    while time.time() - t < wait_s:
+        if not os.path.exists(p): return True
+        time.sleep(1)
+    try: os.remove(p)
+    except OSError: pass
+    return False
+
 def install_startup(appdir, vtroot):
     me = os.path.abspath(__file__); target = os.path.join(appdir, 'nlo-vt-bridge.py')
     if os.path.normcase(me) != os.path.normcase(target): shutil.copyfile(me, target)
+    se = os.path.join(os.path.dirname(me), 'nlo_vt_second_eye.py'); se_t = os.path.join(appdir, 'nlo_vt_second_eye.py')
+    if os.path.isfile(se) and os.path.normcase(se) != os.path.normcase(se_t): shutil.copyfile(se, se_t)
+    elif not os.path.isfile(se_t): print('Note: nlo_vt_second_eye.py was not next to this file, so the second eye is not installed (put it next to nlo-vt-bridge.py and run --install again).')
     exe = sys.executable; pyw = os.path.join(os.path.dirname(exe), 'pythonw.exe')
     if not os.path.exists(pyw): pyw = exe
     args = '"%s" --vt "%s" --appdir "%s"' % (target, vtroot, appdir)
@@ -721,11 +809,14 @@ def find_vt(given):
 
 def main():
     ap = argparse.ArgumentParser(description='NLO VT Bridge: Virtual Tech checks and approved corrections for NLO Connect')
-    for s in ('install', 'uninstall', 'selftest', 'dryrun', 'once'): ap.add_argument('--' + s, action='store_true')
+    for s in ('install', 'uninstall', 'selftest', 'dryrun', 'once', 'stop'): ap.add_argument('--' + s, action='store_true')
     ap.add_argument('--vt', default=''); ap.add_argument('--appdir', default=''); ap.add_argument('--code', default='')
     a = ap.parse_args()
     appdir = a.appdir or appdir_default(); os.makedirs(appdir, exist_ok=True)
     log = make_logger(appdir)
+    if a.stop:
+        print('Stopped.' if stop_running(appdir) else 'No running NLO VT Bridge answered (an older one, v1.0, has to be ended in Task Manager: pythonw.exe).')
+        return
     if a.uninstall:
         if IS_WIN:
             lnk = os.path.join(os.environ['APPDATA'], 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'NLO VT Bridge.lnk')
@@ -743,6 +834,11 @@ def main():
         vt = VT(vtroot); fl = vt.folders(); print('Virtual Tech: %s, %d live case%s' % (vtroot, len(fl), '' if len(fl) == 1 else 's'))
         if fl:
             r = vt.check(fl[-1]); print('Checker on %s: exit %d, %s' % (short_name(fl[-1])[0], r['code'], 'JSON' if r['json'] is not None else 'text only'))
+            if SE is None: print('Second eye: NOT installed (%s)' % SE_ERR)
+            else:
+                se = SE.review(r['json'], vt.case_info(fl[-1]), SE.defaults(), os.path.join(vt.cases_dir, fl[-1]), fl[-1])
+                print('Second eye on %s: %s, %d finding%s' % (short_name(fl[-1])[0], se['verdict'], len(se['findings']), '' if len(se['findings']) == 1 else 's'))
+                print('  ' + '\n  '.join('%s: %s' % (x['rule'], x['why']) for x in se['rules'] if x['status'] == 'not checked'))
         lb = None
         try: lb = lab_bridge_login()
         except Exception as e: print('NLO Lab Bridge login: could not be read (%s)' % e)
@@ -772,6 +868,7 @@ def main():
         try: b.rpt_key(); print("Found NLO Connect's key: OK")
         except Exception as e: raise SystemExit("NLO Connect isn't ready for Virtual Tech yet (%s). Nothing else was changed; run this again once it is." % e)
         b.beat(len(b.vt.folders())); print('Checked in with NLO Connect: OK')
+        if stop_running(appdir): print('Stopped the one that was running, to start this version.')
         pyw, args, lnk = install_startup(appdir, vtroot)
         if lnk: print('Starts with Windows: ' + lnk)
         if IS_WIN:
