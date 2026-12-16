@@ -96,7 +96,21 @@ with tempfile.TemporaryDirectory() as td:
     pr, _ = S.read_shapes(cd, 'demo-case', probe=True)
     ok(pr['measured'] == 14 and 'keys' in pr['sample'][0], '--probe reports keys and sizes only')
     r = S.review(plan(), CASE, None, os.path.join(td, 'nothing'), 'nothing')
-    ok(any(x['rule'] == 'tooth shape and segmentation' and 'partly' in (x['why'] or '') for x in r['rules']), 'no setup view: shape check says it was only partly done')
+    ok(any(x['rule'] == 'tooth shape and segmentation' and x['status'] == 'not checked' and 'crown sizes not measured' in (x['why'] or '') for x in r['rules']), 'no setup view: shape check is never a clean ok: not checked, and why (12/16/2026)')
+    # (12/16/2026) the checker measures the crowns itself: its "shapes" and its "segmentation" lines are used, not measured again
+    pv = plan(findings=[{'level': 'check', 'arch': 'lower', 'tooth': 20, 'rule': 'segmentation', 'text': 'its built crown is 9.0 mm wide, but the plan lines it up as a 6.5 mm tooth'}])
+    pv['shapes'] = {'lower': {'20': {'w': 9.0, 'd': 7.7, 'h': 6.4, 'half2': 6.5}}, 'upper': {}}
+    rv = S.review(pv, CASE, None, None, None)
+    ok(any('9.0 mm wide' in f['text'] and f['level'] == 'check' for f in rules(rv, 'tooth shape and segmentation')), "the checker's segmentation line is passed on, to look at")
+    ok(any(x['rule'] == 'tooth shape and segmentation' and x['status'] == 'flagged' and not x['why'] for x in rv['rules']), "with the checker's crown sizes the shape rule is whole (no 'not measured')")
+    pv2 = plan(); pv2['shapes'] = {'lower': {'20': {'w': 7.0, 'd': 7.7, 'h': 6.4, 'half2': 6.9}}}
+    ok(any(x['rule'] == 'tooth shape and segmentation' and x['status'] == 'ok' and not x['why'] for x in S.review(pv2, CASE, None, None, None)['rules']), "crown sizes measured and nothing off: ok")
+    pv3 = plan(findings=[{'level': 'cannot', 'arch': 'lower', 'tooth': None, 'rule': 'segmentation', 'text': 'the crowns could not be measured (ValueError: x)'}]); pv3['shapes'] = {'upper': {'8': {'w': 8.8, 'd': 7.9, 'h': 9.5, 'half2': 8.4}}, 'lower': {}}
+    ok(any(x['rule'] == 'tooth shape and segmentation' and x['status'] == 'not checked' and 'could not be measured' in (x['why'] or '') for x in S.review(pv3, CASE, None, None, None)['rules']), "an arch the checker could not measure: not checked, with its reason")
+    pa = plan(); pa['aligners'] = {'upper': {'need': 6, 'by': '#7 UR2 rotation', 'models': 10, 'models_in_date': True}, 'lower': {'need': 45, 'by': '#29 LR5 torque', 'models': None, 'models_in_date': False}}
+    ra = S.review(pa, CASE, None, None, None)
+    ok(any(x['rule'] == 'aligner count' and x['status'] == 'flagged' for x in ra['rules']) and any('45 aligners' in f['text'] for f in rules(ra, 'aligner count')), "aligner counts taken from the checker's own numbers (models or limits)")
+
 
 # --- 4. refinement teeth the goals don't name, and goals not done
 REF = dict(CASE, kind='finishing', refinement=2, goals='Move LR2 M out and add buccal crown torque of UL3.')

@@ -25,7 +25,7 @@ Python 3.8+ standard library only.
 """
 import base64, gzip, json, math, os, re, struct, sys, zlib
 
-VER = '1.0'
+VER = '1.2'
 
 # ---------------------------------------------------------------------------------------------------- settings
 # (name: default, lowest, highest, what it is) - the defaults are for Dr. A to confirm; each can be changed.
@@ -497,10 +497,17 @@ class Review:
                     'the hand move is likely wrong' if by_hand else 'the tooth was most likely split badly (its crown shape is off) or its long axis is wrong'), u)
         for f in (self.check.get('findings') or []) + (self.check.get('warnings') or []):
             txt = str(f.get('text', '') if isinstance(f, dict) else f)
-            if re.search(r"can'?t be read|short or odd|crown is missing|missing at the back|odd shape|segment", txt, re.I):
+            own = isinstance(f, dict) and f.get('rule') == 'segmentation'    # (the checker's own crown measurements, 12/16/2026)
+            if own and f.get('level') == 'cannot': continue                   # (said below, as why the crowns were not measured)
+            if own or re.search(r"can'?t be read|short or odd|crown is missing|missing at the back|odd shape|segment", txt, re.I):
                 u = f.get('tooth') if isinstance(f, dict) else None
                 self.flag('check', 'tooth shape and segmentation', 'Virtual Tech\'s own note%s: %s' % (' on ' + tname(u) if u else '', txt[:200]), u if isinstance(u, int) else None)
-        shapes, why = read_shapes(self.case_dir, self.folder) if self.folder else (None, 'run on the lab PC to measure the crowns')
+        # Crown sizes: Virtual Tech's checker measures them itself since 12/16/2026 (its result's "shapes": per arch and tooth, mm)
+        # and lists what stands out under its rule "segmentation" - taken from it above, with its limits, not measured again here.
+        vt_shapes = self.check.get('shapes'); by_vt = isinstance(vt_shapes, dict) and any(isinstance(v, dict) and v for v in vt_shapes.values())
+        cannot = [str(f.get('text', '')) for f in (self.check.get('findings') or []) if isinstance(f, dict) and f.get('rule') == 'segmentation' and f.get('level') == 'cannot']
+        if by_vt: ran = True; shapes, why = None, '; '.join(cannot)
+        else: shapes, why = read_shapes(self.case_dir, self.folder) if self.folder else (None, 'run on the lab PC to measure the crowns')
         if shapes:
             ran = True
             for u, a in sorted(shapes.items()):
@@ -524,8 +531,11 @@ class Review:
                 nm = MD_NORM[arch_of(u)].get(num(u))
                 if nm and 100 * abs(a['width'] - nm) / nm > s['width_norm_pct']:
                     self.flag('check', 'tooth shape and segmentation', '%s crown is %s mm wide; usual is about %s mm: check its segmentation.' % (tname(u), mm(a['width']), mm(nm)), u)
-        shape_why = '' if shapes else 'crown sizes not measured: ' + why
+        shape_why = '' if (shapes or (by_vt and not cannot)) else 'crown sizes not measured: ' + (why or 'no reason given')
         if not ran: return self.done('tooth shape and segmentation', b, self.need_teeth() + ('; ' + shape_why if shape_why else ''))
+        if shape_why and len(self.findings) == b:
+            # (never a clean "ok" on a rule half of which did not run - 12/16/2026)
+            return self.done('tooth shape and segmentation', b, shape_why + ' (impossible torque and tip were checked: none)')
         self.done('tooth shape and segmentation', b)
         if shape_why: self.rules[-1]['why'] = 'partly: ' + shape_why
 
@@ -613,6 +623,12 @@ class Review:
             if not isinstance(f, dict) or f.get('rule') != 'aligners': continue
             m = re.search(r'about (\d+) aligners(?: \((.*?)\))?', str(f.get('text', '')))
             if m: counts[f.get('arch')] = (int(m.group(1)), m.group(2) or '')
+        al = self.check.get('aligners')             # (the checker's own counts, 12/16/2026: with models too)
+        if isinstance(al, dict):
+            for a, v in al.items():
+                if not isinstance(v, dict) or a in counts: continue
+                n = v.get('models') if v.get('models_in_date') and v.get('models') else v.get('need')
+                if isinstance(n, (int, float)) and n > 0: counts[a] = (int(n), ('the models on file' if v.get('models_in_date') and v.get('models') else (v.get('by') or '')))
         if not counts: return self.done('aligner count', b, 'the checker sent no aligner counts')
         for a, (n, why) in counts.items():
             if n > self.s['aligners_max']: self.flag('check', 'aligner count', 'The %s needs about %d aligners (most %d)%s.' % (a, n, self.s['aligners_max'], ', set by ' + why if why else ''), arch=a)
