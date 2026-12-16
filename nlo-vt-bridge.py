@@ -9,13 +9,18 @@ your setup is ready. Here's a summary of it, and I can check it and then either 
 What it does, on the lab PC, as the Laboratory user:
   - Every minute it looks at Virtual Tech's cases (C:\\NLO\\nlo-virtualtech\\cases). When a case's plan files change and
     settle, it runs Virtual Tech's own checker (tools\\checkcorrect.py check <case> --json) and sends the result to NLO
-    Connect, sealed so only NLO Connect can open it. Patients are first name and last initial; no scans, pictures or STLs
-    ever leave this PC (only the checker's numbers and the case's settings).
+    Connect, sealed so only NLO Connect can open it. Patients are first name and last initial; no scans or STLs ever
+    leave this PC (only the checker's numbers and the case's settings - and, since 1.3, a picture when Claude asks for one).
   - Every 20 seconds it looks for a change Dr. A approved in Claude (NLO Connect queues it, sealed to this PC's own key).
     It runs it with checkcorrect.py's own commands - each correction backs up the case first and saves through the
     running app, as the plan screen's hand move does - checks the case again and sends back what happened.
     It only ever runs: correct <case> move|reset|limit-intrusion ... --yes, and undo <case> --yes. Never Export, models,
     plan re-runs, scans, segmentation or axes.
+  - Pictures (1.3, 16 Dec 2026 - Dr. A said yes to "tooth-model snapshots (no name, no face)" so Claude can see a bad split
+    or trim line): when Claude asks to look at a case (op "look"), it runs Virtual Tech's own tools\\snapshot.py - a picture of
+    the plan's teeth alone, drawn from the plan's file: no name, no face, no file path in it - and sends that JPEG back sealed,
+    like every other answer. It changes nothing. One to three pictures a request, 300 KB each at most. Never the scans,
+    the patient's photo or a screenshot.
 
 It signs in with the lab PC's NLO Cases login (the one NLO Lab Bridge already uses; or a setup code from NLO Cases ->
 Team & security -> Lab PC). That login can only write its own sealed reports and read the sealed changes queued for it.
@@ -26,7 +31,7 @@ Other switches: --selftest (checks the encryption and the checker here, sends no
 send), --once (one pass, then stop), --stop (stops the running one), --uninstall.
 Python 3.8+ standard library only; nothing to install.
 
-Second eye (v1.1, 16 Dec 2026): right after the checker it runs nlo_vt_second_eye.py (kept next to this file) on the
+Second eye (v1.2, 16 Dec 2026): right after the checker it runs nlo_vt_second_eye.py (kept next to this file) on the
 checker's numbers - Class II / anchorage, tooth shape and segmentation, refinement teeth the goals don't name, goals not
 done, and Dr. A's other limits - and sends its findings with the checker's. A rule with no numbers to work on says "not
 checked", never clean. Its limits are settings he changes from Claude (a queued "second-eye" change), kept in this
@@ -40,7 +45,7 @@ try: import nlo_vt_second_eye as SE
 except Exception as _e: SE = None; SE_ERR = str(_e)
 else: SE_ERR = ''
 
-VER = '1.2'
+VER = '1.3'
 PROJECT = 'nlo-cases'
 REFERER = 'https://amooloo.github.io/nlo-apps/nlo-cases.html'
 POLL_S = 20             # how often it looks for approved changes
@@ -408,6 +413,7 @@ class Scrubber:
 class VT:
     def __init__(self, root):
         self.root = root; self.cases_dir = os.path.join(root, 'cases'); self.tool = os.path.join(root, 'tools', 'checkcorrect.py')
+        self.snap = os.path.join(root, 'tools', 'snapshot.py')   # (pictures of the plan's teeth alone, 1.3)
         self.py = python_console()
     def ok(self): return os.path.isdir(self.cases_dir) and os.path.isfile(self.tool)
     def folders(self):
@@ -431,14 +437,15 @@ class VT:
                     try: m = os.path.getmtime(os.path.join(dirpath, f)); newest = max(newest, m); n += 1
                     except OSError: pass
         return newest, n
-    def run(self, args, timeout=900):
+    def run(self, args, timeout=900, script=None):
         flags = 0x08000000 if IS_WIN else 0   # CREATE_NO_WINDOW
         env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1')
+        tool = script or self.tool; name = os.path.basename(tool)      # (only ever checkcorrect.py, or snapshot.py for a picture)
         try:
-            r = subprocess.run([self.py, self.tool] + args, cwd=self.root, capture_output=True, timeout=timeout, creationflags=flags, env=env)
+            r = subprocess.run([self.py, tool] + args, cwd=self.root, capture_output=True, timeout=timeout, creationflags=flags, env=env)
             return r.returncode, r.stdout.decode('utf-8', 'replace'), r.stderr.decode('utf-8', 'replace')
-        except subprocess.TimeoutExpired: return 124, '', 'checkcorrect.py took longer than %d s' % timeout
-        except Exception as e: return 125, '', 'could not run checkcorrect.py: %s' % e
+        except subprocess.TimeoutExpired: return 124, '', '%s took longer than %d s' % (name, timeout)
+        except Exception as e: return 125, '', 'could not run %s: %s' % (name, e)
     def check(self, folder):
         code, out, err = self.run(['check', folder, '--json'], timeout=600)
         js = None
@@ -496,6 +503,27 @@ def op_args(folder, op):
         if isinstance(mm, bool) or not isinstance(mm, (int, float)) or not (0 <= mm <= 10): raise ValueError('limit-intrusion needs mm from 0 to 10')
         return ['correct', folder, 'limit-intrusion', tooth, ('%.3f' % mm).rstrip('0').rstrip('.')] + ['--yes']
     raise ValueError('"%s" is not a change this bridge makes' % kind)
+
+# --- a picture Claude asked for (1.3): Virtual Tech's own tools\\snapshot.py - the plan's teeth alone, nothing changed
+LOOK_ARCH = ('upper', 'lower'); LOOK_VIEW = ('occlusal', 'front', 'right', 'left', 'tooth')
+LOOK_MAX = 3; LOOK_MAX_BYTES = 300 * 1024
+def tooth_number(name):
+    """LL5 -> 20 (the universal number snapshot.py takes)"""
+    n = int(name[2]); return {'UR': 9 - n, 'UL': 8 + n, 'LL': 25 - n, 'LR': 24 + n}[name[:2]]
+def look_args(folder, op, out):
+    """a picture request -> snapshot.py's own command line (only this; anything else is refused)"""
+    arch, view, teeth = op.get('arch'), op.get('view'), op.get('teeth') or []
+    if arch not in LOOK_ARCH: raise ValueError('arch is upper or lower')
+    if view not in LOOK_VIEW: raise ValueError('view is one of ' + ', '.join(LOOK_VIEW))
+    if not isinstance(teeth, list) or len(teeth) > 6: raise ValueError('at most six teeth to mark')
+    nums = []
+    for t in teeth:
+        t = str(t).upper()
+        if not TOOTH_RE.match(t): raise ValueError('tooth "%s" is not like LL1 or UR6' % t)
+        if (t[0] == 'U') != (arch == 'upper'): raise ValueError('%s is not in the %s arch' % (t, arch))
+        nums.append(tooth_number(t))
+    if view == 'tooth' and not nums: raise ValueError('the tooth view needs the tooth or teeth to show')
+    return [folder, arch, view, out] + (['--teeth', ','.join(str(n) for n in nums)] if nums else [])
 
 # ====================================================================== the bridge
 def now_ms(): return int(time.time() * 1000)
@@ -676,6 +704,10 @@ class Bridge:
         return ran
     def apply(self, rid, folder, req):
         ops = req.get('ops') or []
+        if any(isinstance(op, dict) and op.get('op') == 'look' for op in ops):
+            if not all(isinstance(op, dict) and op.get('op') == 'look' for op in ops) or len(ops) > LOOK_MAX:
+                return self.finish(rid, folder, {'ok': False, 'why': 'refused', 'note': 'pictures go alone, one to %d a request' % LOOK_MAX, 'steps': []})
+            return self.look(rid, folder, ops)
         if any(isinstance(op, dict) and op.get('op') == 'second-eye' for op in ops):
             if len(ops) != 1: return self.finish(rid, folder, {'ok': False, 'why': 'refused', 'note': 'a second-eye settings change goes alone', 'steps': []})
             return self.se_apply(rid, folder, ops[0])
@@ -694,6 +726,32 @@ class Bridge:
         try: _, after = self.send_case(folder, self.vt.sig(folder))
         except Exception as e: self.log('Could not check %s again: %s' % (short_name(folder)[0], e))
         self.finish(rid, folder, {'ok': ok, 'steps': steps, 'notRun': len(cmds) - len(steps), 'after': {'checkerOk': after['checkerOk'], 'check': after['check'], 'checkText': after['checkText'][:6000], 'secondEye': after.get('secondEye')} if after else None})
+    def look(self, rid, folder, ops):
+        """pictures of the plan's teeth alone (tools\\snapshot.py): read only - nothing in the case folder is written"""
+        if not os.path.isfile(self.vt.snap):
+            return self.finish(rid, folder, {'ok': False, 'why': 'refused', 'note': 'this Virtual Tech has no tools\\snapshot.py to draw the picture', 'steps': []})
+        tmp = os.path.join(self.appdir, 'look'); os.makedirs(tmp, exist_ok=True)
+        outs = [os.path.join(tmp, '%s-%d.jpg' % (rid, i)) for i in range(len(ops))]
+        try: cmds = [look_args(folder, op, out) for op, out in zip(ops, outs)]
+        except ValueError as e: return self.finish(rid, folder, {'ok': False, 'why': 'refused', 'note': str(e), 'steps': []})
+        sc = Scrubber(folder, self.key_of(folder)); steps = []; pics = []; ok = True
+        self.log('Drawing %d picture%s of %s for Claude (%s)' % (len(cmds), '' if len(cmds) == 1 else 's', short_name(folder)[0], rid))
+        try:
+            for op, args, out in zip(ops, cmds, outs):
+                code, so, se = self.vt.run(args, timeout=180, script=self.vt.snap)
+                size = os.path.getsize(out) if code == 0 and os.path.isfile(out) else 0
+                good = code == 0 and 0 < size <= LOOK_MAX_BYTES
+                what = {'op': 'look', 'arch': op.get('arch'), 'view': op.get('view'), 'teeth': [str(t).upper() for t in (op.get('teeth') or [])]}
+                steps.append({'op': what, 'ok': good, 'exit': code, 'out': '' if good else sc.s(('the picture came out over %d KB' % (LOOK_MAX_BYTES // 1024)) if code == 0 and size else (se[-1200:] or so[-600:] or 'no picture was made').strip(), 1500)})
+                if not good: ok = False; break
+                with open(out, 'rb') as f: data = f.read()
+                if data[:2] != b'\xff\xd8': steps[-1].update(ok=False, out='what was drawn is not a JPEG'); ok = False; break
+                pics.append(dict(what, bytes=len(data), jpeg=base64.b64encode(data).decode()))
+        finally:
+            for out in outs:
+                try: os.remove(out)
+                except OSError: pass
+        self.finish(rid, folder, {'ok': ok, 'look': True, 'steps': steps, 'notRun': len(cmds) - len(steps), 'pictures': pics})
     def finish(self, rid, folder, res):
         res = dict(res, id=rid, case=self.key_of(folder) if folder else '', patient=short_name(folder)[0] if folder else '', at=iso(), pc=os.environ.get('COMPUTERNAME', ''))
         try:

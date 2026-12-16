@@ -176,6 +176,27 @@ with tempfile.TemporaryDirectory() as td:
     ok(not done[-1]['ok'], 'bridge: a settings change never rides with plan changes')
     b.apply('q5', 'demo-patient-20261216-1', {'ops': [{'op': 'export'}]})
     ok(not done[-1]['ok'] and done[-1]['why'] == 'refused', 'bridge: other ops still refused as before')
+    # pictures (1.3): Virtual Tech's own tools\\snapshot.py, read only, alone, sealed back like any answer
+    b.apply('q6', 'demo-patient-20261216-1', {'ops': [{'op': 'look', 'arch': 'lower', 'view': 'occlusal'}]})
+    ok(not done[-1]['ok'] and 'snapshot.py' in done[-1].get('note', ''), 'bridge: a picture is refused when Virtual Tech has no snapshot.py')
+    open(os.path.join(vt, 'tools', 'snapshot.py'), 'w').write(
+        'import sys, json\na = sys.argv[1:]\nopen(a[3], "wb").write(b"\\xff\\xd8" + json.dumps(a[:3] + a[4:]).encode() + b"\\xff\\xd9")\n')
+    before = sorted(os.listdir(cd))
+    b.apply('q7', 'demo-patient-20261216-1', {'ops': [{'op': 'look', 'arch': 'lower', 'view': 'tooth', 'teeth': ['ll5', 'LR5']}]})
+    pic = (done[-1].get('pictures') or [{}])[0]; drawn = base64.b64decode(pic.get('jpeg', '')) if pic else b''
+    ok(done[-1]['ok'] and done[-1].get('look') and pic.get('teeth') == ['LL5', 'LR5'] and drawn[:2] == b'\xff\xd8', 'bridge: a picture is drawn and sent back')
+    ok(json.loads(drawn[2:-2].decode()) == ['demo-patient-20261216-1', 'lower', 'tooth', '--teeth', '20,29'], 'bridge: snapshot.py gets the case, arch, view and the teeth as numbers (LL5 = 20, LR5 = 29)')
+    ok(sorted(os.listdir(cd)) == before and not os.listdir(os.path.join(app, 'look')), 'bridge: a picture writes nothing in the case folder and leaves no file behind')
+    for bad, why in (({'op': 'look', 'arch': 'lower', 'view': 'tooth'}, 'the tooth view without a tooth'), ({'op': 'look', 'arch': 'upper', 'view': 'occlusal', 'teeth': ['LL5']}, 'a lower tooth on the upper arch'),
+                     ({'op': 'look', 'arch': 'lower', 'view': '../scans'}, 'a view that is not one of its five'), ({'op': 'look', 'arch': 'both', 'view': 'front'}, 'an arch that is not upper or lower')):
+        b.apply('q8', 'demo-patient-20261216-1', {'ops': [bad]}); ok(not done[-1]['ok'] and done[-1]['why'] == 'refused' and not done[-1].get('pictures'), 'bridge: a picture request is refused for ' + why)
+    b.apply('q9', 'demo-patient-20261216-1', {'ops': [{'op': 'look', 'arch': 'lower', 'view': 'front'}, {'op': 'undo'}]})
+    ok(not done[-1]['ok'] and done[-1]['why'] == 'refused', 'bridge: a picture never rides with a plan change')
+    b.apply('q10', 'demo-patient-20261216-1', {'ops': [{'op': 'look', 'arch': 'lower', 'view': 'front'}] * 4})
+    ok(not done[-1]['ok'] and done[-1]['why'] == 'refused', 'bridge: at most three pictures a request')
+    open(os.path.join(vt, 'tools', 'snapshot.py'), 'w').write('import sys\nopen(sys.argv[4], "wb").write(b"\\xff\\xd8" + b"x" * 400000)\n')
+    b.apply('q11', 'demo-patient-20261216-1', {'ops': [{'op': 'look', 'arch': 'lower', 'view': 'front'}]})
+    ok(not done[-1]['ok'] and not done[-1]['pictures'] and '300 KB' in done[-1]['steps'][0]['out'], 'bridge: a picture over 300 KB is not sent')
     # after an update, every case is checked again (not only the ones whose plan changes)
     json.dump({'cases': {'demo-patient-20261216-1': {'sig': 123.0, 'key': key}}, 'done': [], 'started': {}, 'kid': '', 'ver': '1.1/1.0'}, open(os.path.join(app, 'state.json'), 'w'))
     b2 = B.Bridge(app, vt, log=lambda m: None)

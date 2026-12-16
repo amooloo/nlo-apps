@@ -737,6 +737,30 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   const srb = await sealTo(kp.pub, gzipSync(Buffer.from(JSON.stringify(sr))), 'vtr:' + se1.request); db.set('vtr/' + se1.request, Object.assign({ kid: 'k1' }, srb)); db.delete('vtq/' + se1.request);
   const ss = await tool('vt_change_status', { request: se1.request }); assert.equal(ss.status, 'done'); assert.equal(ss.planNow.verdict, 'needs a look'); assert.deepEqual(ss.steps[0].before, { class_left: null, elastics_left: null });
   assert.match((await tool('undo_change', { request: se1.request, confirmed: true })).error, /vt_second_eye_set/);
+  // a picture (bridge 1.3): read only, sealed to the lab PC like a change, the JPEG comes back as image content - never in the text
+  assert.match((await tool('vt_look', { patient: 'Jarrette T.', arch: 'lower', views: ['occlusal'], wait_seconds: 0 })).error, /older than 1\.3/);
+  db.set('vtLab/lab', Object.assign(db.get('vtLab/lab'), { ver: '1.3/1.2' }));
+  assert.match((await tool('vt_look', { patient: 'Jarrette T.', arch: 'lower', views: ['tooth'], wait_seconds: 0 })).error, /needs the tooth/);
+  assert.match((await tool('vt_look', { patient: 'Jarrette T.', arch: 'upper', views: ['occlusal'], teeth: ['LL5'], wait_seconds: 0 })).error, /not in the upper arch/);
+  assert.match((await tool('vt_look', { patient: 'Jarrette T.', arch: 'lower', views: ['occlusal', 'side'], wait_seconds: 0 })).error, /one to three of/);
+  assert.match((await tool('vt_look', { patient: 'Zed', arch: 'lower', views: ['occlusal'], wait_seconds: 0 })).error, /No checked/);
+  const lk = await tool('vt_look', { patient: 'Jarrette T.', arch: 'lower', views: ['occlusal', 'tooth'], teeth: ['ll5'], wait_seconds: 0 });
+  assert.match(lk.status, /waiting for the lab PC/); assert.ok(/^q[0-9a-f]{32}$/.test(lk.request));
+  const lq = await openJ(await importPrivJwk(labKp.priv), db.get('vtq/' + lk.request), 'vtq:' + lk.request);
+  assert.deepEqual(lq.ops, [{ op: 'look', arch: 'lower', view: 'occlusal', teeth: ['LL5'] }, { op: 'look', arch: 'lower', view: 'tooth', teeth: ['LL5'] }]); assert.ok(!JSON.stringify(db.get('vtq/' + lk.request)).includes('Jarrette'));
+  assert.match((await tool('vt_look_result', { request: lk.request })).status, /waiting for the lab PC/);
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.from('teeth'), Buffer.from([0xff, 0xd9])]).toString('base64');
+  const lres = { ok: true, look: true, id: lk.request, at: '2026-12-16T19:30:00Z', steps: [{ op: { op: 'look' }, ok: true, exit: 0, out: '' }], pictures: [{ op: 'look', arch: 'lower', view: 'occlusal', teeth: ['LL5'], bytes: 9, jpeg: jpg }, { op: 'look', arch: 'lower', view: 'tooth', teeth: ['LL5'], bytes: 9, jpeg: jpg }] };
+  db.set('vtr/' + lk.request, Object.assign({ kid: 'k1' }, await sealTo(kp.pub, gzipSync(Buffer.from(JSON.stringify(lres))), 'vtr:' + lk.request)));
+  const lraw = await call('tools/call', { name: 'vt_look_result', arguments: { request: lk.request } });
+  assert.equal(lraw.structuredContent.status, 'done'); assert.equal(lraw.structuredContent.pictures.length, 2); assert.equal(lraw.structuredContent._images, undefined);
+  assert.deepEqual(lraw.content.map(c => c.type), ['text', 'image', 'image']); assert.equal(lraw.content[1].data, jpg); assert.equal(lraw.content[1].mimeType, 'image/jpeg'); assert.ok(!lraw.content[0].text.includes(jpg));
+  assert.match((await tool('vt_look_result', { request: sent.request })).error, /a change, not a picture/);
+  assert.match((await tool('undo_change', { request: lk.request, confirmed: true })).error, /a picture, not a change/);
+  assert.ok(!(await tool('recent_changes', { limit: 100 })).changes.some(c => c.request === lk.request), 'a picture is not listed as a change');
+  const lk2 = await tool('vt_look', { patient: 'Jarrette T.', arch: 'upper', views: ['front'], wait_seconds: 0 });
+  db.set('vtr/' + lk2.request, Object.assign({ kid: 'k1' }, await sealTo(kp.pub, gzipSync(Buffer.from(JSON.stringify({ ok: false, why: 'refused', note: 'this Virtual Tech has no tools\\snapshot.py to draw the picture', steps: [], id: lk2.request, at: '2026-12-16T19:31:00Z' }))), 'vtr:' + lk2.request)));
+  const l2 = await call('tools/call', { name: 'vt_look_result', arguments: { request: lk2.request } }); assert.equal(l2.structuredContent.status, 'not done'); assert.match(l2.structuredContent.why, /snapshot\.py/); assert.equal(l2.content.length, 1);
   // the lab PC goes quiet
   db.set('vtLab/lab', Object.assign(db.get('vtLab/lab'), { at: Date.now() - 3600e3 })); const off = await tool('vt_cases'); assert.equal(off.lab, 'offline'); assert.match(off.note, /60 minutes/);
   const tl = (await call('tools/list', {})).tools.filter(x => /^vt_/.test(x.name));

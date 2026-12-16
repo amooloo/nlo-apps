@@ -10,11 +10,17 @@ without sight of what they read.
   `scale` plus `org`; `solid.f` is int32 triangles. (`cap_f` / `bottom_f` are NOT the crown's points.)
 - `snapshot.py` - a picture of the plan's teeth alone (no name, no face): `snapshot.py <case> <arch> occlusal|front|right|left|tooth <out.jpg>`.
 
-## The bundle still to build (12/16/2026)
-1. Bridge: send pictures made by `snapshot.py` (Dr. A said yes on 12/16 to tooth pictures with no name and no face leaving the lab PC).
-2. Bridge + connector: the commands Dr. A asked for - run a plan again, adjust a tooth's axis / tooth line, fix a split, check and
-   adjust the trim line; models and export only on his yes each time. The verbs must be declared on the lab PC (a file in
-   `tools\`), so the cloud can never add one.
-3. Done here, not yet installed on the lab PC: second eye 1.2 (uses the checker's `shapes` and `aligners`; the shape rule is never
-   a clean "ok" when the crowns were not measured). Installing it needs the bridge's folder (`%LOCALAPPDATA%\NLO VT Bridge`) and
-   a restart of the bridge; a new version makes it check every case again.
+## The bundle (12/16/2026)
+Built and tested here, NOT yet on the lab PC or in the cloud (needs `python nlo-vt-bridge.py --install` on the lab PC and
+`./deploy.sh` in Cloud Shell):
+- Second eye 1.2: uses the checker's `shapes` and `aligners`; the shape rule is never a clean "ok" when the crowns were not
+  measured. A new version makes the bridge check every case again.
+- Bridge 1.3 + connector `vt_look` / `vt_look_result`: a picture of the plan's teeth alone, drawn by `tools\snapshot.py` on the
+  lab PC (Dr. A said yes on 12/16 to tooth pictures with no name and no face). Read only, one to three a request, 300 KB each
+  at most, sealed like every answer; the connector returns it as image content.
+
+Still to build:
+- The commands Dr. A asked for: run a plan again, adjust a tooth's axis / tooth line, fix a split, check and adjust the trim
+  line; models and export only on his yes each time. The verbs must be declared on the lab PC (a file in `tools\`), so the
+  cloud can never add one. Models need the plan screen's own staging (worked out in the browser), so they come last.
+- Pictures show the built teeth only: no gum, no trim line, no models yet.

@@ -11,6 +11,10 @@
 // goals don't name, goals not done, and his other limits) and sends it as secondEye. Every case gets one verdict - problems,
 // needs a look, clean, or not checked - and a plan with no per-tooth numbers is "not checked", never clean. Its limits are
 // settings he changes with vt_second_eye_set (queued like a correction; never touches the plan).
+// Pictures (16 Dec 2026, Amir: yes to "tooth-model snapshots (no name, no face)" so Claude can see a bad split or trim line
+// without being linked to the lab PC): vt_look queues a read-only "look" the same way; the bridge (1.3) runs Virtual Tech's own
+// tools\snapshot.py - the plan's teeth alone, drawn from the plan's file - and sends the JPEG back sealed in vtr/{id}. Still
+// never the scans, the patient's photo, models or a screenshot.
 import { gunzipSync } from 'node:zlib';
 import { randId, openFrom, sealJSONTo } from './lib.mjs';
 
@@ -173,11 +177,52 @@ export function addVtTools({ tool, S, store, cfg, priv, now, logVt }) {
     return status(id, e);
   });
 
+  // a picture of the plan's teeth alone (read only on the lab PC; nothing in the case changes)
+  const VIEWS = ['occlusal', 'front', 'right', 'left', 'tooth'];
+  const isLook = e => (e.ops || []).length > 0 && (e.ops || []).every(o => o && o.op === 'look');
+  async function looked(id, e) {
+    const r = await result(id);
+    if (!r) { const q = await store.get('vtq/' + id), l = await lab();
+      return { request: id, patient: e.patient, status: q ? (l && l.minutesAgo != null && l.minutesAgo <= STALE_MIN ? 'waiting for the lab PC (it checks every 20 seconds) - ask again with vt_look_result' : 'waiting: the lab PC is offline') : 'being drawn on the lab PC - ask again with vt_look_result' }; }
+    const pics = (r.pictures || []).filter(p => p && typeof p.jpeg === 'string' && p.jpeg.length > 8 && p.jpeg.length <= 420000 && /^[A-Za-z0-9+/]+=*$/.test(p.jpeg));
+    const bad = (r.steps || []).find(s => s && !s.ok);
+    return { request: id, patient: e.patient, doneAt: r.at, status: r.ok && pics.length ? 'done' : 'not done',
+      why: r.ok && pics.length ? undefined : (WHY[r.why] || r.note || (bad && bad.out) || 'the lab PC sent no picture') + (r.note && WHY[r.why] ? ' (' + r.note + ')' : ''),
+      pictures: pics.map(p => ({ arch: p.arch, view: p.view, teeth: p.teeth && p.teeth.length ? p.teeth : undefined, bytes: p.bytes })),
+      note: pics.length ? 'Each picture is the teeth as the digital plan built them, where the scan has them (before the plan\'s movements) - marked teeth in orange. The teeth only: no gum, no trim line, no models.' : undefined,
+      _images: pics.map(p => ({ data: p.jpeg, mimeType: 'image/jpeg' })) };
+  }
+  tool('vt_look', 'Virtual Tech: look at a case\'s teeth - a picture drawn on the lab PC by Virtual Tech\'s own tools\\snapshot.py from the digital plan\'s file: each tooth as the plan built it, where the scan has it (teeth only: no name, no face, no gum, no trim line). Use it when a finding is about a tooth\'s shape, split, tooth line or long axis (rule "segmentation", "tooth shape and segmentation", an impossible torque) before saying what is wrong - the numbers alone cannot tell a bad split from a restoration or an attachment. views: one to three of occlusal, front, right, left, tooth (tooth: the teeth named in teeth and their neighbours, from the biting surface and from the facial). teeth marks teeth in the picture (needed for the tooth view). Read only: nothing on the lab PC is changed. It waits for the lab PC (about half a minute); if the picture is not back yet, call vt_look_result with the request id.', {
+    patient: S('The patient, e.g. "Jarrette T.", or the case key from vt_check'), arch: { type: 'string', enum: ['upper', 'lower'] },
+    views: { type: 'array', items: { type: 'string', enum: VIEWS }, minItems: 1, maxItems: 3 },
+    teeth: { type: 'array', items: S('Tooth as Virtual Tech names it, e.g. LL5'), maxItems: 6, description: 'Teeth of that arch to mark (optional, except for the tooth view)' },
+    wait_seconds: { type: 'integer', minimum: 0, maximum: 50, description: 'How long to wait for the lab PC (default 40; 0 = do not wait)' } }, ['patient', 'arch', 'views'], async (a, user) => {
+    if (!['upper', 'lower'].includes(a.arch)) return { error: 'arch is upper or lower.' };
+    const views = Array.isArray(a.views) ? a.views : []; if (views.length < 1 || views.length > 3 || views.some(v => !VIEWS.includes(v))) return { error: 'views is one to three of ' + VIEWS.join(', ') + '.' };
+    const teeth = (Array.isArray(a.teeth) ? a.teeth : []).map(t => String(t).toUpperCase()); if (teeth.length > 6) return { error: 'Mark at most six teeth.' };
+    for (const t of teeth) { if (!TOOTH.test(t)) return { error: '"' + t + '" is not a tooth like LL1 or UR6.' }; if ((t[0] === 'U') !== (a.arch === 'upper')) return { error: t + ' is not in the ' + a.arch + ' arch.' }; }
+    if (views.includes('tooth') && !teeth.length) return { error: 'The tooth view needs the tooth or teeth to show (teeth).' };
+    const list = match(await all(), a.patient);
+    if (list.length !== 1) return { error: list.length ? 'More than one case matches; use the case key.' : 'No checked Virtual Tech case for "' + a.patient + '".', matches: list.map(row) };
+    const l = await lab(), lv = l && (String(l.ver).match(/(\d+\.\d+)/) || [])[1]; if (lv && !(parseFloat(lv) >= 1.3)) return { error: 'The lab PC\'s NLO VT Bridge (' + lv + ') is older than 1.3, which is the first that draws pictures. Update it on the lab PC (python nlo-vt-bridge.py --install).' };
+    const sent = await queue(user, list[0], views.map(v => teeth.length ? { op: 'look', arch: a.arch, view: v, teeth } : { op: 'look', arch: a.arch, view: v }));
+    const e = { patient: list[0].patient, ops: sent.changes }, until = Date.now() + 1000 * (typeof a.wait_seconds === 'number' ? Math.max(0, Math.min(50, a.wait_seconds)) : 40);
+    for (;;) { const out = await looked(sent.request, e); if (out.doneAt || Date.now() >= until) return out; await new Promise(r => setTimeout(r, 2000)); }
+  });
+  tool('vt_look_result', 'Virtual Tech: the picture(s) asked for with vt_look, when vt_look came back before the lab PC had drawn them.', { request: S('The request id vt_look returned') }, ['request'], async a => {
+    const id = String(a.request || ''); if (!/^q[0-9a-f]{32}$/.test(id)) return { error: 'Not a Virtual Tech request id.' };
+    const e = await logVt(id); if (!e) return { error: 'No such request.' };
+    if (!isLook(e)) return { error: 'That request was a change, not a picture: use vt_change_status.' };
+    return looked(id, e);
+  });
+
   return {
+    isLook,
     // for recent_changes and undo_change
     async row(id, e) { const s = await status(id, e); return { request: id, at: e.at, app: 'Virtual Tech', patient: e.patient, change: e.ops, undoOf: e.undoOf || undefined, status: s.status, why: s.why }; },
     async undo(user, id, e) {
       if (e.undoOf) return { error: 'That was already an undo; to change the plan again, send a new correction.' };
+      if (isLook(e)) return { error: 'That was a picture, not a change: there is nothing to undo.' };
       if ((e.ops || []).some(o => o && o.op === 'second-eye')) return { error: 'That was a second-eye settings change, not a plan change: set the old values again with vt_second_eye_set (vt_change_status shows them under before).' };
       const r = await result(id); if (!r) return { error: 'That change has not run on the lab PC yet, so there is nothing to undo.' };
       const done = (r.steps || []).filter(s => s.ok).length; if (!done) return { error: 'None of that change went in, so there is nothing to undo.' };
