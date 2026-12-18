@@ -161,6 +161,10 @@ service cloud.firestore {
     match /meta/rules_20261214 {
       allow get: if isMember();
     }
+    // (18 Dec 2026: Time Off's copy for NLO Connect, toRpt - NLO Cases shows the owner the one-time update until this reads)
+    match /meta/rules_20261218 {
+      allow get: if isMember();
+    }
 
     // ---------- the Tray Maker's queue (19 Oct 2026) ----------
     // The Tray Maker on the lab PC (the models for retainers, whitening trays and mouthguards) shows the cases waiting
@@ -887,6 +891,20 @@ service cloud.firestore {
         && request.resource.data.year == resource.data.year
         && ((isHR() && (isOwner() || resource.data.sid != mySid()))
           || (resource.data.sid == mySid() && resource.data.status == 'pending' && request.resource.data.status in ['pending', 'cancelled']));
+      allow delete: if false;
+    }
+    // NLO Connect's Time Off copy (18 Dec 2026): one doc, sealed to NLO Connect's own key (meta/rptKey). People who approve
+    // time off write it; nobody reads it back in a browser (NLO Connect reads it on the server); never deleted.
+    match /toRpt/{id} {
+      allow read: if false;
+      allow create, update: if isHR() && id == 'digest'
+        && request.resource.data.keys().hasOnly(['kid', 'epk', 'iv', 'ct', 'asOf', 'at'])
+        && request.resource.data.kid is string && request.resource.data.kid.size() <= 40
+        && request.resource.data.epk is map && request.resource.data.epk.keys().hasOnly(['kty', 'crv', 'x', 'y'])
+        && request.resource.data.iv is string && request.resource.data.iv.size() <= 24
+        && request.resource.data.ct is string && request.resource.data.ct.size() <= 1000000
+        && request.resource.data.asOf is string && request.resource.data.asOf.size() <= 10
+        && request.resource.data.at == request.time;
       allow delete: if false;
     }
     // where Time Off's approved scrubs orders are emailed (NLO Cases' email robot reads it, and sends them nowhere else)

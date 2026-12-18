@@ -62,6 +62,14 @@ delivery for this patient … you're not gonna do anything that is like irrevers
   forward?"). Accounts are first name and last initial. From the A/R page's copy v3, each logged step carries the note as
   written in A/R (up to 500 characters on the 90-day log, 300 on an account's last 20 steps) with phone numbers, email
   addresses and long numbers taken out; a name typed into a note stays as typed. There are no A/R write tools.
+- **NLO Time Off and staff benefits: read only** (Amir, 18 Dec 2026: "can you make a connector so it actually connects
+  directly to staff benefits?" … "And time off request and staff benefits."). Time Off's records are sealed to its HR key,
+  so an open Time Off page of someone who approves time off writes one copy, sealed to NLO Connect's key (`toRpt/digest`):
+  balances, opening balances and adjustments (their notes with phone numbers, emails and long numbers taken out), the
+  statement since Jan 1 last year, the year-end figure, requests by kind and date, the policy, and Celebrate Primary Care,
+  401(k) and scrubs. Never request notes, HR notes, scrubs reasons or forms. There are no Time Off write tools.
+  To turn it on: merge, publish the rules (NLO Cases as the owner → "One-time update: security rules": it shows until
+  `meta/rules_20261218` reads), redeploy NLO Connect (`./deploy.sh` in Cloud Shell), then open Time Off once as Dr. A.
 - **Read only:** Time Clock, Staff Hub's roster, the Staff Meeting Hub (action items, decisions, meetings) and
   Onboarding (training plans and progress, `onbPeople`, `onbMods`, `onbTracks`, `onbState/settings`; new hires as first
   name and last initial; quiz answers, sign-off notes, feedback and the paperwork in Staff Hub are never read). Amir, 14 Dec
@@ -87,6 +95,7 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too); `calendar_list` also lists birthdays, holidays, who is out and admin days (read only) |
 | `cadence_overview`, `cadence_lists`, `cadence_setup` | Cadence, read only (once moved onto the NLO Cases system): for a period, each person's lists due, certified on time, certified late and not done (who is behind), the lists missed most, today's past-due lists and lists nobody has, Cadence's own 30-day score; the lists themselves; checklists, duties and holders, and who is out on Cadence's board vs. the Office Calendar |
 | `cadence_assign`, `cadence_duty`, `cadence_mark_out` | Cadence changes, each only with Dr. A's yes (called first without `confirmed`, they change nothing and show who gets which lists on which day): give a day's lists to someone or take them off (back to the team); make someone a duty's holder for the quarter; mark someone out on Cadence's board and take that day's open lists off them. One commit each, with Cadence's activity log; never a delete (`undo_change` and `recent_changes` cover these too) |
+| `timeoff_balances`, `timeoff_statement`, `timeoff_requests`, `timeoff_policy`, `staff_benefits` | NLO Time Off and staff benefits, read only, from the sealed copy an open Time Off page of someone who approves time off writes (`toRpt/digest`, `../nlo-timeoff-src/src/rpt.js`): each person's balances, opening balance, adjustments, this year's earned and used, the Dec 31 figure and statement; every request from Jan 1 last year (no notes); the policy; Celebrate Primary Care, 401(k) and scrubs. No HR notes, request notes, scrubs reasons or forms |
 | `kb_search`, `kb_section` | The AISA office manual, read live from the AISA worker (read only): search it, or read a whole section |
 | `onboarding_today` | Onboarding: for each new hire in training, what's due today (or a given date) with the items left, what's behind, what waits for a trainer's sign-off, what they finished that day and what's due the next office day |
 | `onboarding_progress` | Onboarding: each new hire's plan, trainer, training day, percent done and modules behind; with a name, every module on the plan |
@@ -122,6 +131,7 @@ changed and undone.
 
 - **Staff Hub's HR and candidate records** (its own project, `nlo-staff-hub`, sealed): not included.
 - **Apps still in `nlo-inventory`'s Realtime Database** (outside the covered project): once moved, as above.
-- **Leads, Time Off, IPR Tracker, Letters**: sealed like cases; each needs its own report copy first.
+- **Leads, IPR Tracker, Letters**: sealed like cases; each needs its own report copy first.
+- **Time Off forms** (complaints, salary advance and the rest; some sealed to Dr. A alone): never in the Time Off copy.
 - **Vault**: never.
 - **Lab PC apps** (Tray Maker, TAD Guide, Virtual Tech): on the lab PC only, not reachable from the cloud.

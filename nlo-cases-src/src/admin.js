@@ -62,13 +62,14 @@ function shipWarnCardHTML() {
    (they ship inside the page, so they always match it; the owner's own sign-in email is filled in here) */
 const NLO_RULES = "__NLO_RULES__";
 function rulesCardHTML() {
-  if (!(S.rulesOld || S.rulesIdx || S.rulesMail || S.rulesMsg || S.rulesLab || S.rulesRpt) || !isOwner()) return '';
+  if (!(S.rulesOld || S.rulesIdx || S.rulesMail || S.rulesMsg || S.rulesLab || S.rulesRpt || S.rulesTo) || !isOwner()) return '';
   const pid = (FB.cfg && FB.cfg.projectId) || '';
   const why = S.rulesOld ? 'Patient photos and email updates need them. Until then they stay hidden.'
     : S.rulesIdx ? 'They keep NLO Cases quick as completed cases pile up: each computer loads only the patients it shows. Everything works meanwhile.'
     : S.rulesMail ? 'The front-desk email for cases not shipped in time needs them (8 Oct 2026). Everything else works meanwhile.'
     : S.rulesMsg ? 'So a message read on one computer or phone is read on all of them (12 Oct 2026). Until then, read marks stay with each browser.'
     : S.rulesRpt ? 'So Claude can give you reports on your cases and make the changes you ask for, through NLO Connect (14 Dec 2026). Everything else works meanwhile.'
+    : S.rulesTo ? 'So Claude can read Time Off balances, requests and staff benefits through NLO Connect (18 Dec 2026). Everything else works meanwhile.'
     : 'So the Tray Maker on the lab PC can show the retainer, whitening and mouthguard cases waiting for their models (19 Oct 2026). Everything else works meanwhile.';
   return '<div class="card rulesCard" id="rulesCard"><div class="cardHd"><h3>One-time update: security rules</h3><span class="sub">' + why + '</span></div><div class="cardBd">' +
     '<ol class="small mlSteps"><li>Click <b>Copy the new rules</b>.</li><li>Click <b>Open the Firebase console</b> (the Google account that owns the project). Pick <b>Firestore Database</b> in the left menu (the stacked-lines icon under the gear), then the <b>Rules</b> tab.</li>' +

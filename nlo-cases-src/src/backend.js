@@ -538,6 +538,7 @@ const FB = {
     if (lv === 3 && await can('meta/rules_20261012')) lv = 4;
     if (lv === 4 && await can('meta/rules_20261019')) lv = 5;
     if (lv === 5 && await can('meta/rules_20261214')) lv = 6; // (NLO Connect - report.js)
+    if (lv === 6 && await can('meta/rules_20261218')) lv = 7; // (NLO Connect - Time Off's copy, ../nlo-timeoff-src/src/rpt.js)
     FB.idxOn = lv >= 2; FB.msgOn = lv >= 4; FB.labqOn = lv >= 5; FB.rptOn = lv >= 6; return lv;
   },
 

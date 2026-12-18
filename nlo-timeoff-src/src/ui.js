@@ -295,7 +295,7 @@ function normReq(r) {
   o.events = Array.isArray(o.events) ? o.events.filter(e => e && typeof e.a === 'string') : [];
   return o;
 }
-function bump() { S.ver++; S.memo = null; }
+function bump() { S.ver++; S.memo = null; if (typeof toRptSoon === 'function') toRptSoon(); } // (NLO Connect's copy, rpt.js)
 function isOwner() { return B.isOwner(); }
 function isHR() { return S.st === 'hr'; }
 function meSid() { return B.me ? B.me.staffId : ''; }
