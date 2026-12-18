@@ -432,6 +432,65 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   } finally { Date.now = realNow; }
   ok('NLO A/R: each logged step with its account (first name and last initial) and note, by date, person, account and kind; read only');
 }
+{ // NLO Time Off: the page's own copy (rpt.js, run here) sealed to NLO Connect's key, read by the Time Off and benefits tools
+  assert.match((await tool('timeoff_balances')).error, /has not shared its copy yet/);
+  const { createRequire } = await import('node:module'); const req = createRequire(import.meta.url);
+  const { load } = req(repo + 'nlo-timeoff-src/test/load.js');
+  const A = load(['core.js', 'policy.js', 'rpt.js'], `
+const S = { inApp: true, gotHR: true, gotReqs: true, gotRoster: true, hrRecs: new Map(), reqs: new Map(), perks: new Map(), roster: [] };
+let B = null; const FB = {};
+function isHR() { return true; }
+function staff(sid) { return S.roster.find(r => r.sid === sid); }
+function staffName(sid, fb) { const r = staff(sid); return r ? (r.role === 'owner' ? 'Dr. A' : r.name) : (fb || sid || ''); }
+function allReqs() { return Array.from(S.reqs.values()); }
+function allPerks() { return Array.from(S.perks.values()); }
+function busyNow() { return false; }`);
+  const St = A.S, td = A.todayISO(), y = Number(td.slice(0, 4));
+  St.pol = A.policyOf({}); St.closed = A.makeClosed([]); St.scrubs = A.scrubsOf({}); St.blackouts = A.blackoutsOf({});
+  St.roster = [{ sid: 'a1', name: 'Ann Example', active: true }, { sid: 'b2', name: 'Bea Sample', active: true }, { sid: 'c3', name: 'Cal Gone', active: false }, { sid: 'own', name: 'Dr. Owner', role: 'owner', active: true }];
+  St.hrRecs.set('a1', { sid: 'a1', hire: (y - 1) + '-09-02', type: 'FT', notes: 'PRIVATE', open: { asOf: y + '-10-09', vac: 28.3, sick: 11.8, note: 'from the old app' }, ben: { celebrate: true } });
+  St.hrRecs.set('b2', { sid: 'b2', hire: (y - 4) + '-04-18', type: 'FT', ben: { k401: true } });
+  St.hrRecs.set('c3', { sid: 'c3', hire: (y - 3) + '-01-10', left: (y - 1) + '-06-30', type: 'FT' });
+  St.reqs.set('r1', { id: 'r1', sid: 'a1', type: 'vac', start: y + '-11-09', end: y + '-11-11', part: 'full', paid: true, status: 'approved', note: 'SECRET', events: [{ a: 'ask', by: 'a1', at: Date.parse(y + '-10-01T14:00:00Z') }], decision: { s: 'approved', by: 'own', at: Date.parse(y + '-10-02T14:00:00Z') } });
+  St.reqs.set('r2', { id: 'r2', sid: 'b2', type: 'medical', start: y + '-06-03', end: y + '-06-03', part: 'full', paid: true, status: 'approved', events: [] });
+  St.reqs.set('r3', { id: 'r3', sid: 'b2', type: 'vac', start: (y + 1) + '-03-01', end: (y + 1) + '-03-01', part: 'full', paid: true, status: 'pending', events: [] });
+  St.perks.set('p1', { id: 'p1', sid: 'a1', kind: 'scrubs', year: y, pairs: 2, status: 'approved', reason: 'SECRET', items: [{ color: 'navy', piece: 'set', size: 'M' }, { color: 'teal', piece: 'top', size: 'M' }], events: [] });
+  const body = A.toRptBody(); assert.ok(body && body.people.length === 3);
+  const box = await A.Crypto.sealTo(kp.pub, await A.toRptGzip(TE.encode(JSON.stringify(body))), 'toRpt:digest');
+  db.set('toRpt/digest', { kid: 'k9', epk: box.epk, iv: box.iv, ct: box.ct, asOf: body.asOf, at: Date.now() });
+  assert.match((await tool('timeoff_policy')).error, /older NLO Connect key/);
+  db.set('toRpt/digest', { kid: 'k1', epk: box.epk, iv: box.iv, ct: box.ct, asOf: body.asOf, at: Date.now() });
+  const realNow = Date.now; Date.now = () => realNow() + 120000; // past the one-minute cache
+  try {
+    const bal = await tool('timeoff_balances');
+    assert.equal(bal.asOf, td); assert.equal(bal.count, 2); assert.ok(!bal.people.some(p => p.name === 'Cal Gone'));
+    const ann = bal.people.find(p => p.name === 'Ann Example');
+    assert.deepEqual(ann.opening, { asOf: y + '-10-09', vacation: 28.3, sick: 11.8, note: 'from the old app' });
+    const L = A.ledger(St.hrRecs.get('a1'), [St.reqs.get('r1')], St.pol, St.closed, td);
+    assert.equal(ann.balances.vacation, L.vac); assert.equal(ann.statement, undefined);
+    assert.equal((await tool('timeoff_balances', { includeLeft: true })).count, 3);
+    assert.match((await tool('timeoff_balances', { name: 'zed' })).error, /Nobody/);
+    const stt = await tool('timeoff_statement', { name: 'ann' });
+    assert.equal(stt.name, 'Ann Example'); assert.equal(stt.statement[0].what, 'opening balance');
+    assert.ok(stt.statement.some(e => e.request === 'r1'));
+    assert.match((await tool('timeoff_statement', { name: 'a' })).error, /More than one/);
+    const rq = await tool('timeoff_requests');
+    assert.deepEqual(rq.requests.map(r => r.id), ['r3', 'r1', 'r2']);
+    const r1 = rq.requests.find(r => r.id === 'r1'); assert.equal(r1.hours, 25.5); assert.equal(r1.decided.by, 'Dr. A'); assert.equal(r1.asked, y + '-10-01');
+    assert.equal((await tool('timeoff_requests', { kind: 'medical' })).requests[0].comesFrom, 'sick leave');
+    assert.equal((await tool('timeoff_requests', { status: 'pending' })).count, 1);
+    assert.equal((await tool('timeoff_requests', { from: y + '-11-01', to: y + '-11-30' })).count, 1);
+    const pol = await tool('timeoff_policy');
+    assert.equal(pol.policy.tiers[1].name, 'Silver'); assert.equal(pol.policy.comesFrom.find(x => x.kind === 'Medical appointment').from, 'sick leave');
+    const ben = await tool('staff_benefits', { name: 'ann' });
+    assert.equal(ben.people[0].benefits.celebratePrimaryCare.enrolled, true); assert.equal(ben.people[0].benefits.scrubs.usedThisYear, 2);
+    assert.equal((await tool('staff_benefits', { name: 'bea' })).people[0].benefits.k401.enrolled, true);
+    assert.ok(!JSON.stringify([bal, stt, rq, pol, ben]).includes('SECRET') && !JSON.stringify(bal).includes('PRIVATE'));
+    const tl = (await call('tools/list', {})).tools.filter(x => /^timeoff_|^staff_benefits$/.test(x.name));
+    assert.equal(tl.length, 5); assert.ok(tl.every(x => x.annotations && x.annotations.readOnlyHint === true));
+  } finally { Date.now = realNow; }
+  ok('NLO Time Off: the page\'s own sealed copy opens; balances, statement, requests (no notes), policy and staff benefits; read only');
+}
 {
   assert.match((await tool('kb_search', { query: 'collections' })).error, /not connected yet/);
   cfg.aisaKey = 'wrong'; assert.match((await tool('kb_search', { query: 'collections' })).error, /refused the key/);

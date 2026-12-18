@@ -1010,6 +1010,71 @@ export function makeApp(cfg, store, opts = {}) {
         ['outcome', 'amount', 'date'].forEach(k => { if (e[k] != null && e[k] !== '') o[k === 'date' ? 'forDate' : k] = e[k]; }); if (e.note) o.note = e.note; return o; }) });
   });
 
+  /* ----- NLO Time Off and staff benefits (18 Dec 2026). Amir, on a call: "can you make a connector so it actually connects
+     directly to staff benefits?" … "And time off request and staff benefits." Time Off's records are sealed to its HR key, so
+     like NLO A/R an open Time Off page of someone who approves time off writes ONE copy for NLO Connect (toRpt/digest, gzip,
+     sealed to meta/rptKey): the policy, each person's balances, opening balance, adjustments, statement, year-end figure and
+     benefits, and every request from Jan 1 last year (no request notes, HR notes, scrubs reasons or forms). Read only. ----- */
+  let toCache = { at: 0, v: null };
+  async function toDigest() {
+    if (toCache.v && now() - toCache.at < 60000) return toCache.v;
+    const d = await store.get('toRpt/digest');
+    if (!d) return { error: 'NLO Time Off has not shared its copy yet. Open Time Off once as Dr. A (or someone who approves time off) on a computer, signed in, wait about half a minute, then ask again.' };
+    if (String(d.data.kid) !== String(cfg.rptKey.kid)) return { error: 'The Time Off copy was sealed to an older NLO Connect key. Open Time Off once (as someone who approves) so it writes a new one.' };
+    let v = null; try { v = JSON.parse(gunzipSync(Buffer.from(await openFrom(await priv(), d.data, 'toRpt:digest'))).toString('utf8')); } catch (e) { }
+    if (!v || v.app !== 'nlo-timeoff') return { error: 'The Time Off copy could not be opened. Open Time Off once (as someone who approves) so it writes a new one.' };
+    const at = typeof d.data.at === 'number' && isFinite(d.data.at) ? new Date(d.data.at).toISOString() : (v.at || '');
+    v.written = at; toCache = { at: now(), v }; return v;
+  }
+  const toFresh = v => ({ asOf: v.asOf, copyWritten: v.written, note: 'From NLO Time Off as it stood on ' + v.asOf + '; the copy refreshes while Time Off is open for someone who approves time off. Balances are worked out the way Time Off\'s Team and Year end screens do.' });
+  const toWho = (v, q) => { const s = String(q || '').trim().toLowerCase(); return (v.people || []).filter(p => !s || String(p.name || '').toLowerCase().includes(s)); };
+  const isoDay = x => /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? String(x) : '';
+  tool('timeoff_balances', 'NLO Time Off: each person\'s vacation and sick leave (hours) - balance today, the opening balance (as of, hours, note, where it came from), adjustments, what was earned, used and unpaid this year, the Dec 31 year-end figure (to pay or lost), employment (full-time, part-time, salary), hire date, orientation end, last day and tier (Bronze, Silver, Gold…). Filter by name; leavers are left out unless asked. Read only.', {
+    name: S('Only this person (first or full name, optional)'), includeLeft: { type: 'boolean', description: 'Also people who have left' }
+  }, [], async a => {
+    const v = await toDigest(); if (v.error) return v;
+    const l = toWho(v, a.name).filter(p => a.includeLeft || a.name || (!p.lastDay || p.lastDay >= v.asOf));
+    if (a.name && !l.length) return { error: 'Nobody in Time Off matches "' + a.name + '".' };
+    return Object.assign(toFresh(v), { count: l.length, people: l.map(p => { const o = Object.assign({}, p); delete o.statement; delete o.benefits; return o; }) });
+  });
+  tool('timeoff_statement', 'NLO Time Off: one person\'s statement, line by line, as Time Off shows it - the opening balance, each month\'s vacation and sick leave earned, each day of time off (kind, which balance, hours, paid or unpaid), adjustments with their notes, the year-end payout, and the balances after each line. Covers Jan 1 last year to today. Read only.', {
+    name: S('Whose statement (first or full name)'), from: S('First day, YYYY-MM-DD (optional)'), to: S('Last day, YYYY-MM-DD (optional)')
+  }, ['name'], async a => {
+    const v = await toDigest(); if (v.error) return v; const l = toWho(v, a.name);
+    if (!String(a.name || '').trim()) return { error: 'Say whose statement.' };
+    if (!l.length) return { error: 'Nobody in Time Off matches "' + a.name + '".' };
+    if (l.length > 1) return { error: 'More than one person matches "' + a.name + '": ' + l.map(p => p.name).join(', ') + '. Say which.' };
+    const p = l[0], f = isoDay(a.from), t = isoDay(a.to);
+    if (a.from && !f || a.to && !t) return { error: 'Dates go as YYYY-MM-DD.' };
+    return Object.assign(toFresh(v), { name: p.name, balances: p.balances, opening: p.opening, statement: (p.statement || []).filter(e => (!f || e.date >= f) && (!t || e.date <= t)) });
+  });
+  tool('timeoff_requests', 'NLO Time Off requests from Jan 1 last year on (any status: pending, approved, denied, cancelled), newest first: who, the kind (vacation, sick leave, personal day, medical appointment, family emergency, bereavement, other), first and last day, part of the day (and times), paid or not, status, hours, which balance it comes from, how its hours were counted once approved (vacation, sick, from no balance, unpaid, still to come), when it was asked, and who decided and when. No request notes. Filter by person, kind, status or dates (a request that overlaps them). Read only.', {
+    name: S('Only this person (optional)'), kind: S('Only this kind, e.g. Vacation or Medical appointment (optional)'),
+    status: { type: 'string', enum: ['pending', 'approved', 'denied', 'cancelled', 'archived'] }, from: S('From this day, YYYY-MM-DD (optional)'), to: S('To this day, YYYY-MM-DD (optional)'),
+    limit: { type: 'integer', minimum: 1, maximum: 500, description: 'How many to show (default 100)' }
+  }, [], async a => {
+    const v = await toDigest(); if (v.error) return v;
+    const n = String(a.name || '').trim().toLowerCase(), k = String(a.kind || '').trim().toLowerCase(), f = isoDay(a.from), t = isoDay(a.to);
+    if (a.from && !f || a.to && !t) return { error: 'Dates go as YYYY-MM-DD.' };
+    const l = (v.requests || []).filter(r => (!n || String(r.name || '').toLowerCase().includes(n)) && (!k || String(r.kind || '').toLowerCase().includes(k))
+      && (!a.status || r.status === a.status) && (!f || r.end >= f) && (!t || r.start <= t));
+    return Object.assign(toFresh(v), { count: l.length, shown: Math.min(l.length, a.limit || 100), requests: l.slice(0, a.limit || 100) });
+  });
+  tool('timeoff_policy', 'NLO Time Off\'s policy settings as Dr. A set them: hours in an office day, the vacation tiers (years of service, hours earned a month, cap), sick leave a month, orientation days, whether part-time staff earn, what happens at year end, which kind of time off comes out of which balance, bereavement days, the notice rule, the date the current policy applies from and the versions before it, office closures (Mon to Thu, last year to next year), blackout periods, the scrubs allowance, and the Celebrate Primary Care and 401(k) rules. Read only.', {}, [], async () => {
+    const v = await toDigest(); if (v.error) return v;
+    return Object.assign(toFresh(v), { policy: v.policy });
+  });
+  tool('staff_benefits', 'Staff benefits from NLO Time Off, per person: Celebrate Primary Care (enrolled, what the practice pays a month at their tier), the 401(k) (enrolled, eligible from, eligible now) and scrubs (pairs a year, used and left this year, each request with what was asked for, status and who decided). Also the rules for each. Filter by name; leavers are left out unless asked. Read only.', {
+    name: S('Only this person (optional)'), includeLeft: { type: 'boolean', description: 'Also people who have left' }
+  }, [], async a => {
+    const v = await toDigest(); if (v.error) return v;
+    const l = toWho(v, a.name).filter(p => a.includeLeft || a.name || (!p.lastDay || p.lastDay >= v.asOf));
+    if (a.name && !l.length) return { error: 'Nobody in Time Off matches "' + a.name + '".' };
+    const P = v.policy || {};
+    return Object.assign(toFresh(v), { rules: { celebratePrimaryCare: P.celebratePrimaryCare, k401EligibleAfter: P.k401EligibleAfter, scrubs: P.scrubs },
+      count: l.length, people: l.map(p => ({ name: p.name, employment: p.employment, hire: p.hire, tier: p.tier ? p.tier.name : '', lastDay: p.lastDay, benefits: p.benefits })) });
+  });
+
   /* ----- AISA: the office manual, read live from AISA's worker (read only) ----- */
   const aisa = async (route, body) => {
     if (!cfg.aisaKey) return { error: 'The AISA manual is not connected yet: AISA_KB_KEY is not set on NLO Connect (run deploy.sh, then add the same key to the AISA worker as KB_READ_KEY).' };
@@ -1040,7 +1105,7 @@ export function makeApp(cfg, store, opts = {}) {
     if (m.id === undefined) return null; // a notification
     if (m.method === 'initialize') return ok({ protocolVersion: VERSIONS.includes(m.params && m.params.protocolVersion) ? m.params.protocolVersion : VERSIONS[0], capabilities: { tools: {} },
       serverInfo: { name: 'nlo-connect', version: '1.0.0' },
-      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (roles, start dates, colors, his notes about each person; adding a note), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history with notes, staff activity, and each logged step with its account and note: ar_activity_detail), Month-End Numbers (the month-end report the staff meeting\'s KPI tiles come from), Cadence (the office\'s recurring checklists: who is behind, which lists were missed or certified late, per person and period; cadence_overview first), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Virtual Tech (the aligner setup app on the lab PC): when Dr. A says "check <patient>", read vt_check and answer in one short summary that starts from its verdict (problems, needs a look, clean, or not checked) - what is off and the exact correction you suggest; call a setup ready only when the verdict is clean, and when it is not checked say so and why. Before vt_change (or undoing one), tell Dr. A the exact teeth and amounts and wait for his yes; vt_change never makes models or exports. The second eye\'s settings (a case\'s Class, elastics and distalization by side, and each limit) change with vt_second_eye_set only after his yes to the exact old and new values. Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Month-End: read it with month_end; to fill or correct boxes, call month_end_fill without confirmed first, show Dr. A the month and each box with its old and new value, and only after his yes call it again with confirmed: true (a month marked complete is never changed). The Staff Meeting Hub\'s tiles follow the month\'s totals by themselves. Cadence: to give lists to someone, take them away, change a duty\'s holder or mark someone out, call cadence_assign, cadence_duty or cadence_mark_out without confirmed first, show Dr. A exactly what will change (person, lists, date, who has them now and after), and only after his yes call it again with confirmed: true. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
+      instructions: 'Dr. A\'s NLO apps: NLO Cases, Inventory, Time Clock, Staff Hub (roles, start dates, colors, his notes about each person; adding a note), the Staff Meeting Hub, the Office Calendar, NLO A/R (read only: totals, goals, trends, account step history with notes, staff activity, and each logged step with its account and note: ar_activity_detail), NLO Time Off and staff benefits (read only: each person\'s vacation and sick balances, opening balance, statement and year-end figure, every request by kind and date, the policy settings, and Celebrate Primary Care, 401(k) and scrubs; timeoff_balances first), Month-End Numbers (the month-end report the staff meeting\'s KPI tiles come from), Cadence (the office\'s recurring checklists: who is behind, which lists were missed or certified late, per person and period; cadence_overview first), the AISA office manual (read only) and Onboarding (read only: each new hire\'s training for the day, what is behind, waiting for sign-off and done). Virtual Tech (the aligner setup app on the lab PC): when Dr. A says "check <patient>", read vt_check and answer in one short summary that starts from its verdict (problems, needs a look, clean, or not checked) - what is off and the exact correction you suggest; call a setup ready only when the verdict is clean, and when it is not checked say so and why. Before vt_change (or undoing one), tell Dr. A the exact teeth and amounts and wait for his yes; vt_change never makes models or exports. The second eye\'s settings (a case\'s Class, elastics and distalization by side, and each limit) change with vt_second_eye_set only after his yes to the exact old and new values. Patients, and new hires in Onboarding, are first name and last initial only. Before change_case or undo_change, tell Dr. A exactly what will change (patient, field, old and new value) and wait for his yes. Month-End: read it with month_end; to fill or correct boxes, call month_end_fill without confirmed first, show Dr. A the month and each box with its old and new value, and only after his yes call it again with confirmed: true (a month marked complete is never changed). The Staff Meeting Hub\'s tiles follow the month\'s totals by themselves. Cadence: to give lists to someone, take them away, change a duty\'s holder or mark someone out, call cadence_assign, cadence_duty or cadence_mark_out without confirmed first, show Dr. A exactly what will change (person, lists, date, who has them now and after), and only after his yes call it again with confirmed: true. NLO Inventory: before cart_add, cart_change, mark_ordered or undo_change, tell Dr. A the exact supplies and quantities and wait for his yes; for an order, show him the whole email from order_email and send it from his Gmail only on his yes to it, then mark_ordered. Changes go into NLO Cases when it is open on an office computer. For how the office does things (A/R and collections steps, payment plans, insurance, scheduling, SOPs, policies), check the live office manual with kb_search (and kb_section for a whole section) and name the section you used.' });
     if (m.method === 'ping') return ok({});
     if (m.method === 'tools/list') return ok({ tools: T.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })) });
     if (m.method === 'tools/call') {

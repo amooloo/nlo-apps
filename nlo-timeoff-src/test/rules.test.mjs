@@ -295,6 +295,17 @@ await seed();
   await ok('the email robot can read it', getDoc(doc(as('robot'), 'meta/toMail')));
   await no('…but not the scrubs requests', getDoc(doc(as('robot'), 'toPerk/' + P1)));
   await no('nobody signed in can’t read it', getDoc(doc(anon(), 'meta/toMail')));
+  // NLO Connect's Time Off copy (toRpt/digest): written by people who approve, read by nobody in a browser
+  const rpt = () => ({ kid: 'k1', epk: EPK, iv: 'aXY=', ct: 'Y3Q=', asOf: '2026-12-18', at: serverTimestamp() });
+  await ok('Dr. A writes NLO Connect’s Time Off copy', setDoc(doc(dr, 'toRpt/digest'), rpt()));
+  await ok('Sarah (approves) writes it too', setDoc(doc(sa, 'toRpt/digest'), rpt()));
+  await no('Gwen can’t write it', setDoc(doc(gw, 'toRpt/digest'), rpt()));
+  await no('…nobody can read it back, Dr. A included', getDoc(doc(dr, 'toRpt/digest')));
+  await no('…or delete it', deleteDoc(doc(dr, 'toRpt/digest')));
+  await no('…only the one doc', setDoc(doc(dr, 'toRpt/other'), rpt()));
+  await no('…with nothing else in it', setDoc(doc(dr, 'toRpt/digest'), Object.assign(rpt(), { names: 'x' })));
+  await no('…and the server’s time', setDoc(doc(dr, 'toRpt/digest'), Object.assign(rpt(), { at: Timestamp.fromMillis(0) })));
+  await no('nobody signed in can’t write it', setDoc(doc(anon(), 'toRpt/digest'), rpt()));
 }
 
 await env.cleanup();
