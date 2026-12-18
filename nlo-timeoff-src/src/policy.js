@@ -25,8 +25,8 @@ const TYPES = [
   { k: 'vac', l: 'Vacation', b: 'vac', plan: true },
   { k: 'sick', l: 'Sick leave', b: 'sick' },
   { k: 'personal', l: 'Personal day', b: 'none', plan: true },
-  { k: 'medical', l: 'Medical appointment', b: 'vac' },
-  { k: 'family', l: 'Family emergency', b: 'vac' },
+  { k: 'medical', l: 'Medical appointment', b: 'sick' },  // handbook §41: medical treatment (yours or family's) is sick leave (Dr. A, 18 Dec 2026)
+  { k: 'family', l: 'Family emergency', b: 'sick' },
   { k: 'bereave', l: 'Bereavement', b: 'none' },
   { k: 'other', l: 'Other', b: 'vac', plan: true }
 ];
@@ -79,7 +79,7 @@ const POLICY = {
   bereaveDays: 3,                 // bereavement: up to 3 days (paid for full-time staff)
   noticeDays: 2,                  // more than this many office days in a row …
   noticeMonths: 3,                // … needs this much notice (a warning, not a block)
-  route: { vac: 'vac', sick: 'sick', personal: 'none', medical: 'vac', family: 'vac', bereave: 'none', other: 'vac' }
+  route: { vac: 'vac', sick: 'sick', personal: 'none', medical: 'sick', family: 'sick', bereave: 'none', other: 'vac' }
 };
 /* the tiers' names (Dr. A, 9 Oct 2026) */
 const TIER_NAMES = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Double Platinum'];

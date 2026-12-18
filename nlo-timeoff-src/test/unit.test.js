@@ -286,7 +286,7 @@ section('The Time Clock’s pay periods, and each one’s time off for its Payro
   eq(g.row, { vac: 8.5, sick: 4.25, free: 8.5, unpaid: 0, days: [{ d: '2026-11-10', sick: 4.25 }, { d: '2026-11-11', free: 8.5, full: true }, { d: '2026-11-19', vac: 8.5, full: true }] },
     'approved: only the days inside the period — a morning of sick leave, a personal day (paid, no balance), and Thu Nov 19 of a request that goes on into the next period (full: a whole day off; the morning isn’t)');
   eq(g.ids, ['g2', 'g3', 'g4', 'g5', 'g6'], 'the requests approved or waiting whose dates touch the period (not the one before, the denied one or the next period’s)');
-  eq(g.wait, [{ id: 'g5', b: 'vac', days: ['2026-11-16'], h: 8.5, part: 'full', vac: 8.5, sick: 0, free: 0, unpaid: 0 }, { id: 'g6', b: 'vac', days: ['2026-11-17'], h: 1.5, part: 'time', vac: 1.5, sick: 0, free: 0, unpaid: 0, from: '14:00', to: '15:30' }],
+  eq(g.wait, [{ id: 'g5', b: 'vac', days: ['2026-11-16'], h: 8.5, part: 'full', vac: 8.5, sick: 0, free: 0, unpaid: 0 }, { id: 'g6', b: 'sick', days: ['2026-11-17'], h: 1.5, part: 'time', vac: 0, sick: 1.5, free: 0, unpaid: 0, from: '14:00', to: '15:30' }],
     'waiting: each request’s days in the period and what it’d come to if approved — not the denied one, not the one in the next period');
   const next = A.leaveIn(gwen, gReqs, pol, closed, '2026-11-22', '2026-12-05');
   eq([next.row && next.row.days, next.wait.map(w => [w.id, w.days])], [[{ d: '2026-11-23', vac: 8.5, full: true }, { d: '2026-11-24', vac: 0.17, unpaid: 8.33, full: true }], [['g8', ['2026-11-30', '2026-12-01']]]],
@@ -346,7 +346,7 @@ section('A policy change applies from its day');
   const L = A.ledger(person, [], p, closed, '2026-09-30');
   eq(L.vac, A.round2(6 * 2.83 + 3 * 4), 'Jan–Jun earn 2.83 a month, Jul–Sep 4 (the new tiers)');
   eq(A.reqHours(R({ start: '2026-06-29', end: '2026-07-02' }), closed, p), 8.5 * 2 + 8 * 2, 'a day is 8.5 h before the change and 8 h after');
-  eq(A.bucketOf({ type: 'medical', paid: true, start: '2026-06-01' }, A.policyOf({ to: { policy: { route: { medical: 'sick' } }, policyFrom: '2026-07-01', policyOld: [{ until: '2026-06-30', policy: {} }] } })), 'vac', 'a request goes where the policy on its first day sends it');
+  eq(A.bucketOf({ type: 'medical', paid: true, start: '2026-06-01' }, A.policyOf({ to: { policy: { route: { medical: 'vac' } }, policyFrom: '2026-07-01', policyOld: [{ until: '2026-06-30', policy: {} }] } })), 'sick', 'a request goes where the policy on its first day sends it');
   const ye = A.policyOf({ to: { policy: { yearEnd: { vac: 'payout', sick: 'payout' } }, policyFrom: '2027-01-01', policyOld: [{ until: '2026-12-31', policy: { yearEnd: { vac: 'lose', sick: 'payout' } } }] } });
   const L2 = A.ledger({ hire: '2020-01-06', type: 'FT', open: { asOf: '2026-12-30', vac: 20, sick: 5 } }, [], ye, closed, '2027-01-02');
   eq(L2.payouts[0], { year: 2026, vac: 0, sick: 7.83, lostVac: 28.5, lostSick: 0 }, 'Dec 31 (after its accrual) follows the policy in force that year (vacation not carried over), not the new one');
@@ -394,9 +394,9 @@ for (const p of D.people.filter(p => !p.noRow)) {
 }
 {
   const r = audit('Riley Example');
-  eq([r.old, r.hand], [{ vac: 51, sick: 22.64 }, { vac: 35.44, sick: 22.64 }], 'Riley: the old app 51 h vacation, the handbook 35.44 h');
-  eq(r.lines.map(l => [l.b, l.d]), [['vac', -19.81], ['vac', 4.25]], '…7 months at Tier 3 from 3 years (−19.81), a morning taken as a full day (+4.25)');
-  ok(/7 months at a higher tier/.test(r.lines[0].why) && /2 requests counted differently/.test(r.lines[1].why), '…with the reasons');
+  eq([r.old, r.hand], [{ vac: 51, sick: 22.64 }, { vac: 39.69, sick: 18.39 }], 'Riley: the old app 51 h vacation, the handbook 39.69 h (a medical morning is sick leave: §41, Dr. A 18 Dec 2026)');
+  eq(r.lines.map(l => [l.b, l.d]), [['vac', -19.81], ['vac', 8.5], ['sick', -4.25]], '…7 months at Tier 3 from 3 years (−19.81); the medical morning the old app took from vacation as a full day goes back (+8.5) and comes out of sick leave as a morning (−4.25)');
+  ok(/7 months at a higher tier/.test(r.lines[0].why) && /1 request counted differently/.test(r.lines[1].why) && /1 request counted differently/.test(r.lines[2].why), '…with the reasons');
   eq(M.oldReplay(D.log.filter(l => l.name === 'Riley Example' && l.date >= '2026-01-01'), 'vac'), { acc: 70.84, took: 19.84, man: 0, other: 0, hand: 0, end: 51 }, 'the old log replayed by balance: a week off with 11.34 h left took 11.34, not the 42.5 the row says');
   ok(r.notes.some(x => /22\.66 h/.test(x)), '…and 22.66 h of that week would have been unpaid under the handbook');
   const t = audit('Taylor Mock');

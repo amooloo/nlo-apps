@@ -414,7 +414,7 @@ function viewBenefits() {
     '<li>Vacation and sick leave are earned on the <b>last day of each month</b>, after orientation. Tiers: ' + S.pol.tiers.map((x, i) => tierName(i + 1) + ' ' + (x.from ? 'from ' + x.from + ' years' : 'to start') + ' (' + hrs(Math.min(round2(x.perMonth * 12), x.cap)) + ' h a year)').join(', ') + '.</li>' +
     '<li>' + esc(S.pol.yearEnd.vac === 'payout' ? 'Vacation left on December 31 is paid out' : 'Vacation left on December 31 doesn’t carry over') + '; ' + esc(S.pol.yearEnd.sick === 'payout' ? 'so is sick leave' : 'unused sick leave is lost') + '. Both start the new year at 0.</li>' +
     '<li>Sick leave is only for today or days already past — never ahead of time. A planned appointment is a medical appointment.</li>' +
-    '<li>Medical appointments, family emergencies and “other” come out of vacation. Personal days are paid but come out of no balance; so is bereavement for someone in the immediate family, up to ' + S.pol.bereaveDays + ' days (unpaid for part-time staff).</li>' +
+    '<li>Medical appointments and family emergencies come out of sick leave; “other” comes out of vacation. Personal days are paid but come out of no balance; so is bereavement for someone in the immediate family, up to ' + S.pol.bereaveDays + ' days (unpaid for part-time staff).</li>' +
     '<li>More than ' + S.pol.noticeDays + ' days in a row: please ask ' + S.pol.noticeMonths + ' months ahead. Blackouts: ' + esc(S.blackouts.map(b => b.label).join(', ') || 'none') + '.</li>' +
     '<li>If there isn’t enough balance, the rest of the time off is unpaid.</li></ul></details></div></div>';
   h += scrubsCardHTML(sid, own);
