@@ -11,7 +11,7 @@
 (function () {
   // the key is versioned: when the app moves to another PC the default changes and every browser's
   // remembered name from before is left behind
-  window.NLO_BT = { DEFAULT_LAB_PC: "lab", key: "nlo.bleachtray.labpc.v2" };
+  window.NLO_BT = { DEFAULT_LAB_PC: "lab", key: "nlo.bleachtray.labpc.v2", remote: "https://lab.tail00bd21.ts.net:8765/" };
   var name = "";
   // ?pc=NAME sets the PC for this browser and goes there (a fresh URL, so no cached copy of this page gets in the way)
   var m = /[?&]pc=([^&]+)/.exec(location.search);
@@ -21,7 +21,21 @@
   }
   if (!name) { try { name = localStorage.getItem(NLO_BT.key) || ""; } catch (e) {} }
   name = name || NLO_BT.DEFAULT_LAB_PC;
-  if (!/[?&]help\b/.test(location.search) && name) location.replace("http://" + name + ":8765/");
+  if (/[?&]help\b/.test(location.search)) return;
+  var local = "http://" + name + ":8765/", gone = false;
+  function go(url) { if (!gone) { gone = true; location.replace(url); } }
+  // Another PC chosen in this browser: straight there
+  if (name.toLowerCase() !== NLO_BT.DEFAULT_LAB_PC || !window.fetch) { go(local); return; }
+  // On a computer in the office's Tailscale network (Dr. A's at home) the lab PC serves this port as https only, and the
+  // plain address is refused ("Client sent an HTTP request to an HTTPS server"). So its private address is tried first;
+  // where it doesn't answer (an office PC without Tailscale) the lab PC is opened by name, as before.
+  document.documentElement.style.visibility = "hidden";      // (not a flash of the instructions while it's tried)
+  function wait(ms) { setTimeout(function () { go(local); }, ms); }
+  fetch(NLO_BT.remote, { mode: "no-cors", cache: "no-store" }).then(function () { go(NLO_BT.remote); }, function () { go(local); });
+  // Chrome may first ask whether this site may reach the local network: time to answer that, once
+  if (navigator.permissions && navigator.permissions.query) {
+    navigator.permissions.query({ name: "local-network-access" }).then(function (p) { wait(p.state === "prompt" ? 15000 : 2500); }, function () { wait(2500); });
+  } else wait(2500);
 })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -103,7 +117,7 @@ code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.88em; backg
       <li><b>Smooth distal ends:</b> the trim line finishes round each last tooth as a gentle curve — rounded corners, no dip or flap behind the molar, and never past the tooth onto the pad or tuberosity. A last tooth the scan did not capture whole gets the tray cut 2 mm short of the scan edge, with the same curve over the tooth.</li>
       <li><b>Settings</b> (the gear in the New case card): every number has a picture of what it means — reservoir region and depth, the trim lines, rim, floor depth, marks, bulk defaults. Remembered in the browser; <i>Back to defaults</i> resets.</li>
       <li><b>It learns by itself:</b> nothing to install or download for this. Every case you send is saved under <code>training\&lt;Last, First&gt; - &lt;date&gt;\</code> in the app folder (scan + the tooth labels you sent, marked when you used the brush). A Titan export dropped on the page (<code>Name - 0 - Maxilla.stl</code>) is filed into the same patient folder, and one with a shell per tooth counts as a lesson too. Between 1 and 5 am, when nothing is running and there are new corrections, the app retrains the model, checks that the new one really does better on the corrected cases without getting worse on the base set, and only then starts using it. The sidebar shows the model's state; <b>Retrain now</b> under Settings runs it on the spot.</li>
-      <li>The app runs on Dr. A's PC and is reachable on the office network only. From home, open it through Jump Desktop (or any remote desktop into an office PC); it has no address on the internet.</li>
+      <li>The app runs on Dr. A's PC and is reachable on the office network, and from home on a computer with the office's Tailscale switched on (the same Tray Maker button). It has no address on the open internet.</li>
       <li>Every model carries the patient's initials + <b>W</b> or <b>R</b> raised on the cheek side of a first molar — it forms into the tray itself, like an aligner maker's mark — and, when the arch leaves room, the name and <b>WHITENING</b> / <b>RETAINER</b> engraved on the base plate inside the arch (Settings to switch off).</li>
       <li>Processing takes about 30–40 seconds per arch.</li>
       <li>Something looks wrong on a case? Send Dr. Akhavan the patient name and the files from <code>BleachTray\done\…</code> (or <code>failed\…</code>).</li>
@@ -122,7 +136,7 @@ code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.88em; backg
   name = name || NLO_BT.DEFAULT_LAB_PC;
   var btn = document.getElementById("openapp"), line = document.getElementById("labpc-line");
   function render() {
-    btn.href = "http://" + name + ":8765/";
+    btn.href = "nlo-bleachtray.html";      // (without ?help: picks the address, as from the home page)
     btn.target = "_blank";
     line.innerHTML = 'The app runs on the PC named <b>' + name + '</b> (it has to be on, with the black "NLO Tray Maker" window open). ' +
       '<a href="#" id="chg">Use a different PC in this browser</a>' +

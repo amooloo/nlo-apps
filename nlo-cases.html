@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-aNT9WzK8X+yzJ8l+5dPNDOXkO78gwl+FuQi9KwWhshY=' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.google.com/images/cleardot.gif; connect-src 'self' https://lab.tail00bd21.ts.net https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://app.asana.com https://aisa-worker.akhavan-ak.workers.dev http://127.0.0.1:8080 http://127.0.0.1:9099 http://127.0.0.1:9000 ws://127.0.0.1:9000; frame-src https://*.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RHqGPatYM7ulDXOc1IgaRHZ2xd9uCZgJNH7EMflLH+g=' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.google.com/images/cleardot.gif; connect-src 'self' https://lab.tail00bd21.ts.net https://lab.tail00bd21.ts.net:8765 https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://app.asana.com https://aisa-worker.akhavan-ak.workers.dev http://127.0.0.1:8080 http://127.0.0.1:9099 http://127.0.0.1:9000 ws://127.0.0.1:9000; frame-src https://*.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#1B2F4C">
 <title>NLO Cases</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -6889,15 +6889,24 @@ function printCode() {
 /* ---------- Bleach Tray app (the models for the printer), 15 Oct 2026: opened from a retainer / whitening case with the patient,
    arches and TT/WT filled in. It runs on the lab PC (the same name the NLO apps home page keeps, http://<PC>:8765). When the models
    are sent to OrthoFactory the app posts a message back to this tab and the case notes it (btModels, in the history). ---------- */
-const BT = { key: 'nlo.bleachtray.labpc', dflt: 'DrA' };
+/* 24 Dec 2026 (Amir: the Tray Maker "cannot be loaded from home"): in the office's Tailscale network the lab PC serves :8765 as https
+   only, so its private address is tried first and the lab PC by name is the fallback, like Virtual Tech below. The PC's name is the
+   home page's current key, default lab (the app moved there from DrA on 17 Oct 2026). */
+const BT = { key: 'nlo.bleachtray.labpc.v2', dflt: 'lab', remote: 'https://lab.tail00bd21.ts.net:8765/' };
 function bleachTrayBase() { let pc = ''; try { pc = localStorage.getItem(BT.key) || ''; } catch (e) { } return 'http://' + (pc || BT.dflt) + ':8765/'; }
-function openBleachTray(c) {
+async function openBleachTray(c) {
   const parts = String(c.patient || '').trim().split(/\s+/), first = parts[0] || '', last = parts.slice(1).join(' ') || '';
   const r = (c.retKinds || []).join(' '), makes = []; if (/\bWT/i.test(r)) makes.push('WT'); if (/\bTT/i.test(r) || !makes.length) makes.push('TT');
   const arches = (c.arches || []).map(a => String(a).toLowerCase()).filter(a => a === 'upper' || a === 'lower');
   const q = new URLSearchParams({ first, last, make: makes.join(','), arches: arches.join(','), case: c.id, from: 'cases', origin: location.origin });
-  const w = window.open(bleachTrayBase() + '?' + q.toString(), 'nlo-bleachtray');
-  if (!w) toast('The browser blocked the new tab — allow pop-ups for this page, then try again', { bad: true });
+  const w = window.open('', 'nlo-bleachtray'); // opened at the click, so a pop-up blocker lets it through; sent on once the address is known
+  if (!w) { toast('The browser blocked the new tab — allow pop-ups for this page, then try again', { bad: true }); return; }
+  let base = bleachTrayBase();
+  if (base.toLowerCase() === 'http://' + BT.dflt + ':8765/') try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 1500);
+    await fetch(BT.remote, { mode: 'no-cors', cache: 'no-store', signal: ctl.signal }); clearTimeout(t); base = BT.remote;
+  } catch (e) { /* not in the Tailscale network: the lab PC by name */ }
+  try { w.location.href = base + '?' + q.toString(); w.focus(); } catch (e) { toast('The Tray Maker could not be opened: ' + errText(e), { bad: true }); }
 }
 /* ---------- Virtual Tech (the in-house aligner setups, on the lab PC), 22 Nov 2026 (Amir: "there should be a button on My Cases that says
    open or create a new case ... or design now ... and then you click it and automatically pulls the information, all the information
@@ -6977,7 +6986,7 @@ async function vtOpen(c) {
   try { w.location.href = base + hash; w.focus(); } catch (e) { toast('Virtual Tech could not be opened: ' + errText(e), { bad: true }); }
 }
 window.addEventListener('message', async ev => {
-  const m = ev.data; if (!m || m.nlo !== 'bleachtray' || !/^http:\/\/[^/]+:8765$/i.test(ev.origin)) return;
+  const m = ev.data; if (!m || m.nlo !== 'bleachtray' || !(/^http:\/\/[^/]+:8765$/i.test(ev.origin) || ev.origin + '/' === BT.remote)) return;
   const c = findCase(m.case); if (!c) return;
   if (m.event === 'sent') {
     // a Tray Maker linked here tells the case itself, with its sealed note (traymaker.js): that note moves it to Printing. This
