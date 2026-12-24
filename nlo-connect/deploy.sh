@@ -24,7 +24,7 @@ gcloud services enable run.googleapis.com secretmanager.googleapis.com cloudbuil
 
 # its own service account, with a role that can read, add and update Firestore documents - no delete permission at all
 # (update is for Office Calendar entries, NLO Inventory's cart and orders - the cart, a new order, "It's ordered" - and
-#  Month-End months only, and to take a topic Claude added off the Staff Meeting Hub's agenda;
+#  Month-End months only, and to take a topic off the Staff Meeting Hub's agenda or put it back;
 #  the code changes nothing else there, and logs each change so it can be undone)
 PERMS=datastore.entities.get,datastore.entities.list,datastore.entities.create,datastore.entities.update,datastore.databases.getMetadata
 gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || gcloud iam service-accounts create "$SVC" --display-name "NLO Connect"

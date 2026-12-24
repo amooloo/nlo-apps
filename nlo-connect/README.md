@@ -43,10 +43,16 @@ delivery for this patient … you're not gonna do anything that is like irrevers
   moment can't be touched; a topic already there isn't added twice. The topic and its sealed log line go in together.
   `undo_change` takes it off unless someone changed or handled it since: the record is emptied (its stamps stay), which the
   Hub reads as not there. No patient names. Meetings, minutes, to-dos and decisions stay read only.
+- **Staff Meeting Hub: take a topic off the agenda** (Amir, 24 Dec 2026: "take stuff off the agenda, the old ones").
+  `meeting_topic_off` closes one open topic, whoever raised it, as the Hub's own "Resolved" button does: it moves to
+  "Resolved & closed" with today's date, and with what came of it when he said so. Nothing is deleted; `undo_change` or the
+  Hub's Reopen puts it back. His ask is the yes, but words that fit no topic, or more than one, change nothing. Only the
+  topic's status, outcome and push date are written, and only if nobody changed it since it was read. Topics on the list of
+  a meeting that's running are left to the Hub's Run screen.
 - **No deletes.** Its Google role can read, add and update Firestore documents, with no delete permission at all, and
   there are no delete tools. (Google can't limit the update permission to one collection, so the code does: the only
   updates it makes are to an Office Calendar entry, NLO Inventory's cart and orders as below, a
-  Month-End month, and an agenda topic Claude added being taken off again.)
+  Month-End month, and an agenda topic being taken off or put back.)
 - **Staff Hub: names and roles only**, from the roster copy Staff Hub keeps in `nlo-cases` (`hubRoster/live`). HR records
   and candidates stay in `nlo-staff-hub`, which NLO Connect can't reach.
 - **NLO Inventory: the cart and placing orders** (Amir, 14 Dec 2026: "Need you to be able to add to the cart and send
@@ -100,6 +106,7 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `staff_list` | Staff names and roles (Staff Hub) |
 | `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub (read) |
 | `meeting_topic_add` | Staff Meeting Hub: put a topic on the coming meeting's agenda when Dr. A asks (`undo_change` and `recent_changes` cover it too) |
+| `meeting_topic_off` | Staff Meeting Hub: take a topic off the coming meeting's agenda when Dr. A asks, kept under "Resolved & closed" (`undo_change` puts it back) |
 | `month_end`, `month_end_fill` | Month-End Numbers: a month (or a year) with its totals, the boxes still empty and where each is in Edge, and the Staff Meeting Hub tiles it fills; fill boxes with Dr. A's yes |
 | `ar_overview`, `ar_accounts`, `ar_trends`, `ar_account_history`, `ar_activity`, `ar_activity_detail` | NLO A/R, read only, from the sealed copy an open A/R page writes (`arRpt/digest`, `../nlo-ar-src/src/rpt.js`): totals and goals, accounts, trends, each account's last 20 steps, who did the work, and (`ar_activity_detail`, A/R copy v3) every step of the last 90 days with its account and note |
 | `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too); `calendar_list` also lists birthdays, holidays, who is out and admin days (read only) |
@@ -135,7 +142,7 @@ Changes go into NLO Cases the next time it's open on an office computer.
 
 `node test/run.mjs` — no network. Checks the sealing against NLO Cases' own `core.js`, the office app's checks on a change
 (`report.js`), the whole sign-in, the tools, a case change made, checked and undone, and Office Calendar entries added,
-changed and undone, and an agenda topic added beside the Hub's own code and taken off again.
+changed and undone, and agenda topics added and taken off beside the Hub's own code.
 
 ## Not included yet
 
