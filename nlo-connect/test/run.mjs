@@ -9,6 +9,7 @@ import { newKeyPair, importPrivJwk, sealJSONTo, openJSONFrom, s256, randId, TE, 
 import { makeApp, todayIn } from '../server.mjs';
 import * as IC from '../invcart.mjs';
 import * as MEX from '../monthend.mjs';
+import * as AGX from '../agenda.mjs';
 const here = new URL('.', import.meta.url).pathname, repo = here + '../../';
 let n = 0; const ok = (name) => { n++; console.log('ok', n, name); };
 
@@ -880,5 +881,93 @@ function busyNow() { return false; }`);
   ct.filter(x => x.annotations.readOnlyHint !== true).forEach(x => assert.match(x.description, /WITHOUT confirmed/));
   assert.ok(!ct.some(x => /delete|remove/i.test(x.name)));
   ok('Cadence changes: assign, take away, duty holder and mark out only with confirmed, logged in Cadence and the sealed log, undo');
+}
+{ // Staff Meeting Hub: a topic Claude adds is the topic the Hub's own bar makes, read back through the Hub's own code
+  const hub = fs.readFileSync(repo + 'staff-meeting.html', 'utf8'), layer = fs.readFileSync(repo + 'nlo-meeting-db.js', 'utf8');
+  const cut = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j); };
+  const line = (src, a) => cut(src, a, '\n');
+  [...db.keys()].filter(k => /^mtg(Inbox|Meetings|State|KpiDefs)\/|^cxlog\//.test(k)).forEach(k => db.delete(k));
+  db.set('hubRoster/live', { people: { s_amir: { name: 'Dr. Amir Test', first: 'Amir', nick: 'Dr. A', active: true }, s_gwen: { name: 'Gwen Rodis', first: 'Gwen', active: true }, s_old: { name: 'Zelda Gone', first: 'Zelda', active: false } }, updatedAt: Date.now() });
+  db.set('mtgKpiDefs/k1', { label: 'Conversion Rate per month', enabled: true }); db.set('mtgKpiDefs/k2', { label: 'Patient Referrals sent', enabled: true });
+  const mtg = plus(12); db.set('mtgState/current', { id: mtg, _up: 1, _by: 's1' });
+  db.set('mtgMeetings/' + mtg, { meta: { date: mtg, title: 'Monthly Staff Meeting', status: 'collecting' }, _up: 1, _by: 's1' });
+  db.set('mtgInbox/-A', { text: 'Protocol change for MARPE', cat: 'issue', auto: true, personId: 's_amir', name: 'Dr. Amir Test', via: 'hub', status: 'open', star: true, parked: 1, createdAt: 5, _up: 5, _by: 'own' });
+  db.set('mtgInbox/-B', { text: 'Old one', cat: 'issue', status: 'closed', createdAt: 6, outcome: { type: 'covered', at: 7 }, _up: 7, _by: 's1' });
+  db.set('mtgInbox/-C', { text: 'Summer hours', cat: 'suggestion', status: 'open', createdAt: 8, pushUntil: plus(60), _up: 8, _by: 's1' });
+
+  // the Hub's own code, as its page runs it, over whatever is in the database now (nlo-meeting-db.js plain() reads each record)
+  const hctx = vm.createContext({ Math, Object, Number, String, Array, RegExp, Set, JSON, isFinite, Date, console });
+  vm.runInContext("const STAMPS = ['_up', '_by'], OWNER_ID = 's_amir'; const S = { roster: [], inbox: {}, actions: {}, kpiDefs: {}, meeting: null };\n" +
+    cut(layer, 'function plain(v', 'function getIn') + line(hub, 'function arrOf(') + '\n' + line(hub, 'const valsOf') + '\n' + line(hub, 'const entriesOf') + '\n' + line(hub, 'function clip(') + '\n' +
+    'const todayYmd = () => ' + JSON.stringify(today) + ';\n' + line(hub, 'const isActive =') + '\n' + cut(hub, 'const CATS = {', 'function catPill') + line(hub, 'const meetingDate =') + '\n' +
+    cut(hub, 'const isPushed =', 'const pushedInbox') + line(hub, 'const byStarThenOld') + '\n' + 'const sortActions = x => x, openActions = () => [], snapHasNumbers = () => true, snapHasTeam = () => true, okey = k => k;\n' +
+    cut(hub, 'function buildQueue(', 'function snapshotNow') + 'let made = null; const P = (...a) => a.join("/"), newKey = () => "k", db = { ref: () => ({ set: async v => { made = v; } }) };\n' + cut(hub, 'async function addInbox(', 'function capAdd') +
+    '\nthis.H = { S, plain, guessCategory, addInbox, openInbox, buildQueue, runQueue, made: () => made };', hctx);
+  const H = hctx.H, col = c => Object.fromEntries([...db].filter(([k]) => k.startsWith(c + '/')).map(([k, v]) => [k.split('/')[1], H.plain(structuredClone(v), true)]).filter(([, v]) => v !== null));
+  const load = () => { H.S.inbox = col('mtgInbox'); H.S.kpiDefs = col('mtgKpiDefs'); const p = db.get('hubRoster/live').people; H.S.roster = Object.keys(p).map(id => Object.assign({ id }, p[id])); H.S.meeting = H.plain(structuredClone(db.get('mtgMeetings/' + mtg)), true); };
+  load();
+  // sorted into the same section as the Hub sorts it
+  const say = ['Gloves: we are running low on mediums', 'What if we close at 4 on Thursdays', 'Charts are late', 'Gwen needs to call the lab', 'ask Zelda about it', 'Zelda should do it', 'Conversion was 63%', 'patient referrals: sent 12', 'FYI new scanner arrived', 'Shout-out to the team',
+    'New patient card policy: paper only, no 3-digit code, no scanning', 'Dr. A will talk about wires', 'Whitening trays', 'Why are we doing this?', 'order more brackets by Friday', 'the pano keeps breaking', 'remind Gwen please', ''];
+  say.forEach(x => assert.equal(AGX.guessCategory(x, H.S.roster, Object.values(H.S.kpiDefs), today), H.guessCategory(x), x));
+  // the same table of rules, word for word
+  const mine = fs.readFileSync(here + '../agenda.mjs', 'utf8'), rules = src => cut(src, 'const CAT_RULES = [', '\n];').replace(/,?\s*$/, '');
+  assert.equal(rules(mine), rules(hub));
+
+  const topic = 'New patient card policy: paper only, no 3-digit code, no scanning', before = structuredClone([...db]);
+  const ad = await tool('meeting_topic_add', { topic: '  New patient card policy:  paper only,\nno 3-digit code, no scanning ', meeting: mtg });
+  assert.equal(ad.added, true); assert.equal(ad.topic, topic); assert.deepEqual(ad.meeting, { date: mtg, title: 'Monthly Staff Meeting', status: 'coming up' });
+  // everything that was there is exactly as it was; two new records: the topic and its sealed log line
+  before.forEach(([k, v]) => assert.equal(JSON.stringify(db.get(k)), JSON.stringify(v), k)); const fresh = [...db.keys()].filter(k => !before.some(([b]) => b === k)); assert.equal(fresh.length, 2);
+  const key = fresh.find(k => k.startsWith('mtgInbox/')), id = key.split('/')[1]; assert.match(id, /^[A-Za-z0-9_-]{20}$/); // (an id the rules take)
+  assert.ok(!JSON.stringify(db.get(fresh.find(k => k.startsWith('cxlog/')))).includes('card policy')); // (sealed)
+  // the record is the one the Hub's Add button makes (its own code, signed in as Dr. A), but for the time and "via"
+  await H.addInbox(topic, H.guessCategory(topic), H.S.roster.find(p => p.id === 's_amir'), true, 'claude');
+  const rec = H.plain(structuredClone(db.get(key)), true); assert.ok(Math.abs(rec.createdAt - Date.now()) < 5000);
+  assert.equal(JSON.stringify(Object.assign({}, rec, { createdAt: 0 })), JSON.stringify(Object.assign({}, H.made(), { createdAt: 0 })));
+  assert.equal(db.get(key)._by, 'own'); assert.ok(db.get(key)._up > 0);
+  // the Hub shows it on the agenda and runs it in the meeting, once, beside the others
+  load(); assert.deepEqual(Array.from(H.openInbox(), x => x[0]).sort(), ['-A', id].sort()); assert.equal(Array.from(H.buildQueue({})).filter(k => k === 'i:' + id).length, 1);
+  // connector reads agree
+  assert.ok((await tool('meetings')).meetings.find(m => m.date === mtg).waitingTopics.includes(topic));
+
+  // not twice; one pushed to later says so; another day's meeting, empty, too long, unknown section: nothing is added
+  const count = () => [...db.keys()].filter(k => k.startsWith('mtgInbox/')).length, c0 = count();
+  const again = await tool('meeting_topic_add', { topic: topic.toUpperCase() + '.' }); assert.equal(again.added, false); assert.match(again.note, /already on the agenda/);
+  assert.match((await tool('meeting_topic_add', { topic: 'summer hours' })).note, /pushed to a later meeting/);
+  assert.match((await tool('meeting_topic_add', { topic: 'Party', meeting: plus(40) })).error, new RegExp('is on ' + mtg + '.*Nothing was added'));
+  assert.match((await tool('meeting_topic_add', { topic: '  ' })).error, /what the topic is/); assert.match((await tool('meeting_topic_add', { topic: 'x'.repeat(601) })).error, /longer/);
+  assert.match((await tool('meeting_topic_add', { topic: 'x', section: 'toString' })).error, /No such section/); assert.equal(count(), c0);
+  // two at once, while someone edits another topic in the Hub: all three stay
+  const [t1, t2] = await Promise.all([tool('meeting_topic_add', { topic: 'Scrub colors' }), tool('meeting_topic_add', { topic: 'Great job on the open house', section: 'kudos' }), (async () => { const x = structuredClone(db.get('mtgInbox/-A')); x.text = 'Protocol change for MARPE, 6 swings'; db.set('mtgInbox/-A', x); ver.set('mtgInbox/-A', ++tick); })()]);
+  assert.ok(t1.added && t2.added); assert.equal(count(), c0 + 2); assert.equal(db.get('mtgInbox/-A').text, 'Protocol change for MARPE, 6 swings'); assert.equal(t2.section, 'Shout-outs');
+  // the log and the topic go in together or not at all
+  const real = store.commit; store.commit = async w => { assert.deepEqual(w.map(x => x.path.split('/')[0]).sort(), ['cxlog', 'mtgInbox']); assert.ok(w.every(x => x.exists === false)); const e = new Error('firestore 503'); e.status = 503; throw e; };
+  assert.equal((await call('tools/call', { name: 'meeting_topic_add', arguments: { topic: 'Lost' } })).isError, true); store.commit = real; assert.equal(count(), c0 + 2);
+
+  // undo: only with confirmed; the topic is gone from the Hub, as one deleted there; the rest stays
+  assert.match((await tool('undo_change', { request: ad.request, confirmed: false })).error, /confirm/);
+  db.set(key, Object.fromEntries(Object.entries(db.get(key)).reverse())); // (Firestore gives a record's fields back in its own order)
+  const un = await tool('undo_change', { request: ad.request, confirmed: true }); assert.equal(un.status, 'done'); assert.equal(un.topic, topic);
+  assert.deepEqual(Object.keys(db.get(key)).sort(), ['_by', '_up']); load(); assert.ok(!(id in H.S.inbox)); assert.ok(!Array.from(H.buildQueue({})).includes('i:' + id));
+  assert.ok(!JSON.stringify(await tool('meetings')).includes('card policy'));
+  const rows = (await tool('recent_changes')).changes.filter(c => c.app === 'Staff Meeting Hub'); assert.deepEqual(rows.filter(c => c.topic === topic).map(c => c.change).sort(), ['added to the agenda', 'taken off the agenda']);
+  assert.match((await tool('undo_change', { request: ad.request, confirmed: true })).error, /not in the Hub any more/); assert.match((await tool('undo_change', { request: un.request, confirmed: true })).error, /add it again/);
+  assert.equal((await tool('meeting_topic_add', { topic })).added, true); // (and it can go back on)
+  // someone starred it since: left alone
+  const k1 = [...db.keys()].find(k => k.startsWith('mtgInbox/') && db.get(k).text === 'Scrub colors'); db.get(k1).star = true;
+  assert.match((await tool('undo_change', { request: t1.request, confirmed: true })).error, /changed or handled/); assert.equal(db.get(k1).text, 'Scrub colors');
+
+  // during a running meeting it joins the end of that meeting's list, before the wrap-up; after the meeting ended, no date yet
+  const run = db.get('mtgMeetings/' + mtg); run.run = { live: true, startedAt: Date.now() - 1000, queue: ['i:-A', 'wrap'], outcomes: {} };
+  [...db.keys()].filter(k => k.startsWith('mtgInbox/') && k !== 'mtgInbox/-A').forEach(k => { if (db.get(k).createdAt) db.get(k).createdAt = 9; });
+  const lv = await tool('meeting_topic_add', { topic: 'One more thing' }); assert.equal(lv.meeting.status, 'running now');
+  load(); const q = Array.from(H.runQueue()), k2 = [...db.keys()].find(k => db.get(k).text === 'One more thing').split('/')[1]; assert.deepEqual(q, ['i:-A', 'i:' + k2, 'wrap']);
+  run.run.live = false; run.meta.status = 'done'; const dn = await tool('meeting_topic_add', { topic: 'For next time' }); assert.equal(dn.added, true); assert.equal(dn.meeting, undefined);
+
+  db.delete('mtgMeta/moved'); assert.match((await call('tools/call', { name: 'meeting_topic_add', arguments: { topic: 'x' } })).content[0].text, /old database/); db.set('mtgMeta/moved', { on: true });
+  const tl = (await call('tools/list', {})).tools.filter(x => /^meeting/.test(x.name)); assert.deepEqual(tl.filter(x => !x.annotations.readOnlyHint).map(x => x.name), ['meeting_topic_add']);
+  assert.match(tl.find(x => x.name === 'meeting_topic_add').description, /his ask is the yes/);
+  ok('Staff Meeting Hub: a topic added on his ask is the one the Hub itself would make, never twice, nothing else touched, logged, undone');
 }
 srv.close(); console.log('all', n, 'passed');
