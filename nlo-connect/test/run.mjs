@@ -66,7 +66,7 @@ const store = {
     for (const w of writes) { const has = db.has(w.path); if ((w.updateTime && (!has || w.updateTime !== 't' + (ver.get(w.path) || 0))) || (w.exists === true && !has) || (w.exists === false && has)) throw bad(); }
     return writes.map(w => {
       let d = w.mask ? structuredClone(db.get(w.path) || {}) : structuredClone(w.data || {});
-      if (w.mask) w.mask.forEach(f => { const k = f.split('.').map(x => x.replace(/^`|`$/g, '')); let src = w.data, dst = d; for (let i = 0; i < k.length - 1; i++) { src = src[k[i]]; dst = dst[k[i]] = dst[k[i]] || {}; } dst[k.at(-1)] = structuredClone(src[k.at(-1)]); });
+      if (w.mask) w.mask.forEach(f => { const k = f.split('.').map(x => x.replace(/^`|`$/g, '')); let src = w.data, dst = d; for (let i = 0; i < k.length - 1; i++) { src = src[k[i]]; dst = dst[k[i]] = dst[k[i]] || {}; } if (src[k.at(-1)] === undefined) delete dst[k.at(-1)]; else dst[k.at(-1)] = structuredClone(src[k.at(-1)]); });
       (w.serverTime || []).forEach(f => { d[f] = Date.now(); }); Object.keys(w.inc || {}).forEach(f => { d[f] = (Number(d[f]) || 0) + w.inc[f]; });
       db.set(w.path, d); ver.set(w.path, ++tick); return 't' + tick;
     });
@@ -966,8 +966,74 @@ function busyNow() { return false; }`);
   run.run.live = false; run.meta.status = 'done'; const dn = await tool('meeting_topic_add', { topic: 'For next time' }); assert.equal(dn.added, true); assert.equal(dn.meeting, undefined);
 
   db.delete('mtgMeta/moved'); assert.match((await call('tools/call', { name: 'meeting_topic_add', arguments: { topic: 'x' } })).content[0].text, /old database/); db.set('mtgMeta/moved', { on: true });
-  const tl = (await call('tools/list', {})).tools.filter(x => /^meeting/.test(x.name)); assert.deepEqual(tl.filter(x => !x.annotations.readOnlyHint).map(x => x.name), ['meeting_topic_add']);
+  const tl = (await call('tools/list', {})).tools.filter(x => /^meeting/.test(x.name)); assert.deepEqual(tl.filter(x => !x.annotations.readOnlyHint).map(x => x.name), ['meeting_topic_add', 'meeting_topic_off']);
   assert.match(tl.find(x => x.name === 'meeting_topic_add').description, /his ask is the yes/);
   ok('Staff Meeting Hub: a topic added on his ask is the one the Hub itself would make, never twice, nothing else touched, logged, undone');
+}
+{ // Staff Meeting Hub: a topic taken off is closed as the Hub's own Resolved button closes it, kept, and comes back whole
+  const hub = fs.readFileSync(repo + 'staff-meeting.html', 'utf8'), layer = fs.readFileSync(repo + 'nlo-meeting-db.js', 'utf8');
+  const cut = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j); };
+  const line = (src, a) => cut(src, a, '\n'), J = x => JSON.parse(JSON.stringify(x));
+  [...db.keys()].filter(k => /^mtg(Inbox|Meetings|State)\/|^cxlog\//.test(k)).forEach(k => db.delete(k));
+  const mtg = plus(12); db.set('mtgState/current', { id: mtg }); db.set('mtgMeetings/' + mtg, { meta: { date: mtg, title: 'Monthly Staff Meeting', status: 'collecting' } });
+  const put = (id, o) => { db.set('mtgInbox/' + id, Object.assign({ cat: 'issue', auto: true, personId: 's_amir', name: 'Dr. Amir Test', via: 'hub', status: 'open', star: false, parked: 0, createdAt: 5, _up: 5, _by: 's1' }, o)); ver.set('mtgInbox/' + id, ++tick); };
+  const MARPE = 'Protocol Change for MARPE - up to 6 swings on initial delivery, 2 swings/day until diastema appears and then 1 swing every other day.';
+  put('-A', { text: MARPE, parked: 1, star: true, trail: { '-t1': { kind: 'pushed', until: plus(-9), at: 3, by: 'Sam' } } }); put('-B', { text: 'Change whitening material (follow protocol)', parked: 1, name: 'Gwen Rodis', personId: 's_gwen' });
+  put('-C', { text: 'Check for Finish/Finish - Verbiage' }); put('-D', { text: 'Summer hours', pushUntil: plus(60) }); put('-E', { text: 'Old whitening trays', status: 'closed', outcome: { type: 'covered', at: 7 } });
+  // the Hub's own code over the database, its writes caught
+  const hctx = vm.createContext({ Math, Object, Number, String, Array, RegExp, Set, JSON, isFinite, Date, console });
+  vm.runInContext("const STAMPS = ['_up', '_by']; const S = { inbox: {}, actions: {}, meeting: null, decisions: {} }; let sent = null; const P = (...a) => a.join('/'), up = async m => { sent = m; }, toast = () => {}, toastUndo = () => {}, byWho = () => 'Dr. A', clean = o => JSON.parse(JSON.stringify(o));\n" +
+    'const todayYmd = () => ' + JSON.stringify(today) + ', defaultOutcomeDate = () => todayYmd(), newKey = () => "k", joinLiveQueue = () => false, fmtShort = x => x, arrOf = x => Array.isArray(x) ? x : [], outcomeInfo = () => ({ label: "x", text: "" }), liveRun = () => { const r = S.meeting && S.meeting.run; return r && r.live ? r : null; }, setTab = () => {}, goRun = () => {}, setTimeout = () => {};\n' +
+    cut(layer, 'function plain(v', 'function getIn') + line(hub, 'const entriesOf') + '\n' + line(hub, 'function clip(') + '\n' + line(hub, 'const meetingDate =') + '\n' + cut(hub, 'const isPushed =', 'const openActions') +
+    cut(hub, 'function undoClose(', 'async function saveOutcome(') + cut(hub, 'async function reopenItem(', '/* the sheet behind') + '\nthis.H = { S, plain, openInbox, pushedInbox, closedInbox, quickResolve, undoClose, reopenItem, sent: () => sent };', hctx);
+  const H = hctx.H, load = () => { H.S.inbox = Object.fromEntries([...db].filter(([k]) => k.startsWith('mtgInbox/')).map(([k, v]) => [k.split('/')[1], H.plain(structuredClone(v), true)]).filter(([, v]) => v)); H.S.meeting = structuredClone(db.get('mtgMeetings/' + mtg)); };
+  const ids = x => Array.from(x, y => y[0]).sort(), snap = () => J([...db].filter(([k]) => /^mtg/.test(k)).sort());
+  load(); assert.deepEqual(ids(H.openInbox()), ['-A', '-B', '-C']);
+
+  // words that fit no topic, or several, or none said: nothing changes
+  const s0 = snap();
+  const no = await tool('meeting_topic_off', { topic: 'winding materials' }); assert.match(no.error, /No open topic fits/); assert.equal(no.openTopics.length, 4);
+  const two = await tool('meeting_topic_off', { topic: 'the protocol' }); assert.match(two.error, /More than one/); assert.equal(two.fits.length, 2);
+  for (const topic of ['', '   ', 'the', 'old trays', '-- !!']) assert.ok((await tool('meeting_topic_off', { topic })).error, topic); assert.deepEqual(snap(), s0);
+
+  // off: the same three fields the Hub's button writes, the rest of the topic and the other topics as they were
+  const off = await tool('meeting_topic_off', { topic: 'MARPE protocols' }); assert.equal(off.off, true); assert.equal(off.topic, MARPE); assert.deepEqual(off.stillOnTheAgenda, ['Change whitening material (follow protocol)', 'Check for Finish/Finish - Verbiage']);
+  await H.quickResolve('-A'); const want = J(H.sent()), got = db.get('mtgInbox/-A'), wo = want['inbox/-A/outcome'];
+  assert.equal(got.status, want['inbox/-A/status']); assert.equal(want['inbox/-A/pushUntil'], null); assert.ok(!('pushUntil' in got));
+  assert.ok(Math.abs(got.outcome.at - wo.at) < 5000); assert.deepEqual(J(Object.assign({}, got.outcome, { at: 0 })), Object.assign({}, wo, { at: 0 }));
+  { const was = J(s0.find(([k]) => k === 'mtgInbox/-A')[1]), is = J(got); ['status', 'outcome', '_up', '_by'].forEach(k => { delete was[k]; delete is[k]; }); assert.deepEqual(is, was); assert.equal(got._by, 'own'); }
+  assert.deepEqual(snap().filter(([k]) => k !== 'mtgInbox/-A'), s0.filter(([k]) => k !== 'mtgInbox/-A'));
+  load(); assert.deepEqual(ids(H.openInbox()), ['-B', '-C']); assert.ok(ids(H.closedInbox()).includes('-A'));
+  assert.deepEqual((await tool('meetings')).meetings.find(x => x.date === mtg).waitingTopics.includes(MARPE), false);
+  assert.match((await tool('meeting_topic_off', { topic: MARPE })).error, /No open topic/); // (already off)
+  // the Hub's own Reopen works on it
+  await H.reopenItem('-A'); assert.equal(H.sent()['inbox/-A/status'], 'open');
+
+  // with what came of it; someone else's topic; then back, whole, also when Firestore gives fields in another order
+  const w = await tool('meeting_topic_off', { topic: 'whitening material', outcome: ' Already  figured it out @Gwen ' }); assert.equal(w.raisedBy, 'Gwen Rodis'); assert.equal(db.get('mtgInbox/-B').outcome.text, 'Already figured it out Gwen');
+  assert.match((await tool('undo_change', { request: off.request, confirmed: false })).error, /confirm/);
+  { const x = db.get('mtgInbox/-A'); x.outcome = Object.fromEntries(Object.entries(x.outcome).reverse()); db.set('mtgInbox/-A', Object.fromEntries(Object.entries(x).reverse())); }
+  const back = await tool('undo_change', { request: off.request, confirmed: true }); assert.equal(back.note, 'It is back on the agenda.');
+  { const strip = o => Object.fromEntries(Object.entries(J(o)).filter(([k]) => !/^_/.test(k)).sort()); assert.deepEqual(strip(db.get('mtgInbox/-A')), strip(s0.find(([k]) => k === 'mtgInbox/-A')[1])); }
+  load(); assert.deepEqual(ids(H.openInbox()), ['-A', '-C']);
+  assert.match((await tool('undo_change', { request: off.request, confirmed: true })).error, /already back/); assert.match((await tool('undo_change', { request: back.request, confirmed: true })).error, /already an undo/);
+  // someone wrote on the outcome in the Hub since: left alone
+  db.get('mtgInbox/-B').outcome.text = 'New gel ordered'; assert.match((await tool('undo_change', { request: w.request, confirmed: true })).error, /left alone/); assert.equal(db.get('mtgInbox/-B').status, 'closed');
+  // one pushed to a later meeting can go too, and comes back still pushed
+  const sm = await tool('meeting_topic_off', { topic: 'summer hours' }); assert.ok(sm.off); await tool('undo_change', { request: sm.request, confirmed: true }); assert.equal(db.get('mtgInbox/-D').pushUntil, plus(60));
+
+  // someone edits it in the Hub at the same moment: their edit stays, the topic stays, nothing is logged
+  const real = store.commit, logs = () => [...db.keys()].filter(k => k.startsWith('cxlog/')).length, l0 = logs();
+  store.commit = async x => { db.get('mtgInbox/-C').text = 'Check for Finish - wording'; ver.set('mtgInbox/-C', ++tick); return real.call(store, x); };
+  assert.match((await tool('meeting_topic_off', { topic: 'finish verbiage' })).error, /a moment ago/); store.commit = real;
+  assert.equal(db.get('mtgInbox/-C').status, 'open'); assert.equal(db.get('mtgInbox/-C').text, 'Check for Finish - wording'); assert.equal(logs(), l0);
+  // a running meeting's topics are left to the Run screen
+  db.get('mtgMeetings/' + mtg).run = { live: true, startedAt: 100, queue: ['i:-A', 'wrap'] };
+  assert.match((await tool('meeting_topic_off', { topic: 'marpe' })).error, /Run screen/); assert.equal(db.get('mtgInbox/-A').status, 'open'); delete db.get('mtgMeetings/' + mtg).run;
+  // one Claude added comes off the same way, and can be put back
+  const ad = await tool('meeting_topic_add', { topic: 'Scrub colors' }), so = await tool('meeting_topic_off', { topic: 'scrub color' }); assert.ok(so.off); assert.match((await tool('undo_change', { request: ad.request, confirmed: true })).error, /changed or handled/);
+  await tool('undo_change', { request: so.request, confirmed: true }); assert.equal((await tool('undo_change', { request: ad.request, confirmed: true })).status, 'done');
+  const ch = (await tool('recent_changes')).changes.map(c => c.change); assert.ok(['added to the agenda', 'taken off the agenda', 'put back on the agenda'].every(x => ch.includes(x)));
+  ok('Staff Meeting Hub: a topic taken off on his ask is closed as the Hub closes it, never deleted, only when it is clear which, and undone whole');
 }
 srv.close(); console.log('all', n, 'passed');
