@@ -8155,8 +8155,12 @@ H.rosterConnect = () => {
    own public key (meta/rptKey); the rules let only Dr. A write it and nobody read it back in a browser. Per person: the name
    they go by and their full name, role, full/part time, start date, last day (former staff), next review, birthday (month and
    day), chairside, their color and color quiz result, profile note, certification names and expiry dates, open discussion
-   topics, and his notes (date, kind, text, follow-up). Never phone, email, photo, pay, incidents, reviews, paperwork or
-   new-hire records. Written ~20 s after a change and at least hourly while open.
+   topics, and his notes (date, kind, text, follow-up). Written ~20 s after a change and at least hourly while open.
+   24 Dec 2026, Amir ("you can have more information in there"; asked about reviews and incident notes too: "Sure."): also
+   phone and email (from the profile first; then, for someone hired here, from their new-hire record or job application, each
+   marked with where it came from), performance reviews and incident write-ups. Reviews and write-ups sit apart from the staff
+   list (body.records, by staff id), so nothing that lists everyone can carry them along. Never photo, pay, Social Security or
+   bank numbers, birth year, home address, emergency contacts, signatures, paperwork or the rest of the new-hire records.
    Claude's notes come back the other way, append only: NLO Connect seals a note to Staff Hub's own key (made here, its private
    half kept inside Staff Hub's encrypted record; public half at hubKey/pub) and leaves it at hubReq/<id>. Here it is opened,
    added as a NEW note on that person (marked as added by Claude), saved, and only then the request is taken away. Nothing
@@ -8169,16 +8173,59 @@ function hubcQueue(ms) {
 }
 const hubcSaved = r => !!(r && (r.ok || r.adopt || r.noop));   /* Staff Hub's encrypted record really holds it now */
 function hubcStr(v, n) { return String(v == null ? '' : v).slice(0, n || 200); }
-function hubcBody() {
+/* typed text of a review or write-up: anything shaped like a Social Security, card or account number is left out */
+function hubcText(v, n) {
+  return hubcStr(v, n || 4000).replace(/\b\d{3}[- ]\d{2}[- ]\d{4}\b|\b\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{1,7}\b|\b\d{9}\b|\b\d{12,19}\b/g, '[number left out]');
+}
+/* phone and email, each with where it came from: the profile first, then (for someone hired here) their new-hire record and
+   their candidate card / job application. Only a record linked to this person, or the only unlinked one with their exact name. */
+function hubcContact(p) {
+  const nh = S.nh && typeof S.nh === 'object' ? S.nh : {}, hires = (Array.isArray(nh.hires) ? nh.hires : []).filter(Boolean), cands = (Array.isArray(nh.cands) ? nh.cands : []).filter(Boolean);
+  const nm = x => String((x && x.name) || '').trim().toLowerCase().replace(/\s+/g, ' '), me = nm(p), alone = (S.staff || []).filter(x => nm(x) === me).length === 1;
+  const only = list => alone && list.length === 1 ? list : [];
+  let hs = hires.filter(h => h.staffId === p.id); if (!hs.length) hs = only(hires.filter(h => !h.staffId && nm(h) === me));
+  let cs = cands.filter(c => hs.some(h => h.candId === c.id || c.hireId === h.id));
+  if (!cs.length) cs = only(cands.filter(c => c.status !== 'passed' && !hires.some(h => h.candId === c.id || c.hireId === h.id) && nm(c) === me));
+  const phones = [], emails = [], seen = {};
+  const add = (list, key, v, from) => { const t = hubcStr(v, 120).trim(), k = key(t); if (!t || !k || seen[k]) return; seen[k] = 1; list.push({ value: t, from: from }); };
+  const ph = (v, from) => add(phones, t => 'p' + t.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), v, from), em = (v, from) => add(emails, t => t.indexOf('@') > 0 ? 'e' + t.toLowerCase() : '', v, from);
+  ph(p.phone, 'Staff Hub profile'); em(p.email, 'Staff Hub profile');
+  hs.forEach(h => { ph(h.cell, 'new-hire record (cell)'); ph(h.homePhone, 'new-hire record (home)'); em(h.email, 'new-hire record (personal)'); });
+  cs.forEach(c => { const a = (c.app && c.app.sum) || {}; ph(c.phone, 'candidate card'); em(c.email, 'candidate card'); ph(a.phone, 'job application'); em(a.email, 'job application'); });
+  return { phones: phones.filter(x => /\d/.test(x.value)), emails: emails };
+}
+/* each person's reviews and incident write-ups, newest first, as Staff Hub shows them */
+function hubcRecords(max) {
+  const ymd = v => SEP_YMD.test(v || '') ? v : '', out = {};
+  const mine = (list, id) => (Array.isArray(list) ? list : []).filter(x => x && x.staffId === id)
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.created || 0) - (a.created || 0)).slice(0, max);
+  (S.staff || []).filter(p => p && p.name && p.rosterId).forEach(p => {
+    const reviews = mine(S.reviews, p.id).map(r => {
+      const o = { date: ymd(r.date), type: REVIEW_TYPES[r.type] || hubcStr(r.type, 40) }, rt = (r.ratings || []).filter(x => x && x.score);
+      if (rt.length) { o.overall = Math.round(rt.reduce((a, x) => a + x.score, 0) / rt.length * 10) / 10; o.ratings = rt.map(x => ({ area: hubcText(x.area, 120), score: x.score })); }
+      [['strengths', 'strengths'], ['areasToImprove', 'growth'], ['goals', 'goals'], ['employeeComments', 'empComments'], ['privateManagerNotes', 'privateNotes']].forEach(([k, f]) => { if (r[f]) o[k] = hubcText(r[f]); });
+      return o;
+    });
+    const incidents = mine(S.incidents, p.id).map(i => {
+      const o = { date: ymd(i.date), severity: (INC_SEV[i.severity] || INC_SEV.minor).label, title: hubcText(i.title, 200), whatHappened: hubcText(i.description), shownToEmployee: !!i.acknowledged };
+      if (i.action) o.actionTaken = hubcText(i.action); if (i.acknowledged && ymd(i.ackDate)) o.shownOn = i.ackDate; return o;
+    });
+    if (reviews.length || incidents.length) out[p.rosterId] = { reviews: reviews, incidents: incidents };
+  });
+  return out;
+}
+function hubcBody(max) {
+  const most = max || 200;   /* newest notes, reviews and write-ups per person; fewer only when the copy would not fit */
   const ymd = v => SEP_YMD.test(v || '') ? v : '';
   const notesOf = id => (S.notes || []).filter(n => n && n.staffId === id && n.text)
-    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.created || 0) - (a.created || 0)).slice(0, 200)
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.created || 0) - (a.created || 0)).slice(0, most)
     .map(n => { const o = { date: ymd(n.date), category: NOTE_CATS[n.cat] ? n.cat : 'general', text: hubcStr(n.text, 4000) };
       if (n.followUp) o.followUp = n.followUpDone ? 'done' : 'open'; if (n.via === 'claude') o.addedByClaude = true; return o; });
   const staff = (S.staff || []).filter(p => p && p.name && p.rosterId).map(p => {
     const r = rosterPerson(p), c = STAFF_COLORS[p.color], q = p.colorQuiz && STAFF_COLORS[p.colorQuiz.primary] ? p.colorQuiz : null;
     const o = { id: p.rosterId, name: r.name, first: r.first, legalName: hubcStr(p.name, 80), role: hubcStr(p.role, 80), employment: hubcStr(p.employment, 40),
       status: p.status === 'former' ? 'former' : 'current', chairside: !!r.chairside };
+    const ct = hubcContact(p); if (ct.phones.length) o.phones = ct.phones; if (ct.emails.length) o.emails = ct.emails;
     if (ymd(p.hireDate)) o.start = p.hireDate;
     if (r.end) o.lastDay = r.end;
     if (ymd(p.nextReview)) o.nextReview = p.nextReview;
@@ -8193,7 +8240,8 @@ function hubcBody() {
     o.notes = notesOf(p.id);
     return o;
   }).sort((a, b) => a.name.localeCompare(b.name));
-  const body = { v: 1, app: 'staff-hub', staff: staff, at: new Date().toISOString() };
+  const body = { v: 2, app: 'staff-hub', staff: staff, records: hubcRecords(most), at: new Date().toISOString() };
+  if (max) body.newestOnly = most;
   const failed = ((S.settings || {}).hubcFailed || []).slice(-20); if (failed.length) body.failed = failed;
   return body;
 }
@@ -8257,9 +8305,12 @@ async function hubcRun() {
     if (!HUBC.rptKey) return;   /* NLO Connect isn't set up */
     const k = await hubcKey();
     await hubcApply(k);
-    const body = hubcBody(), json = JSON.stringify(body.staff) + JSON.stringify(body.failed || []);
+    let body = hubcBody(); const json = JSON.stringify([body.staff, body.records, body.failed || []]);
     if (json === HUBC.sig) return;
-    const box = await NCX.sealTo(HUBC.rptKey.pub, await hubcGzip(NCX.te.encode(JSON.stringify(body))), 'hubRpt:digest');
+    /* the rules take at most 1,000,000 characters sealed (about 740 KB zipped): a bigger copy keeps each person's newest entries */
+    let zip = await hubcGzip(NCX.te.encode(JSON.stringify(body)));
+    for (const n of [80, 30, 10, 3]) { if (zip.length <= 740000) break; body = hubcBody(n); zip = await hubcGzip(NCX.te.encode(JSON.stringify(body))); }
+    const box = await NCX.sealTo(HUBC.rptKey.pub, zip, 'hubRpt:digest');
     await NC.db.doc('hubRpt/digest').set({ kid: HUBC.rptKey.kid, epk: box.epk, iv: box.iv, ct: box.ct, at: firebase.firestore.FieldValue.serverTimestamp() });
     HUBC.sig = json;
   } catch (e) {

@@ -53,8 +53,18 @@ delivery for this patient … you're not gonna do anything that is like irrevers
   there are no delete tools. (Google can't limit the update permission to one collection, so the code does: the only
   updates it makes are to an Office Calendar entry, NLO Inventory's cart and orders as below, a
   Month-End month, and an agenda topic being taken off or put back.)
-- **Staff Hub: names and roles only**, from the roster copy Staff Hub keeps in `nlo-cases` (`hubRoster/live`). HR records
-  and candidates stay in `nlo-staff-hub`, which NLO Connect can't reach.
+- **Staff Hub: a sealed copy only Dr. A's connection can open.** `staff_list` reads the roster (`hubRoster/live`: names and
+  roles). `staff_details` reads the one copy an unlocked Staff Hub writes (`hubRpt/digest`), sealed in his browser to NLO
+  Connect's own key: the rules let only his login write it and no login read it, not even his; the key that opens it is in
+  Secret Manager, and only his Google account gets into NLO Connect. It holds each person's work record and his notes (15 Dec
+  2026) and, since 24 Dec 2026 (Amir: "you can have more information in there"), phone numbers and emails (from the profile,
+  else the new-hire record or job application, each marked with where it came from), performance reviews and incident
+  write-ups. Reviews and write-ups are kept apart from the staff list in the copy and come out only for one named person with
+  `reviews: true`. Read only. Never pay, Social Security or bank numbers, birth year, home address, emergency contacts,
+  paperwork, ID copies or signatures; in the typed text of reviews and write-ups, anything shaped like a Social Security, card
+  or account number is left out (other words stay as he typed them). Staff Hub's own data stays in `nlo-staff-hub`, which NLO
+  Connect can't reach. After a change to what the copy holds: merge (the page is served from main), deploy, then load Staff Hub
+  once, unlocked.
 - **NLO Inventory: the cart and placing orders** (Amir, 14 Dec 2026: "Need you to be able to add to the cart and send
   emails for the ones I approve (place the order) and then move them ordered."). Done the way the app's own buttons do it
   (`invcart.mjs` is ported from `nlo-inventory-src`, and the tests run the app's own code beside it): `cart_add` and
@@ -104,6 +114,8 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `cart_add`, `cart_change`, `order_email`, `mark_ordered`, `mark_received` | NLO Inventory's cart, placing an order and receiving it (`undo_change` and `recent_changes` cover these too) |
 | `timeclock_today` | Who clocked in today |
 | `staff_list` | Staff names and roles (Staff Hub) |
+| `staff_details` | Staff Hub (read): phone, email, work record, color, certifications, topics to discuss and Dr. A's notes; with a name and `reviews: true`, that person's performance reviews and incident write-ups |
+| `staff_add_note` | Staff Hub: add one new note about someone, after Dr. A's yes (append only) |
 | `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub (read) |
 | `meeting_topic_add` | Staff Meeting Hub: put a topic on the coming meeting's agenda when Dr. A asks (`undo_change` and `recent_changes` cover it too) |
 | `meeting_topic_off` | Staff Meeting Hub: take a topic off the coming meeting's agenda when Dr. A asks, kept under "Resolved & closed" (`undo_change` puts it back) |
@@ -146,7 +158,7 @@ changed and undone, and agenda topics added and taken off beside the Hub's own c
 
 ## Not included yet
 
-- **Staff Hub's HR and candidate records** (its own project, `nlo-staff-hub`, sealed): not included.
+- **Staff Hub's paperwork, pay and the rest of its new-hire and candidate records** (its own project, `nlo-staff-hub`, sealed): not included.
 - **Apps still in `nlo-inventory`'s Realtime Database** (outside the covered project): once moved, as above.
 - **Leads, IPR Tracker, Letters**: sealed like cases; each needs its own report copy first.
 - **Time Off forms** (complaints, salary advance and the rest; some sealed to Dr. A alone): never in the Time Off copy.
