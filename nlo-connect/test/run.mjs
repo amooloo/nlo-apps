@@ -10,6 +10,8 @@ import { makeApp, todayIn } from '../server.mjs';
 import * as IC from '../invcart.mjs';
 import * as MEX from '../monthend.mjs';
 import * as AGX from '../agenda.mjs';
+import * as L from '../lib.mjs';
+import { gzipSync } from 'node:zlib';
 const here = new URL('.', import.meta.url).pathname, repo = here + '../../';
 let n = 0; const ok = (name) => { n++; console.log('ok', n, name); };
 
@@ -313,7 +315,7 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
 }
 { // Staff Hub: its own code builds and seals the copy, NLO Connect reads it; a note goes back sealed and Staff Hub adds it
   const hub = fs.readFileSync(repo + 'nlo-staff-hub.html', 'utf8'), cut = (a, b) => hub.slice(hub.indexOf(a), hub.indexOf(b, hub.indexOf(a)));
-  const code = [cut('const b64 = buf =>', 'const unb64'), cut('const unb64', '\n'), cut('const NOTE_CATS = {', 'const INC_SEV'), cut('const STAFF_COLORS = {', 'const colorMeta'),
+  const code = [cut('const b64 = buf =>', 'const unb64'), cut('const unb64', '\n'), cut('const NOTE_CATS = {', '/* Shimmin'), cut('const REVIEW_TYPES', '\n'), cut('const STAFF_COLORS = {', 'const colorMeta'),
     cut('const NCX = {', 'const ncSlug'), cut('var ROSTER_CHAIR_LABEL', '\n'), cut('function rosterNameParts', 'function rosterIsOwner'), cut('function rosterChairside', '/* legacy id'),
     cut('function rosterEnd', 'function rosterPeople'), cut('const HUBC = {', 'H.rosterNow')].join('\n');
   const fdb = new Map(), hctx = vm.createContext({ crypto: webcrypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array, JSON, String, Response, Blob, CompressionStream, Date, Math, Object, Array, setTimeout, clearTimeout, setInterval: () => 1, console, structuredClone });
@@ -324,11 +326,19 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
     function photoOK() { return false; } function act(t) { acts.push(t); } function uid() { return 'n' + Math.random().toString(36).slice(2); } function todayYMD() { return '2026-12-15'; }
     function rosterNcReady() { return true; } async function shSaveWhenFree() { saves++; return { ok: true }; } function render() {}
     var S = { settings: {}, staff: [
-      { id: 'p1', rosterId: 's_sam', name: 'Samantha Lee', nick: 'Sam', role: 'Orthodontic Assistant', employment: 'Full-time', hireDate: '2024-03-04', birthday: '1990-07-09', phone: '555', email: 'x@y', color: 'green', status: 'active', profileNote: 'Great with kids', colorQuiz: { primary: 'green', secondary: 'purple', at: 1765000000000 } },
-      { id: 'p2', rosterId: 's_bri', name: 'Brianna Brower', nick: 'Bri', role: 'Assistant', status: 'former', endDate: '2026-11-01' }],
+      { id: 'p1', rosterId: 's_sam', name: 'Samantha Lee', nick: 'Sam', role: 'Orthodontic Assistant', employment: 'Full-time', hireDate: '2024-03-04', birthday: '1990-07-09', phone: '(555) 010-0001', email: 'sam@example.com', address: 'HOMEADDR', color: 'green', status: 'active', profileNote: 'Great with kids', colorQuiz: { primary: 'green', secondary: 'purple', at: 1765000000000 } },
+      { id: 'p2', rosterId: 's_bri', name: 'Brianna Brower', nick: 'Bri', role: 'Assistant', status: 'former', endDate: '2026-11-01' },
+      { id: 'p3', rosterId: 's_new', name: 'Nora Newhire', role: 'Assistant', phone: '', email: '', status: 'active' },
+      { id: 'p4', rosterId: 's_tw1', name: 'Terry Twin', status: 'active' }, { id: 'p5', rosterId: 's_tw2', name: 'Terry Twin', status: 'active' }],
       notes: [{ id: 'o1', staffId: 'p1', date: '2026-12-01', cat: 'praise', text: 'Stayed late for the emergency', created: 1 }],
       topics: [{ staffId: 'p1', text: 'Lab hours', created: 1765000000000, done: false }], certs: [{ staffId: 'p1', name: 'Radiology', expires: '2027-05-01' }],
-      incidents: [{ staffId: 'p1', text: 'SECRET' }] };
+      reviews: [{ id: 'r1', staffId: 'p1', date: '2026-03-01', type: 'annual', ratings: [{ area: 'Teamwork', score: 4 }, { area: 'Initiative', score: 5 }], strengths: 'REVOLD', created: 1 },
+        { id: 'r2', staffId: 'p1', date: '2026-09-01', type: 'quarterly', ratings: [], strengths: 'REVNEW', growth: 'Typed 123-45-6789 here', goals: 'g', empComments: 'e', privateNotes: 'PRIVNOTE', created: 2 },
+        { id: 'r3', staffId: 'p2', date: '2026-01-01', type: 'adhoc', ratings: [], strengths: 'BRIREV', created: 1 }],
+      incidents: [{ id: 'i1', staffId: 'p1', date: '2026-05-05', severity: 'serious', title: 'INCTITLE', description: 'INCDESC', action: 'Coached', acknowledged: true, ackDate: '2026-05-06', created: 1 }],
+      nh: { hires: [{ id: 'h1', staffId: 'p3', candId: 'c1', name: 'Nora Newhire', cell: '555-010-0002', homePhone: '1 (555) 010-0002', email: '', wage: 'WAGE19', dob: '1999-01-01', street: 'HOMEADDR', ec1Name: 'EMERG', ec1Phone: '555-010-9999' }],
+        cands: [{ id: 'c1', hireId: 'h1', status: 'hired', name: 'Nora Newhire', phone: '555-010-0002', email: '', app: { sum: { email: 'nora@example.com', phone: '555-010-0003', pay: 'WAGE20', street: 'HOMEADDR' } } },
+          { id: 'c2', status: 'active', name: 'Terry Twin', email: 'wrongtwin@example.com' }, { id: 'c3', status: 'active', name: 'Only Candidate', email: 'cand@example.com' }] } };
     this.S = S; this.run = hubcRun; this.HUBC = HUBC; this.info = () => ({ saves, acts });`, hctx);
   fdb.set('meta/rptKey', { pub: kp.pub, kid: 'k1' });
   assert.match((await tool('staff_details')).error, /has not shared/);
@@ -340,9 +350,39 @@ const tool = async (name, args) => (await call('tools/call', { name, arguments: 
   assert.equal(sam.name, 'Sam Lee'); assert.equal(sam.role, 'Orthodontic Assistant'); assert.equal(sam.start, '2024-03-04'); assert.equal(sam.birthday, '07-09');
   assert.equal(sam.color.color, 'green'); assert.match(sam.color.label, /Analytical/); assert.equal(sam.colorQuiz.secondary, 'purple'); assert.equal(sam.notes[0].text, 'Stayed late for the emergency');
   assert.equal(sam.toDiscuss[0].text, 'Lab hours'); assert.equal(sam.certifications[0].name, 'Radiology'); assert.ok(sam.timeHere);
-  const flat = JSON.stringify(sd); for (const bad of ['555', 'x@y', 'SECRET', '1990']) assert.ok(!flat.includes(bad), bad);
-  assert.equal((await tool('staff_details')).count, 1); assert.equal((await tool('staff_details', { includeFormer: true })).count, 2);
-  ok('Staff Hub seals its copy (role, start, color, notes; no phone, email, incidents or birth year) and NLO Connect opens it');
+  assert.deepEqual(sam.phones, [{ value: '(555) 010-0001', from: 'Staff Hub profile' }]); assert.deepEqual(sam.emails, [{ value: 'sam@example.com', from: 'Staff Hub profile' }]);
+  const HR = ['REVOLD', 'REVNEW', 'PRIVNOTE', 'BRIREV', 'INCTITLE', 'INCDESC', 'Coached'], NEVER = ['1990', '1999', 'WAGE', 'HOMEADDR', 'EMERG', '9999', '123-45-6789', 'wrongtwin', 'cand@'];
+  const all = await tool('staff_details'), former = await tool('staff_details', { includeFormer: true }); assert.equal(all.count, 4); assert.equal(former.count, 5);
+  for (const x of [sd, all, former]) { const flat = JSON.stringify(x); for (const bad of [...HR, ...NEVER]) assert.ok(!flat.includes(bad), bad); }
+  // nothing on the profile: the linked new-hire record and job application, once each, and where each came from; never by a shared name
+  const nora = (await tool('staff_details', { name: 'Nora' })).staff[0];
+  assert.deepEqual(nora.phones, [{ value: '555-010-0002', from: 'new-hire record (cell)' }, { value: '555-010-0003', from: 'job application' }]); assert.deepEqual(nora.emails, [{ value: 'nora@example.com', from: 'job application' }]);
+  assert.ok(all.staff.filter(p => /Terry/.test(p.name)).every(p => !p.emails));
+  // the sealed copy: unreadable as stored, readable only with NLO Connect's key
+  assert.ok(!/sam@example|REVNEW/.test(JSON.stringify(fdb.get('hubRpt/digest')) + Buffer.from(fdb.get('hubRpt/digest').ct, 'base64').toString('latin1')));
+  const stranger = await L.newKeyPair(); await assert.rejects(async () => L.openFrom(await L.importPrivJwk(stranger.priv), fdb.get('hubRpt/digest'), 'hubRpt:digest'));
+  ok('Staff Hub seals its copy (role, start, color, notes, phone, email; never pay, address or birth year) and NLO Connect opens it');
+  // reviews and incident write-ups: only on asking, only for one person
+  assert.match((await tool('staff_details', { reviews: true })).error, /one person at a time/); assert.match((await tool('staff_details', { reviews: true, name: ' . ' })).error, /one person at a time/);
+  const tw = await tool('staff_details', { name: 'Terry', reviews: true }); assert.match(tw.error, /More than one person/); assert.equal(tw.staff, undefined);
+  const hr = (await tool('staff_details', { name: 'Sam', reviews: true })).staff; assert.equal(hr.length, 1);
+  assert.deepEqual(hr[0].reviews.map(r => [r.date, r.type, r.overall, r.strengths]), [['2026-09-01', 'Quarterly', undefined, 'REVNEW'], ['2026-03-01', 'Annual', 4.5, 'REVOLD']]);
+  assert.equal(hr[0].reviews[0].privateManagerNotes, 'PRIVNOTE'); assert.equal(hr[0].reviews[0].areasToImprove, 'Typed [number left out] here'); assert.equal(hr[0].reviews[1].ratings[0].score, 4);
+  assert.deepEqual(hr[0].incidents, [{ date: '2026-05-05', severity: 'Serious', title: 'INCTITLE', whatHappened: 'INCDESC', shownToEmployee: true, actionTaken: 'Coached', shownOn: '2026-05-06' }]);
+  for (const bad of ['BRIREV', ...NEVER]) assert.ok(!JSON.stringify(hr).includes(bad), bad);
+  assert.deepEqual((await tool('staff_details', { name: 'Nora', reviews: true })).staff[0].incidents, []);
+  const sdt = (await call('tools/list', {})).tools.find(t => t.name === 'staff_details'); assert.equal(sdt.annotations.readOnlyHint, true); assert.match(sdt.description, /emails/); assert.match(sdt.description, /incident write-ups/);
+  // a copy written by the earlier page says these are missing, not empty
+  const oldBody = { v: 1, app: 'staff-hub', staff: [{ id: 's_sam', name: 'Sam Lee', first: 'Sam', status: 'current', notes: [] }], at: '' };
+  db.set('hubRpt/digest', Object.assign({ kid: 'k1', at: 1 }, await L.sealTo(kp.pub, gzipSync(Buffer.from(JSON.stringify(oldBody))), 'hubRpt:digest')));
+  const od = await tool('staff_details', { name: 'Sam', reviews: true }); assert.match(od.note, /Reload Staff Hub/); assert.equal(od.staff[0].reviews, undefined);
+  // too big for the rules' limit: the newest entries, still written
+  const small = hctx.S.reviews; const rnd = () => Buffer.from(webcrypto.getRandomValues(new Uint8Array(2900))).toString('base64');
+  hctx.S.reviews = small.concat(Array.from({ length: 300 }, (_, i) => ({ staffId: 'p1', date: '2020-01-01', type: 'adhoc', ratings: [], strengths: rnd(), growth: rnd(), created: i })));
+  await hctx.run(); assert.ok(fdb.get('hubRpt/digest').ct.length <= 1000000); db.set('hubRpt/digest', fdb.get('hubRpt/digest'));
+  const big = await tool('staff_details', { name: 'Sam', reviews: true }); assert.match(big.note, /newest \d+ notes/); assert.equal(big.staff[0].reviews[0].strengths, 'REVNEW');
+  hctx.S.reviews = small; hctx.HUBC.sig = ''; await hctx.run(); db.set('hubRpt/digest', fdb.get('hubRpt/digest'));
+  ok('staff_details: reviews and incident write-ups only with reviews: true for one named person; an older or oversized copy says so');
   assert.match((await tool('staff_add_note', { name: 'nobody', text: 'x' })).error, /No one/);
   const an = await tool('staff_add_note', { name: 'Sam', text: 'Asked for more lab hours', category: 'general', followUp: true });
   assert.equal(an.status, 'sent'); assert.equal(an.person, 'Sam Lee');
