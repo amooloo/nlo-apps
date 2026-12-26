@@ -883,7 +883,7 @@ function busyNow() { return false; }`);
   assert.match(s.checklists.find(c => c.checklist === 'Opening').goesTo, /own copy/); assert.ok(!s.staff.some(x => x.name === 'Dr. A'));
   const wd = new Date(plus(1) + 'T12:00:00Z').getUTCDay(); if (wd && wd !== 6) assert.deepEqual(s.outButNotOnCadence, [{ person: 'Ana Lopez', date: plus(1) }]);
   const ct = (await call('tools/list', {})).tools.filter(x => /^cadence_/.test(x.name));
-  ['cadence_lists', 'cadence_overview', 'cadence_setup'].forEach(nm => assert.equal(ct.find(x => x.name === nm).annotations.readOnlyHint, true));
+  ['cadence_lines', 'cadence_lists', 'cadence_overview', 'cadence_setup'].forEach(nm => assert.equal(ct.find(x => x.name === nm).annotations.readOnlyHint, true));
   ok('Cadence: on time, certified late and not done per person and period, today, setup and time off');
 }
 { // Cadence changes: only with confirmed, one commit with Cadence's activity log and the sealed change log, undo
@@ -917,10 +917,77 @@ function busyNow() { return false; }`);
   assert.equal((await tool('cadence_setup')).duties[0].holderThisQuarter, 'Ana Lopez');
   await tool('undo_change', { request: du.request, confirmed: true }); assert.equal(db.get('cadState/config').positions[0].holders['2026-Q4'], 's_bo');
   const ct = (await call('tools/list', {})).tools.filter(x => /^cadence_/.test(x.name));
-  assert.deepEqual(ct.filter(x => x.annotations.readOnlyHint !== true).map(x => x.name).sort(), ['cadence_assign', 'cadence_duty', 'cadence_mark_out']);
+  assert.deepEqual(ct.filter(x => x.annotations.readOnlyHint !== true).map(x => x.name).sort(), ['cadence_assign', 'cadence_duty', 'cadence_line_add', 'cadence_mark_out']);
   ct.filter(x => x.annotations.readOnlyHint !== true).forEach(x => assert.match(x.description, /WITHOUT confirmed/));
   assert.ok(!ct.some(x => /delete|remove/i.test(x.name)));
   ok('Cadence changes: assign, take away, duty holder and mark out only with confirmed, logged in Cadence and the sealed log, undo');
+}
+{ // Cadence: a line added to a checklist is the item its own editor makes; lists already made are not touched; undo
+  const cad = fs.readFileSync(repo + 'cadence.html', 'utf8'), cut = (a, b) => { const i = cad.indexOf(a), j = cad.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return cad.slice(i, j); };
+  assert.ok(cad.includes('{id:bl("item"),title:"New item",assignment:"team",photoRequired:!1,subtasks:[]}')); // (what "+ Add item" makes)
+  const cctx = vm.createContext({ Date, Math, Object }); // Cadence's own day maker: which checklists come up, and a new list's items
+  vm.runInContext('const nloIsClosed = () => false;' + cut('function sv(e)', 'function __rotPool') + cut('function nloDueDom(', 'function Xd(') + ';this.C = { sv, Va };', cctx);
+  const it = (id, title, o) => Object.assign({ id, title, assignment: 'team', photoRequired: false, subtasks: [] }, o);
+  const conf = db.get('cadState/config'), day = o => Object.assign({ kind: 'recurring', slaMinutes: 120, dueTime: '9:00a' }, o);
+  conf.checklists.push({ id: 'c_fw', name: 'FC — Weekly', roleId: 'r1', areaId: 'a1', positionId: 'p1', schedule: day({ frequency: 'weekly' }), items: [it('it1', 'Post the deposits', { photoRequired: true }), it('it2', 'Call the late accounts', { assignment: 'claimable', subtasks: [{ id: 'sub1', title: 'Log each call' }] })] },
+    { id: 'c_fd', name: 'FC — Daily Close', positionId: 'p1', schedule: day({ frequency: 'daily' }), items: [it('it3', 'Close the drawer')] },
+    { id: 'c_fm', name: 'FC — Monthly ', positionId: 'p1', schedule: day({ frequency: 'monthly', dayOfMonth: 5 }), items: [] },
+    { id: 'c_fq', name: 'FC — Quarterly', positionId: 'p1', schedule: day({ frequency: 'quarterly', startMonth: 1 }), items: [] },
+    { id: 'c_mon', name: 'Monday walk', roleId: 'r1', schedule: day({ frequency: 'weekly', weekday: 1 }), items: [] },
+    { id: 'c_gone', name: 'Old rounds', archived: true, schedule: day({ frequency: 'weekly' }), items: [] });
+  db.set('cadState/config', conf);
+  db.set('cadInst/w1', { id: 'w1', checklistId: 'c_fw', date: today, assigneeId: 's_bo', status: 'in-progress', items: { it1: { itemId: 'it1', checked: true }, it2: { itemId: 'it2', checked: false } }, itemOrder: ['it1', 'it2'] });
+  db.set('cadInst/w0', { id: 'w0', checklistId: 'c_fw', date: plus(-7), assigneeId: 's_bo', status: 'certified', certifiedAt: '8:00a', items: { it1: { itemId: 'it1', checked: true }, it2: { itemId: 'it2', checked: true } }, itemOrder: ['it1', 'it2'] });
+  const snap = () => JSON.stringify([...db].filter(([k]) => /^cad(Inst|State)\//.test(k)).map(([k, v]) => { const x = structuredClone(v); delete x.up; delete x.upBy; return [k, x]; })), insts = () => JSON.stringify([...db].filter(([k]) => k.startsWith('cadInst/')));
+  const cx = () => [...db.keys()].filter(k => k.startsWith('cxlog/')).length, au = () => [...db.keys()].filter(k => k.startsWith('cadAudit/')).length;
+  const before = snap(), made = insts(), c0 = cx(), a0 = au();
+  // reading a checklist's lines, and its day, as Cadence picks it
+  const r = await tool('cadence_lines', { checklist: 'fc weekly' });
+  assert.equal(r.checklist, 'FC — Weekly'); assert.equal(r.comesUp, 'every Tuesday'); assert.equal(r.due, '9:00 AM'); assert.equal(r.goesTo, 'duty "Sterilization": Bo Kim'); assert.equal(r.count, 2);
+  assert.deepEqual(r.lines, [{ line: 'Post the deposits', photoNeeded: true }, { line: 'Call the late accounts', subtasks: ['Log each call'] }]);
+  const up = {}; for (let i = 0; i < 366; i++) { const d = new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10); cctx.C.Va({ today: d, checklists: structuredClone(conf.checklists.filter(c => c.items)) }).forEach(c => (up[c.id] = up[c.id] || []).push(d)); }
+  const wds = id => [...new Set(up[id].map(d => new Date(d + 'T12:00:00Z').getUTCDay()))].sort().join();
+  assert.equal(wds('c_fw'), '2'); assert.equal(wds('c_mon'), '1'); assert.equal(wds('c_fd'), '1,2,3,4'); assert.equal(up.c_gone, undefined);
+  assert.equal((await tool('cadence_lines', { checklist: 'Monday walk' })).comesUp, 'every Monday');
+  assert.equal((await tool('cadence_lines', { checklist: 'daily close' })).comesUp, 'every day, Monday to Thursday');
+  assert.equal((await tool('cadence_lines', { checklist: 'FC Monthly' })).comesUp, 'every month on day 5 (or the next office day)'); assert.equal(up.c_fm.length, 12);
+  assert.equal((await tool('cadence_lines', { checklist: 'FC Quarterly' })).comesUp, 'every quarter (Feb, May, Aug, Nov) on day 1 (or the next office day)'); assert.deepEqual(up.c_fq.map(d => d.slice(5, 7)), ['02', '05', '08', '11']);
+  // unclear, unknown or archived: nothing happens
+  assert.match((await tool('cadence_line_add', { checklist: 'FC', line: 'X', confirmed: true })).error, /More than one checklist matches "FC": FC — Weekly \(every Tuesday/);
+  assert.match((await tool('cadence_line_add', { checklist: 'Payroll', line: 'X', confirmed: true })).error, /No checklist is called/);
+  assert.match((await tool('cadence_line_add', { checklist: '', line: 'X', confirmed: true })).error, /Say which checklist/);
+  assert.match((await tool('cadence_line_add', { checklist: 'old rounds', line: 'X', confirmed: true })).error, /archived/);
+  assert.match((await tool('cadence_line_add', { checklist: 'FC weekly', line: '  ', confirmed: true })).error, /what the line is/);
+  assert.match((await tool('cadence_line_add', { checklist: 'FC weekly', line: 'x'.repeat(401), confirmed: true })).error, /too long/);
+  assert.match((await tool('cadence_line_add', { checklist: 'FC weekly', line: 'post the DEPOSITS.', confirmed: true })).error, /already on "FC — Weekly"/);
+  // first call: shows, changes nothing
+  const say = { checklist: 'FC weekly', line: ' Check the receipts <queue>  & post what\'s due. ' }, line = 'Check the receipts <queue> & post what\'s due.';
+  const pv = await tool('cadence_line_add', say);
+  assert.equal(pv.confirmed, false); assert.equal(pv.addLine, line); assert.equal(pv.goesTo, 'duty "Sterilization": Bo Kim'); assert.equal(pv.comesUp, 'every Tuesday'); assert.deepEqual(pv.linesNow, ['Post the deposits', 'Call the late accounts']);
+  assert.equal(snap(), before); assert.equal(cx(), c0); assert.equal(au(), a0);
+  // his yes: one new item at the end, everything else as it was, no list touched
+  const ad = await tool('cadence_line_add', Object.assign({ confirmed: true }, say)); assert.equal(ad.status, 'done');
+  const now1 = db.get('cadState/config'), fw = now1.checklists.find(c => c.id === 'c_fw'), item = fw.items[2];
+  assert.equal(fw.items.length, 3); assert.match(item.id, /^item_[0-9a-f]{10}$/); assert.deepEqual(Object.assign({}, item, { id: 0 }), it(0, line)); assert.equal(now1.upBy, 'own');
+  const w = structuredClone(now1); w.checklists.find(c => c.id === 'c_fw').items.pop(); ['up', 'upBy'].forEach(k => { delete w[k]; delete conf[k]; }); assert.deepEqual(w, conf);
+  assert.equal(insts(), made); assert.equal(cx(), c0 + 1); assert.equal(au(), a0 + 1); assert.ok(!JSON.stringify(db.get('cxlog/' + ad.request)).includes('receipts'));
+  const log = [...db].filter(([k]) => k.startsWith('cadAudit/')).map(([, v]) => v).find(v => /added a line/.test(v.message)); assert.ok(log.message.includes('&lt;queue&gt; &amp; post')); assert.deepEqual(Object.keys(log).sort(), ['actor', 'at', 'by', 'detail', 'id', 'message', 't0', 'tone', 'ts']);
+  assert.deepEqual(cctx.C.sv(structuredClone(fw)).map(x => [x.itemId, x.checked]).at(-1), [item.id, false]); // the next list Cadence makes has it, unticked
+  assert.match((await tool('recent_changes')).changes.find(x => x.request === ad.request).change, /Added a line to FC — Weekly: "Check the receipts/);
+  assert.match((await tool('cadence_line_add', Object.assign({ confirmed: true }, say))).error, /already on/); // said twice: once
+  // someone saves the setup in between: nothing goes in
+  const get = store.get; store.get = async p => { const d = await get.call(store, p); if (p === 'cadState/config') ver.set(p, ++tick); return d; };
+  assert.match((await tool('cadence_line_add', { checklist: 'FC weekly', line: 'Another', confirmed: true })).error, /nothing was changed/); store.get = get;
+  assert.equal(db.get('cadState/config').checklists.find(c => c.id === 'c_fw').items.length, 3);
+  // undo: the line comes off, the rest stays (also a line added in Cadence since); one reworded there since is left alone
+  const later = db.get('cadState/config'); later.checklists.find(c => c.id === 'c_fw').items.push(it('it9', 'Added in Cadence')); db.set('cadState/config', later);
+  const un = await tool('undo_change', { request: ad.request, confirmed: true }); assert.equal(un.status, 'done'); assert.equal(un.lineTakenOff, line);
+  assert.deepEqual(db.get('cadState/config').checklists.find(c => c.id === 'c_fw').items.map(x => x.id), ['it1', 'it2', 'it9']); assert.equal(insts(), made);
+  assert.match((await tool('undo_change', { request: ad.request, confirmed: true })).error, /no longer on that checklist/);
+  const b2 = await tool('cadence_line_add', { checklist: 'FC Monthly', line: 'Second', confirmed: true }); assert.equal(b2.status, 'done');
+  const re = db.get('cadState/config'); re.checklists.find(c => c.id === 'c_fm').items[0].title = 'Second, reworded'; db.set('cadState/config', re);
+  assert.match((await tool('undo_change', { request: b2.request, confirmed: true })).error, /changed since/); assert.equal(db.get('cadState/config').checklists.find(c => c.id === 'c_fm').items.length, 1);
+  ok('Cadence: a checklist\'s lines and day read, a line added only with confirmed as its own editor adds it, never twice, lists already made untouched, undone');
 }
 { // Staff Meeting Hub: a topic Claude adds is the topic the Hub's own bar makes, read back through the Hub's own code
   const hub = fs.readFileSync(repo + 'staff-meeting.html', 'utf8'), layer = fs.readFileSync(repo + 'nlo-meeting-db.js', 'utf8');
