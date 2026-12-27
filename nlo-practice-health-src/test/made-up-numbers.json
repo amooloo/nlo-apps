@@ -1,0 +1,4649 @@
+{
+"app": "nlo-practice-health",
+"v": 1,
+"made": "2026-12-27",
+"datasets": {
+"pm": {
+"rows": [
+{
+"year": 2024,
+"month": "Jan",
+"label": "Jan 24",
+"collections": 30841.0,
+"production": 79093.0,
+"adjust": 630.0,
+"adjProduction": 51589.0,
+"pd30": 4313.0,
+"pd60": 3623.0,
+"pd90": 5703.0,
+"pd120": 2388.0,
+"balance": 39945.0,
+"npExams": 12.0,
+"records": 6.0,
+"consults": 49.0,
+"phase1": 29.0,
+"phase2": 35.0,
+"fullTx": 39.0,
+"limited": 5.0,
+"startsTotal": 22.0,
+"startsPerExamPct": 94.0,
+"fullDebonds": 39.0,
+"placedOnObs": 19.0,
+"obsSeen": 10.0,
+"ptObs": 47.0,
+"ptPhase1": 32.0,
+"ptPhase2": 6.0,
+"ptFull": 524.0,
+"ptRet": 34.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2024,
+"month": "Feb",
+"label": "Feb 24",
+"collections": 50089.0,
+"production": 80023.0,
+"adjust": 4878.0,
+"adjProduction": 66180.0,
+"pd30": 6340.0,
+"pd60": 5921.0,
+"pd90": 2683.0,
+"pd120": 1934.0,
+"balance": 86304.0,
+"npExams": 9.0,
+"records": 38.0,
+"consults": 33.0,
+"phase1": 13.0,
+"phase2": 31.0,
+"fullTx": 42.0,
+"limited": 37.0,
+"startsTotal": 38.0,
+"startsPerExamPct": 54.0,
+"fullDebonds": 28.0,
+"placedOnObs": 10.0,
+"obsSeen": 10.0,
+"ptObs": 43.0,
+"ptPhase1": 21.0,
+"ptPhase2": 6.0,
+"ptFull": 378.0,
+"ptRet": 28.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2024,
+"month": "Mar",
+"label": "Mar 24",
+"collections": 26077.0,
+"production": 38924.0,
+"adjust": 1706.0,
+"adjProduction": 97463.0,
+"pd30": 3272.0,
+"pd60": 6384.0,
+"pd90": 1281.0,
+"pd120": 6424.0,
+"balance": 37954.0,
+"npExams": 40.0,
+"records": 16.0,
+"consults": 18.0,
+"phase1": 45.0,
+"phase2": 29.0,
+"fullTx": 19.0,
+"limited": 29.0,
+"startsTotal": 49.0,
+"startsPerExamPct": 93.0,
+"fullDebonds": 25.0,
+"placedOnObs": 43.0,
+"obsSeen": 24.0,
+"ptObs": 20.0,
+"ptPhase1": 6.0,
+"ptPhase2": 22.0,
+"ptFull": 385.0,
+"ptRet": 27.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2024,
+"month": "Apr",
+"label": "Apr 24",
+"collections": 76853.0,
+"production": 61330.0,
+"adjust": 1551.0,
+"adjProduction": 25819.0,
+"pd30": 1681.0,
+"pd60": 4974.0,
+"pd90": 1382.0,
+"pd120": 5042.0,
+"balance": 52556.0,
+"npExams": 45.0,
+"records": 28.0,
+"consults": 32.0,
+"phase1": 38.0,
+"phase2": 23.0,
+"fullTx": 35.0,
+"limited": 28.0,
+"startsTotal": 32.0,
+"startsPerExamPct": 57.0,
+"fullDebonds": 49.0,
+"placedOnObs": 22.0,
+"obsSeen": 41.0,
+"ptObs": 37.0,
+"ptPhase1": 25.0,
+"ptPhase2": 45.0,
+"ptFull": 449.0,
+"ptRet": 31.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2024,
+"month": "May",
+"label": "May 24",
+"collections": 41484.0,
+"production": 32077.0,
+"adjust": 2415.0,
+"adjProduction": 53617.0,
+"pd30": 5420.0,
+"pd60": 2962.0,
+"pd90": 799.0,
+"pd120": 4144.0,
+"balance": 65469.0,
+"npExams": 25.0,
+"records": 32.0,
+"consults": 47.0,
+"phase1": 5.0,
+"phase2": 20.0,
+"fullTx": 48.0,
+"limited": 15.0,
+"startsTotal": 24.0,
+"startsPerExamPct": 80.0,
+"fullDebonds": 23.0,
+"placedOnObs": 30.0,
+"obsSeen": 33.0,
+"ptObs": 24.0,
+"ptPhase1": 5.0,
+"ptPhase2": 38.0,
+"ptFull": 227.0,
+"ptRet": 15.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2024,
+"month": "Jun",
+"label": "Jun 24",
+"collections": 87900.0,
+"production": 25855.0,
+"adjust": 3216.0,
+"adjProduction": 50075.0,
+"pd30": 4254.0,
+"pd60": 6194.0,
+"pd90": 5009.0,
+"pd120": 2522.0,
+"balance": 43911.0,
+"npExams": 26.0,
+"records": 26.0,
+"consults": 36.0,
+"phase1": 23.0,
+"phase2": 49.0,
+"fullTx": 44.0,
+"limited": 43.0,
+"startsTotal": 16.0,
+"startsPerExamPct": 68.0,
+"fullDebonds": 48.0,
+"placedOnObs": 48.0,
+"obsSeen": 45.0,
+"ptObs": 14.0,
+"ptPhase1": 35.0,
+"ptPhase2": 5.0,
+"ptFull": 218.0,
+"ptRet": 23.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2024,
+"month": "Jul",
+"label": "Jul 24",
+"collections": 60599.0,
+"production": 27675.0,
+"adjust": 3963.0,
+"adjProduction": 57723.0,
+"pd30": 6487.0,
+"pd60": 6306.0,
+"pd90": 743.0,
+"pd120": 3151.0,
+"balance": 32134.0,
+"npExams": 36.0,
+"records": 7.0,
+"consults": 33.0,
+"phase1": 23.0,
+"phase2": 32.0,
+"fullTx": 13.0,
+"limited": 33.0,
+"startsTotal": 40.0,
+"startsPerExamPct": 55.0,
+"fullDebonds": 27.0,
+"placedOnObs": 30.0,
+"obsSeen": 28.0,
+"ptObs": 45.0,
+"ptPhase1": 9.0,
+"ptPhase2": 32.0,
+"ptFull": 447.0,
+"ptRet": 12.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2024,
+"month": "Aug",
+"label": "Aug 24",
+"collections": 48230.0,
+"production": 61523.0,
+"adjust": 6426.0,
+"adjProduction": 80604.0,
+"pd30": 2946.0,
+"pd60": 4070.0,
+"pd90": 585.0,
+"pd120": 6249.0,
+"balance": 39665.0,
+"npExams": 47.0,
+"records": 29.0,
+"consults": 13.0,
+"phase1": 43.0,
+"phase2": 50.0,
+"fullTx": 35.0,
+"limited": 23.0,
+"startsTotal": 19.0,
+"startsPerExamPct": 67.0,
+"fullDebonds": 42.0,
+"placedOnObs": 14.0,
+"obsSeen": 7.0,
+"ptObs": 6.0,
+"ptPhase1": 42.0,
+"ptPhase2": 42.0,
+"ptFull": 130.0,
+"ptRet": 9.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2024,
+"month": "Sep",
+"label": "Sep 24",
+"collections": 82567.0,
+"production": 59163.0,
+"adjust": 5227.0,
+"adjProduction": 22936.0,
+"pd30": 4748.0,
+"pd60": 5197.0,
+"pd90": 5674.0,
+"pd120": 4125.0,
+"balance": 84450.0,
+"npExams": 17.0,
+"records": 10.0,
+"consults": 29.0,
+"phase1": 27.0,
+"phase2": 21.0,
+"fullTx": 28.0,
+"limited": 33.0,
+"startsTotal": 18.0,
+"startsPerExamPct": 86.0,
+"fullDebonds": 50.0,
+"placedOnObs": 43.0,
+"obsSeen": 23.0,
+"ptObs": 39.0,
+"ptPhase1": 49.0,
+"ptPhase2": 20.0,
+"ptFull": 329.0,
+"ptRet": 11.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2024,
+"month": "Oct",
+"label": "Oct 24",
+"collections": 56920.0,
+"production": 92697.0,
+"adjust": 2013.0,
+"adjProduction": 48154.0,
+"pd30": 6486.0,
+"pd60": 3232.0,
+"pd90": 4513.0,
+"pd120": 3780.0,
+"balance": 39415.0,
+"npExams": 20.0,
+"records": 8.0,
+"consults": 29.0,
+"phase1": 43.0,
+"phase2": 14.0,
+"fullTx": 37.0,
+"limited": 15.0,
+"startsTotal": 7.0,
+"startsPerExamPct": 66.0,
+"fullDebonds": 42.0,
+"placedOnObs": 35.0,
+"obsSeen": 37.0,
+"ptObs": 43.0,
+"ptPhase1": 39.0,
+"ptPhase2": 25.0,
+"ptFull": 506.0,
+"ptRet": 15.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2024,
+"month": "Nov",
+"label": "Nov 24",
+"collections": 93751.0,
+"production": 88366.0,
+"adjust": 2090.0,
+"adjProduction": 95168.0,
+"pd30": 4210.0,
+"pd60": 4385.0,
+"pd90": 5066.0,
+"pd120": 4167.0,
+"balance": 93001.0,
+"npExams": 43.0,
+"records": 38.0,
+"consults": 18.0,
+"phase1": 26.0,
+"phase2": 9.0,
+"fullTx": 46.0,
+"limited": 41.0,
+"startsTotal": 34.0,
+"startsPerExamPct": 56.0,
+"fullDebonds": 17.0,
+"placedOnObs": 40.0,
+"obsSeen": 41.0,
+"ptObs": 49.0,
+"ptPhase1": 13.0,
+"ptPhase2": 18.0,
+"ptFull": 288.0,
+"ptRet": 16.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2024,
+"month": "Dec",
+"label": "Dec 24",
+"collections": 62376.0,
+"production": 74393.0,
+"adjust": 4499.0,
+"adjProduction": 70022.0,
+"pd30": 3555.0,
+"pd60": 1265.0,
+"pd90": 6202.0,
+"pd120": 4087.0,
+"balance": 70596.0,
+"npExams": 20.0,
+"records": 6.0,
+"consults": 40.0,
+"phase1": 36.0,
+"phase2": 36.0,
+"fullTx": 38.0,
+"limited": 44.0,
+"startsTotal": 48.0,
+"startsPerExamPct": 87.0,
+"fullDebonds": 24.0,
+"placedOnObs": 10.0,
+"obsSeen": 34.0,
+"ptObs": 24.0,
+"ptPhase1": 7.0,
+"ptPhase2": 7.0,
+"ptFull": 320.0,
+"ptRet": 11.0,
+"asOf": "2024-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "Jan",
+"label": "Jan 25",
+"collections": 59428.0,
+"production": 25857.0,
+"adjust": 6133.0,
+"adjProduction": 28233.0,
+"pd30": 3668.0,
+"pd60": 4316.0,
+"pd90": 1062.0,
+"pd120": 6110.0,
+"balance": 36941.0,
+"npExams": 38.0,
+"records": 31.0,
+"consults": 43.0,
+"phase1": 37.0,
+"phase2": 8.0,
+"fullTx": 43.0,
+"limited": 20.0,
+"startsTotal": 12.0,
+"startsPerExamPct": 85.0,
+"fullDebonds": 42.0,
+"placedOnObs": 9.0,
+"obsSeen": 26.0,
+"ptObs": 12.0,
+"ptPhase1": 17.0,
+"ptPhase2": 19.0,
+"ptFull": 257.0,
+"ptRet": 23.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "Feb",
+"label": "Feb 25",
+"collections": 82094.0,
+"production": 37937.0,
+"adjust": 1960.0,
+"adjProduction": 26903.0,
+"pd30": 4990.0,
+"pd60": 1105.0,
+"pd90": 2951.0,
+"pd120": 6287.0,
+"balance": 28873.0,
+"npExams": 29.0,
+"records": 22.0,
+"consults": 10.0,
+"phase1": 15.0,
+"phase2": 27.0,
+"fullTx": 48.0,
+"limited": 8.0,
+"startsTotal": 26.0,
+"startsPerExamPct": 48.0,
+"fullDebonds": 38.0,
+"placedOnObs": 26.0,
+"obsSeen": 36.0,
+"ptObs": 48.0,
+"ptPhase1": 22.0,
+"ptPhase2": 47.0,
+"ptFull": 466.0,
+"ptRet": 32.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "Mar",
+"label": "Mar 25",
+"collections": 80950.0,
+"production": 44944.0,
+"adjust": 4569.0,
+"adjProduction": 87143.0,
+"pd30": 2991.0,
+"pd60": 5751.0,
+"pd90": 2115.0,
+"pd120": 4532.0,
+"balance": 79233.0,
+"npExams": 43.0,
+"records": 46.0,
+"consults": 17.0,
+"phase1": 37.0,
+"phase2": 38.0,
+"fullTx": 36.0,
+"limited": 10.0,
+"startsTotal": 25.0,
+"startsPerExamPct": 56.0,
+"fullDebonds": 30.0,
+"placedOnObs": 33.0,
+"obsSeen": 37.0,
+"ptObs": 44.0,
+"ptPhase1": 43.0,
+"ptPhase2": 48.0,
+"ptFull": 460.0,
+"ptRet": 18.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "Apr",
+"label": "Apr 25",
+"collections": 25360.0,
+"production": 50556.0,
+"adjust": 2816.0,
+"adjProduction": 85854.0,
+"pd30": 910.0,
+"pd60": 5415.0,
+"pd90": 4499.0,
+"pd120": 748.0,
+"balance": 49986.0,
+"npExams": 29.0,
+"records": 48.0,
+"consults": 33.0,
+"phase1": 6.0,
+"phase2": 24.0,
+"fullTx": 43.0,
+"limited": 19.0,
+"startsTotal": 26.0,
+"startsPerExamPct": 80.0,
+"fullDebonds": 30.0,
+"placedOnObs": 37.0,
+"obsSeen": 14.0,
+"ptObs": 34.0,
+"ptPhase1": 27.0,
+"ptPhase2": 11.0,
+"ptFull": 155.0,
+"ptRet": 48.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "May",
+"label": "May 25",
+"collections": 50834.0,
+"production": 87999.0,
+"adjust": 2505.0,
+"adjProduction": 74154.0,
+"pd30": 1628.0,
+"pd60": 705.0,
+"pd90": 2336.0,
+"pd120": 4557.0,
+"balance": 37778.0,
+"npExams": 42.0,
+"records": 27.0,
+"consults": 39.0,
+"phase1": 11.0,
+"phase2": 22.0,
+"fullTx": 12.0,
+"limited": 7.0,
+"startsTotal": 7.0,
+"startsPerExamPct": 41.0,
+"fullDebonds": 22.0,
+"placedOnObs": 43.0,
+"obsSeen": 37.0,
+"ptObs": 44.0,
+"ptPhase1": 15.0,
+"ptPhase2": 12.0,
+"ptFull": 134.0,
+"ptRet": 38.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "Jun",
+"label": "Jun 25",
+"collections": 58893.0,
+"production": 71255.0,
+"adjust": 3288.0,
+"adjProduction": 43758.0,
+"pd30": 931.0,
+"pd60": 5237.0,
+"pd90": 5677.0,
+"pd120": 4070.0,
+"balance": 96605.0,
+"npExams": 6.0,
+"records": 9.0,
+"consults": 8.0,
+"phase1": 13.0,
+"phase2": 30.0,
+"fullTx": 38.0,
+"limited": 18.0,
+"startsTotal": 47.0,
+"startsPerExamPct": 89.0,
+"fullDebonds": 36.0,
+"placedOnObs": 28.0,
+"obsSeen": 24.0,
+"ptObs": 20.0,
+"ptPhase1": 20.0,
+"ptPhase2": 7.0,
+"ptFull": 396.0,
+"ptRet": 36.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "Jul",
+"label": "Jul 25",
+"collections": 63949.0,
+"production": 57804.0,
+"adjust": 5116.0,
+"adjProduction": 91220.0,
+"pd30": 5262.0,
+"pd60": 1629.0,
+"pd90": 5426.0,
+"pd120": 1297.0,
+"balance": 21794.0,
+"npExams": 6.0,
+"records": 36.0,
+"consults": 16.0,
+"phase1": 44.0,
+"phase2": 7.0,
+"fullTx": 36.0,
+"limited": 37.0,
+"startsTotal": 6.0,
+"startsPerExamPct": 78.0,
+"fullDebonds": 46.0,
+"placedOnObs": 36.0,
+"obsSeen": 43.0,
+"ptObs": 17.0,
+"ptPhase1": 47.0,
+"ptPhase2": 14.0,
+"ptFull": 180.0,
+"ptRet": 37.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "Aug",
+"label": "Aug 25",
+"collections": 30455.0,
+"production": 81249.0,
+"adjust": 1615.0,
+"adjProduction": 52421.0,
+"pd30": 2427.0,
+"pd60": 2039.0,
+"pd90": 3447.0,
+"pd120": 5661.0,
+"balance": 49159.0,
+"npExams": 45.0,
+"records": 45.0,
+"consults": 43.0,
+"phase1": 16.0,
+"phase2": 36.0,
+"fullTx": 9.0,
+"limited": 5.0,
+"startsTotal": 27.0,
+"startsPerExamPct": 85.0,
+"fullDebonds": 38.0,
+"placedOnObs": 25.0,
+"obsSeen": 36.0,
+"ptObs": 9.0,
+"ptPhase1": 39.0,
+"ptPhase2": 44.0,
+"ptFull": 525.0,
+"ptRet": 42.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "Sep",
+"label": "Sep 25",
+"collections": 95251.0,
+"production": 47391.0,
+"adjust": 1793.0,
+"adjProduction": 96567.0,
+"pd30": 4406.0,
+"pd60": 4437.0,
+"pd90": 1163.0,
+"pd120": 1185.0,
+"balance": 68075.0,
+"npExams": 34.0,
+"records": 30.0,
+"consults": 9.0,
+"phase1": 17.0,
+"phase2": 46.0,
+"fullTx": 6.0,
+"limited": 50.0,
+"startsTotal": 44.0,
+"startsPerExamPct": 63.0,
+"fullDebonds": 16.0,
+"placedOnObs": 15.0,
+"obsSeen": 17.0,
+"ptObs": 27.0,
+"ptPhase1": 47.0,
+"ptPhase2": 21.0,
+"ptFull": 595.0,
+"ptRet": 26.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "Oct",
+"label": "Oct 25",
+"collections": 95248.0,
+"production": 84659.0,
+"adjust": 1055.0,
+"adjProduction": 25721.0,
+"pd30": 6349.0,
+"pd60": 2217.0,
+"pd90": 2251.0,
+"pd120": 2746.0,
+"balance": 61897.0,
+"npExams": 32.0,
+"records": 25.0,
+"consults": 16.0,
+"phase1": 33.0,
+"phase2": 40.0,
+"fullTx": 38.0,
+"limited": 32.0,
+"startsTotal": 21.0,
+"startsPerExamPct": 60.0,
+"fullDebonds": 33.0,
+"placedOnObs": 45.0,
+"obsSeen": 30.0,
+"ptObs": 41.0,
+"ptPhase1": 35.0,
+"ptPhase2": 25.0,
+"ptFull": 399.0,
+"ptRet": 22.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "Nov",
+"label": "Nov 25",
+"collections": 77761.0,
+"production": 80212.0,
+"adjust": 1991.0,
+"adjProduction": 47685.0,
+"pd30": 4851.0,
+"pd60": 3775.0,
+"pd90": 5699.0,
+"pd120": 1577.0,
+"balance": 50061.0,
+"npExams": 23.0,
+"records": 5.0,
+"consults": 36.0,
+"phase1": 39.0,
+"phase2": 7.0,
+"fullTx": 21.0,
+"limited": 40.0,
+"startsTotal": 34.0,
+"startsPerExamPct": 85.0,
+"fullDebonds": 44.0,
+"placedOnObs": 17.0,
+"obsSeen": 41.0,
+"ptObs": 22.0,
+"ptPhase1": 16.0,
+"ptPhase2": 43.0,
+"ptFull": 408.0,
+"ptRet": 33.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2025,
+"month": "Dec",
+"label": "Dec 25",
+"collections": 21399.0,
+"production": 84916.0,
+"adjust": 2613.0,
+"adjProduction": 48233.0,
+"pd30": 2547.0,
+"pd60": 5513.0,
+"pd90": 5707.0,
+"pd120": 1718.0,
+"balance": 67933.0,
+"npExams": 24.0,
+"records": 36.0,
+"consults": 36.0,
+"phase1": 31.0,
+"phase2": 43.0,
+"fullTx": 44.0,
+"limited": 8.0,
+"startsTotal": 30.0,
+"startsPerExamPct": 65.0,
+"fullDebonds": 11.0,
+"placedOnObs": 49.0,
+"obsSeen": 33.0,
+"ptObs": 27.0,
+"ptPhase1": 40.0,
+"ptPhase2": 49.0,
+"ptFull": 510.0,
+"ptRet": 20.0,
+"asOf": "2025-12-31",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "Jan",
+"label": "Jan 26",
+"collections": 92230.0,
+"production": 39205.0,
+"adjust": 1370.0,
+"adjProduction": 68513.0,
+"pd30": 2883.0,
+"pd60": 1130.0,
+"pd90": 1135.0,
+"pd120": 2128.0,
+"balance": 99320.0,
+"npExams": 11.0,
+"records": 32.0,
+"consults": 27.0,
+"phase1": 8.0,
+"phase2": 42.0,
+"fullTx": 29.0,
+"limited": 11.0,
+"startsTotal": 28.0,
+"startsPerExamPct": 58.0,
+"fullDebonds": 46.0,
+"placedOnObs": 36.0,
+"obsSeen": 44.0,
+"ptObs": 25.0,
+"ptPhase1": 29.0,
+"ptPhase2": 22.0,
+"ptFull": 445.0,
+"ptRet": 37.0,
+"asOf": "2026-12-27",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "Feb",
+"label": "Feb 26",
+"collections": 20629.0,
+"production": 53859.0,
+"adjust": 5783.0,
+"adjProduction": 90058.0,
+"pd30": 3589.0,
+"pd60": 2268.0,
+"pd90": 3143.0,
+"pd120": 4483.0,
+"balance": 80777.0,
+"npExams": 34.0,
+"records": 9.0,
+"consults": 47.0,
+"phase1": 29.0,
+"phase2": 26.0,
+"fullTx": 22.0,
+"limited": 47.0,
+"startsTotal": 41.0,
+"startsPerExamPct": 55.0,
+"fullDebonds": 34.0,
+"placedOnObs": 19.0,
+"obsSeen": 6.0,
+"ptObs": 28.0,
+"ptPhase1": 16.0,
+"ptPhase2": 15.0,
+"ptFull": 265.0,
+"ptRet": 25.0,
+"asOf": "2026-12-27",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "Mar",
+"label": "Mar 26",
+"collections": 26080.0,
+"production": 31349.0,
+"adjust": 5263.0,
+"adjProduction": 39665.0,
+"pd30": 1193.0,
+"pd60": 3004.0,
+"pd90": 5794.0,
+"pd120": 2902.0,
+"balance": 71345.0,
+"npExams": 30.0,
+"records": 12.0,
+"consults": 39.0,
+"phase1": 18.0,
+"phase2": 7.0,
+"fullTx": 30.0,
+"limited": 14.0,
+"startsTotal": 43.0,
+"startsPerExamPct": 73.0,
+"fullDebonds": 11.0,
+"placedOnObs": 31.0,
+"obsSeen": 11.0,
+"ptObs": 49.0,
+"ptPhase1": 31.0,
+"ptPhase2": 8.0,
+"ptFull": 553.0,
+"ptRet": 13.0,
+"asOf": "2026-12-27",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "Apr",
+"label": "Apr 26",
+"collections": 47511.0,
+"production": 68719.0,
+"adjust": 5276.0,
+"adjProduction": 73453.0,
+"pd30": 1195.0,
+"pd60": 3345.0,
+"pd90": 5104.0,
+"pd120": 2914.0,
+"balance": 42012.0,
+"npExams": 31.0,
+"records": 43.0,
+"consults": 11.0,
+"phase1": 25.0,
+"phase2": 17.0,
+"fullTx": 14.0,
+"limited": 33.0,
+"startsTotal": 31.0,
+"startsPerExamPct": 43.0,
+"fullDebonds": 9.0,
+"placedOnObs": 11.0,
+"obsSeen": 49.0,
+"ptObs": 13.0,
+"ptPhase1": 8.0,
+"ptPhase2": 23.0,
+"ptFull": 154.0,
+"ptRet": 13.0,
+"asOf": "2026-12-27",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "May",
+"label": "May 26",
+"collections": 72461.0,
+"production": 73288.0,
+"adjust": 5650.0,
+"adjProduction": 53631.0,
+"pd30": 5236.0,
+"pd60": 2467.0,
+"pd90": 5649.0,
+"pd120": 2173.0,
+"balance": 21977.0,
+"npExams": 21.0,
+"records": 22.0,
+"consults": 42.0,
+"phase1": 43.0,
+"phase2": 20.0,
+"fullTx": 10.0,
+"limited": 10.0,
+"startsTotal": 23.0,
+"startsPerExamPct": 67.0,
+"fullDebonds": 6.0,
+"placedOnObs": 10.0,
+"obsSeen": 20.0,
+"ptObs": 31.0,
+"ptPhase1": 15.0,
+"ptPhase2": 25.0,
+"ptFull": 549.0,
+"ptRet": 40.0,
+"asOf": "2026-12-27",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "Jun",
+"label": "Jun 26",
+"collections": 96799.0,
+"production": 72450.0,
+"adjust": 6193.0,
+"adjProduction": 26134.0,
+"pd30": 6248.0,
+"pd60": 1537.0,
+"pd90": 3233.0,
+"pd120": 5560.0,
+"balance": 51754.0,
+"npExams": 47.0,
+"records": 7.0,
+"consults": 23.0,
+"phase1": 37.0,
+"phase2": 23.0,
+"fullTx": 13.0,
+"limited": 23.0,
+"startsTotal": 31.0,
+"startsPerExamPct": 88.0,
+"fullDebonds": 12.0,
+"placedOnObs": 17.0,
+"obsSeen": 35.0,
+"ptObs": 41.0,
+"ptPhase1": 31.0,
+"ptPhase2": 10.0,
+"ptFull": 579.0,
+"ptRet": 17.0,
+"asOf": "2026-12-27",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "Jul",
+"label": "Jul 26",
+"collections": 91373.0,
+"production": 92427.0,
+"adjust": 1814.0,
+"adjProduction": 94228.0,
+"pd30": 1282.0,
+"pd60": 2765.0,
+"pd90": 3208.0,
+"pd120": 4210.0,
+"balance": 82989.0,
+"npExams": 44.0,
+"records": 39.0,
+"consults": 8.0,
+"phase1": 41.0,
+"phase2": 37.0,
+"fullTx": 30.0,
+"limited": 26.0,
+"startsTotal": 26.0,
+"startsPerExamPct": 71.0,
+"fullDebonds": 19.0,
+"placedOnObs": 46.0,
+"obsSeen": 30.0,
+"ptObs": 38.0,
+"ptPhase1": 41.0,
+"ptPhase2": 35.0,
+"ptFull": 509.0,
+"ptRet": 25.0,
+"asOf": "2026-12-27",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "Aug",
+"label": "Aug 26",
+"collections": 89418.0,
+"production": 72328.0,
+"adjust": 5141.0,
+"adjProduction": 87132.0,
+"pd30": 4736.0,
+"pd60": 2984.0,
+"pd90": 4689.0,
+"pd120": 4464.0,
+"balance": 70249.0,
+"npExams": 16.0,
+"records": 8.0,
+"consults": 27.0,
+"phase1": 35.0,
+"phase2": 22.0,
+"fullTx": 33.0,
+"limited": 17.0,
+"startsTotal": 15.0,
+"startsPerExamPct": 63.0,
+"fullDebonds": 8.0,
+"placedOnObs": 22.0,
+"obsSeen": 13.0,
+"ptObs": 44.0,
+"ptPhase1": 27.0,
+"ptPhase2": 38.0,
+"ptFull": 117.0,
+"ptRet": 30.0,
+"asOf": "2026-12-27",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "Sep",
+"label": "Sep 26",
+"collections": 51157.0,
+"production": 93189.0,
+"adjust": 4618.0,
+"adjProduction": 27111.0,
+"pd30": 5219.0,
+"pd60": 4881.0,
+"pd90": 5515.0,
+"pd120": 5122.0,
+"balance": 34916.0,
+"npExams": 37.0,
+"records": 50.0,
+"consults": 37.0,
+"phase1": 10.0,
+"phase2": 39.0,
+"fullTx": 5.0,
+"limited": 28.0,
+"startsTotal": 24.0,
+"startsPerExamPct": 40.0,
+"fullDebonds": 16.0,
+"placedOnObs": 40.0,
+"obsSeen": 33.0,
+"ptObs": 17.0,
+"ptPhase1": 17.0,
+"ptPhase2": 40.0,
+"ptFull": 355.0,
+"ptRet": 37.0,
+"asOf": "2026-12-27",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "Oct",
+"label": "Oct 26",
+"collections": 68768.0,
+"production": 20163.0,
+"adjust": 857.0,
+"adjProduction": 64617.0,
+"pd30": 4512.0,
+"pd60": 4666.0,
+"pd90": 5133.0,
+"pd120": 3035.0,
+"balance": 45776.0,
+"npExams": 17.0,
+"records": 9.0,
+"consults": 8.0,
+"phase1": 10.0,
+"phase2": 34.0,
+"fullTx": 20.0,
+"limited": 15.0,
+"startsTotal": 36.0,
+"startsPerExamPct": 79.0,
+"fullDebonds": 9.0,
+"placedOnObs": 49.0,
+"obsSeen": 46.0,
+"ptObs": 27.0,
+"ptPhase1": 34.0,
+"ptPhase2": 42.0,
+"ptFull": 369.0,
+"ptRet": 6.0,
+"asOf": "2026-12-27",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "Nov",
+"label": "Nov 26",
+"collections": 58407.0,
+"production": 36741.0,
+"adjust": 2039.0,
+"adjProduction": 53422.0,
+"pd30": 3633.0,
+"pd60": 2370.0,
+"pd90": 5183.0,
+"pd120": 3250.0,
+"balance": 39530.0,
+"npExams": 44.0,
+"records": 27.0,
+"consults": 11.0,
+"phase1": 43.0,
+"phase2": 10.0,
+"fullTx": 25.0,
+"limited": 38.0,
+"startsTotal": 20.0,
+"startsPerExamPct": 49.0,
+"fullDebonds": 8.0,
+"placedOnObs": 30.0,
+"obsSeen": 49.0,
+"ptObs": 23.0,
+"ptPhase1": 22.0,
+"ptPhase2": 25.0,
+"ptFull": 554.0,
+"ptRet": 8.0,
+"asOf": "2026-12-27",
+"partial": 0
+},
+{
+"year": 2026,
+"month": "Dec",
+"label": "Dec 26",
+"collections": 81793.0,
+"production": 40799.0,
+"adjust": 1360.0,
+"adjProduction": 47597.0,
+"pd30": 2126.0,
+"pd60": 6067.0,
+"pd90": 1681.0,
+"pd120": 3967.0,
+"balance": 62092.0,
+"npExams": 32.0,
+"records": 34.0,
+"consults": 47.0,
+"phase1": 11.0,
+"phase2": 8.0,
+"fullTx": 17.0,
+"limited": 21.0,
+"startsTotal": 25.0,
+"startsPerExamPct": 55.0,
+"fullDebonds": 19.0,
+"placedOnObs": 18.0,
+"obsSeen": 50.0,
+"ptObs": 21.0,
+"ptPhase1": 31.0,
+"ptPhase2": 20.0,
+"ptFull": 399.0,
+"ptRet": 14.0,
+"asOf": "2026-12-27",
+"partial": 1
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"contracts": {
+"rows": [
+{
+"key": "2024-01",
+"year": 2024,
+"month": "Jan",
+"contracts": 114,
+"contractAmount": 94642.0,
+"full": 5,
+"phase1": 48,
+"phase2": 34,
+"limited": 16,
+"other": 11,
+"adjustments": 5667.0,
+"badDebt": 2558.0,
+"writeOff": 5333.0,
+"courtesy": 1768.0,
+"ended": 3567.0,
+"discounts": 5317.0,
+"changed": 5780.0,
+"otherAdj": 4144.0
+},
+{
+"key": "2024-02",
+"year": 2024,
+"month": "Feb",
+"contracts": 163,
+"contractAmount": 35452.0,
+"full": 40,
+"phase1": 28,
+"phase2": 38,
+"limited": 14,
+"other": 43,
+"adjustments": 4933.0,
+"badDebt": 3939.0,
+"writeOff": 4965.0,
+"courtesy": 706.0,
+"ended": 3468.0,
+"discounts": 746.0,
+"changed": 3476.0,
+"otherAdj": 6137.0
+},
+{
+"key": "2024-03",
+"year": 2024,
+"month": "Mar",
+"contracts": 112,
+"contractAmount": 54357.0,
+"full": 22,
+"phase1": 23,
+"phase2": 38,
+"limited": 7,
+"other": 22,
+"adjustments": 4924.0,
+"badDebt": 3105.0,
+"writeOff": 710.0,
+"courtesy": 5235.0,
+"ended": 5559.0,
+"discounts": 1599.0,
+"changed": 2455.0,
+"otherAdj": 5219.0
+},
+{
+"key": "2024-04",
+"year": 2024,
+"month": "Apr",
+"contracts": 117,
+"contractAmount": 43197.0,
+"full": 9,
+"phase1": 20,
+"phase2": 18,
+"limited": 30,
+"other": 40,
+"adjustments": 3758.0,
+"badDebt": 6267.0,
+"writeOff": 2601.0,
+"courtesy": 2559.0,
+"ended": 1670.0,
+"discounts": 2983.0,
+"changed": 1322.0,
+"otherAdj": 1068.0
+},
+{
+"key": "2024-05",
+"year": 2024,
+"month": "May",
+"contracts": 131,
+"contractAmount": 49019.0,
+"full": 37,
+"phase1": 30,
+"phase2": 11,
+"limited": 40,
+"other": 13,
+"adjustments": 4922.0,
+"badDebt": 4491.0,
+"writeOff": 5587.0,
+"courtesy": 1368.0,
+"ended": 5953.0,
+"discounts": 4106.0,
+"changed": 5897.0,
+"otherAdj": 1518.0
+},
+{
+"key": "2024-06",
+"year": 2024,
+"month": "Jun",
+"contracts": 154,
+"contractAmount": 53149.0,
+"full": 41,
+"phase1": 8,
+"phase2": 26,
+"limited": 43,
+"other": 36,
+"adjustments": 3264.0,
+"badDebt": 5847.0,
+"writeOff": 2628.0,
+"courtesy": 1401.0,
+"ended": 4787.0,
+"discounts": 773.0,
+"changed": 3175.0,
+"otherAdj": 1511.0
+},
+{
+"key": "2024-07",
+"year": 2024,
+"month": "Jul",
+"contracts": 127,
+"contractAmount": 68696.0,
+"full": 14,
+"phase1": 22,
+"phase2": 38,
+"limited": 13,
+"other": 40,
+"adjustments": 3220.0,
+"badDebt": 840.0,
+"writeOff": 6240.0,
+"courtesy": 3894.0,
+"ended": 2360.0,
+"discounts": 5176.0,
+"changed": 4590.0,
+"otherAdj": 2292.0
+},
+{
+"key": "2024-08",
+"year": 2024,
+"month": "Aug",
+"contracts": 160,
+"contractAmount": 35912.0,
+"full": 45,
+"phase1": 42,
+"phase2": 19,
+"limited": 47,
+"other": 7,
+"adjustments": 3513.0,
+"badDebt": 1960.0,
+"writeOff": 752.0,
+"courtesy": 2587.0,
+"ended": 6101.0,
+"discounts": 1071.0,
+"changed": 1106.0,
+"otherAdj": 2430.0
+},
+{
+"key": "2024-09",
+"year": 2024,
+"month": "Sep",
+"contracts": 110,
+"contractAmount": 83683.0,
+"full": 20,
+"phase1": 23,
+"phase2": 26,
+"limited": 25,
+"other": 16,
+"adjustments": 6301.0,
+"badDebt": 4264.0,
+"writeOff": 1552.0,
+"courtesy": 4373.0,
+"ended": 3581.0,
+"discounts": 6052.0,
+"changed": 3190.0,
+"otherAdj": 2110.0
+},
+{
+"key": "2024-10",
+"year": 2024,
+"month": "Oct",
+"contracts": 175,
+"contractAmount": 72305.0,
+"full": 35,
+"phase1": 45,
+"phase2": 33,
+"limited": 49,
+"other": 13,
+"adjustments": 3256.0,
+"badDebt": 2910.0,
+"writeOff": 3805.0,
+"courtesy": 3806.0,
+"ended": 1038.0,
+"discounts": 4519.0,
+"changed": 1915.0,
+"otherAdj": 3706.0
+},
+{
+"key": "2024-11",
+"year": 2024,
+"month": "Nov",
+"contracts": 113,
+"contractAmount": 41936.0,
+"full": 12,
+"phase1": 45,
+"phase2": 10,
+"limited": 6,
+"other": 40,
+"adjustments": 4790.0,
+"badDebt": 2100.0,
+"writeOff": 6210.0,
+"courtesy": 6371.0,
+"ended": 4946.0,
+"discounts": 6430.0,
+"changed": 4542.0,
+"otherAdj": 3297.0
+},
+{
+"key": "2024-12",
+"year": 2024,
+"month": "Dec",
+"contracts": 98,
+"contractAmount": 58110.0,
+"full": 17,
+"phase1": 10,
+"phase2": 16,
+"limited": 29,
+"other": 26,
+"adjustments": 717.0,
+"badDebt": 2981.0,
+"writeOff": 1888.0,
+"courtesy": 3406.0,
+"ended": 4406.0,
+"discounts": 1115.0,
+"changed": 1279.0,
+"otherAdj": 3483.0
+},
+{
+"key": "2025-01",
+"year": 2025,
+"month": "Jan",
+"contracts": 137,
+"contractAmount": 57181.0,
+"full": 27,
+"phase1": 15,
+"phase2": 37,
+"limited": 12,
+"other": 46,
+"adjustments": 1853.0,
+"badDebt": 916.0,
+"writeOff": 6199.0,
+"courtesy": 5478.0,
+"ended": 3494.0,
+"discounts": 2710.0,
+"changed": 3816.0,
+"otherAdj": 5732.0
+},
+{
+"key": "2025-02",
+"year": 2025,
+"month": "Feb",
+"contracts": 151,
+"contractAmount": 51299.0,
+"full": 6,
+"phase1": 49,
+"phase2": 31,
+"limited": 41,
+"other": 24,
+"adjustments": 5835.0,
+"badDebt": 5763.0,
+"writeOff": 1522.0,
+"courtesy": 3780.0,
+"ended": 1058.0,
+"discounts": 5134.0,
+"changed": 4948.0,
+"otherAdj": 804.0
+},
+{
+"key": "2025-03",
+"year": 2025,
+"month": "Mar",
+"contracts": 131,
+"contractAmount": 37169.0,
+"full": 32,
+"phase1": 29,
+"phase2": 5,
+"limited": 24,
+"other": 41,
+"adjustments": 3632.0,
+"badDebt": 5473.0,
+"writeOff": 2384.0,
+"courtesy": 5017.0,
+"ended": 3629.0,
+"discounts": 1331.0,
+"changed": 4300.0,
+"otherAdj": 1821.0
+},
+{
+"key": "2025-04",
+"year": 2025,
+"month": "Apr",
+"contracts": 181,
+"contractAmount": 77356.0,
+"full": 48,
+"phase1": 35,
+"phase2": 45,
+"limited": 11,
+"other": 42,
+"adjustments": 4738.0,
+"badDebt": 1138.0,
+"writeOff": 5816.0,
+"courtesy": 6366.0,
+"ended": 4873.0,
+"discounts": 5719.0,
+"changed": 1970.0,
+"otherAdj": 2600.0
+},
+{
+"key": "2025-05",
+"year": 2025,
+"month": "May",
+"contracts": 189,
+"contractAmount": 21966.0,
+"full": 30,
+"phase1": 41,
+"phase2": 46,
+"limited": 23,
+"other": 49,
+"adjustments": 2570.0,
+"badDebt": 2913.0,
+"writeOff": 722.0,
+"courtesy": 3302.0,
+"ended": 6488.0,
+"discounts": 6273.0,
+"changed": 4025.0,
+"otherAdj": 1606.0
+},
+{
+"key": "2025-06",
+"year": 2025,
+"month": "Jun",
+"contracts": 143,
+"contractAmount": 75690.0,
+"full": 47,
+"phase1": 47,
+"phase2": 6,
+"limited": 10,
+"other": 33,
+"adjustments": 790.0,
+"badDebt": 679.0,
+"writeOff": 5314.0,
+"courtesy": 589.0,
+"ended": 4184.0,
+"discounts": 5388.0,
+"changed": 6098.0,
+"otherAdj": 3634.0
+},
+{
+"key": "2025-07",
+"year": 2025,
+"month": "Jul",
+"contracts": 148,
+"contractAmount": 86518.0,
+"full": 37,
+"phase1": 34,
+"phase2": 31,
+"limited": 15,
+"other": 31,
+"adjustments": 5408.0,
+"badDebt": 2226.0,
+"writeOff": 2048.0,
+"courtesy": 4592.0,
+"ended": 3595.0,
+"discounts": 2633.0,
+"changed": 4331.0,
+"otherAdj": 4363.0
+},
+{
+"key": "2025-08",
+"year": 2025,
+"month": "Aug",
+"contracts": 133,
+"contractAmount": 30738.0,
+"full": 7,
+"phase1": 46,
+"phase2": 18,
+"limited": 47,
+"other": 15,
+"adjustments": 4744.0,
+"badDebt": 4516.0,
+"writeOff": 3707.0,
+"courtesy": 6049.0,
+"ended": 2481.0,
+"discounts": 1412.0,
+"changed": 2715.0,
+"otherAdj": 4022.0
+},
+{
+"key": "2025-09",
+"year": 2025,
+"month": "Sep",
+"contracts": 147,
+"contractAmount": 40823.0,
+"full": 34,
+"phase1": 46,
+"phase2": 13,
+"limited": 19,
+"other": 35,
+"adjustments": 5916.0,
+"badDebt": 4010.0,
+"writeOff": 5688.0,
+"courtesy": 1594.0,
+"ended": 5955.0,
+"discounts": 2261.0,
+"changed": 3165.0,
+"otherAdj": 1905.0
+},
+{
+"key": "2025-10",
+"year": 2025,
+"month": "Oct",
+"contracts": 145,
+"contractAmount": 35061.0,
+"full": 27,
+"phase1": 36,
+"phase2": 46,
+"limited": 9,
+"other": 27,
+"adjustments": 4749.0,
+"badDebt": 5965.0,
+"writeOff": 4791.0,
+"courtesy": 2281.0,
+"ended": 5029.0,
+"discounts": 5938.0,
+"changed": 1613.0,
+"otherAdj": 3715.0
+},
+{
+"key": "2025-11",
+"year": 2025,
+"month": "Nov",
+"contracts": 153,
+"contractAmount": 74538.0,
+"full": 29,
+"phase1": 28,
+"phase2": 34,
+"limited": 29,
+"other": 33,
+"adjustments": 4138.0,
+"badDebt": 711.0,
+"writeOff": 5639.0,
+"courtesy": 4685.0,
+"ended": 2896.0,
+"discounts": 1078.0,
+"changed": 5090.0,
+"otherAdj": 5827.0
+},
+{
+"key": "2025-12",
+"year": 2025,
+"month": "Dec",
+"contracts": 166,
+"contractAmount": 94123.0,
+"full": 20,
+"phase1": 39,
+"phase2": 30,
+"limited": 47,
+"other": 30,
+"adjustments": 5259.0,
+"badDebt": 5878.0,
+"writeOff": 4550.0,
+"courtesy": 2934.0,
+"ended": 1423.0,
+"discounts": 5148.0,
+"changed": 5107.0,
+"otherAdj": 1221.0
+},
+{
+"key": "2026-01",
+"year": 2026,
+"month": "Jan",
+"contracts": 91,
+"contractAmount": 49716.0,
+"full": 9,
+"phase1": 20,
+"phase2": 12,
+"limited": 35,
+"other": 15,
+"adjustments": 1571.0,
+"badDebt": 4540.0,
+"writeOff": 5071.0,
+"courtesy": 4213.0,
+"ended": 3804.0,
+"discounts": 4695.0,
+"changed": 4067.0,
+"otherAdj": 4864.0
+},
+{
+"key": "2026-02",
+"year": 2026,
+"month": "Feb",
+"contracts": 142,
+"contractAmount": 50265.0,
+"full": 9,
+"phase1": 14,
+"phase2": 47,
+"limited": 43,
+"other": 29,
+"adjustments": 2421.0,
+"badDebt": 4265.0,
+"writeOff": 5138.0,
+"courtesy": 6152.0,
+"ended": 1145.0,
+"discounts": 2582.0,
+"changed": 3950.0,
+"otherAdj": 2243.0
+},
+{
+"key": "2026-03",
+"year": 2026,
+"month": "Mar",
+"contracts": 111,
+"contractAmount": 30097.0,
+"full": 36,
+"phase1": 7,
+"phase2": 32,
+"limited": 5,
+"other": 31,
+"adjustments": 2934.0,
+"badDebt": 4585.0,
+"writeOff": 659.0,
+"courtesy": 4599.0,
+"ended": 2983.0,
+"discounts": 734.0,
+"changed": 4612.0,
+"otherAdj": 5281.0
+},
+{
+"key": "2026-04",
+"year": 2026,
+"month": "Apr",
+"contracts": 136,
+"contractAmount": 26524.0,
+"full": 16,
+"phase1": 40,
+"phase2": 12,
+"limited": 47,
+"other": 21,
+"adjustments": 2431.0,
+"badDebt": 5154.0,
+"writeOff": 2958.0,
+"courtesy": 5561.0,
+"ended": 4866.0,
+"discounts": 5539.0,
+"changed": 4555.0,
+"otherAdj": 3128.0
+},
+{
+"key": "2026-05",
+"year": 2026,
+"month": "May",
+"contracts": 171,
+"contractAmount": 48805.0,
+"full": 26,
+"phase1": 20,
+"phase2": 38,
+"limited": 45,
+"other": 42,
+"adjustments": 5974.0,
+"badDebt": 4611.0,
+"writeOff": 4314.0,
+"courtesy": 5030.0,
+"ended": 3323.0,
+"discounts": 2358.0,
+"changed": 3454.0,
+"otherAdj": 3429.0
+},
+{
+"key": "2026-06",
+"year": 2026,
+"month": "Jun",
+"contracts": 134,
+"contractAmount": 74910.0,
+"full": 19,
+"phase1": 12,
+"phase2": 39,
+"limited": 36,
+"other": 28,
+"adjustments": 3123.0,
+"badDebt": 3680.0,
+"writeOff": 5462.0,
+"courtesy": 6458.0,
+"ended": 3117.0,
+"discounts": 1514.0,
+"changed": 2153.0,
+"otherAdj": 4419.0
+},
+{
+"key": "2026-07",
+"year": 2026,
+"month": "Jul",
+"contracts": 158,
+"contractAmount": 29233.0,
+"full": 33,
+"phase1": 47,
+"phase2": 21,
+"limited": 32,
+"other": 25,
+"adjustments": 4362.0,
+"badDebt": 617.0,
+"writeOff": 3234.0,
+"courtesy": 6421.0,
+"ended": 4120.0,
+"discounts": 1664.0,
+"changed": 2993.0,
+"otherAdj": 5676.0
+},
+{
+"key": "2026-08",
+"year": 2026,
+"month": "Aug",
+"contracts": 136,
+"contractAmount": 58090.0,
+"full": 20,
+"phase1": 7,
+"phase2": 39,
+"limited": 25,
+"other": 45,
+"adjustments": 2923.0,
+"badDebt": 3057.0,
+"writeOff": 2119.0,
+"courtesy": 5519.0,
+"ended": 2755.0,
+"discounts": 4908.0,
+"changed": 4699.0,
+"otherAdj": 4616.0
+},
+{
+"key": "2026-09",
+"year": 2026,
+"month": "Sep",
+"contracts": 126,
+"contractAmount": 60738.0,
+"full": 36,
+"phase1": 36,
+"phase2": 25,
+"limited": 7,
+"other": 22,
+"adjustments": 3407.0,
+"badDebt": 4484.0,
+"writeOff": 3166.0,
+"courtesy": 5457.0,
+"ended": 3402.0,
+"discounts": 1156.0,
+"changed": 3349.0,
+"otherAdj": 6014.0
+},
+{
+"key": "2026-10",
+"year": 2026,
+"month": "Oct",
+"contracts": 90,
+"contractAmount": 58367.0,
+"full": 46,
+"phase1": 8,
+"phase2": 9,
+"limited": 18,
+"other": 9,
+"adjustments": 3309.0,
+"badDebt": 2989.0,
+"writeOff": 4414.0,
+"courtesy": 4984.0,
+"ended": 623.0,
+"discounts": 4232.0,
+"changed": 2501.0,
+"otherAdj": 2181.0
+},
+{
+"key": "2026-11",
+"year": 2026,
+"month": "Nov",
+"contracts": 161,
+"contractAmount": 66390.0,
+"full": 13,
+"phase1": 41,
+"phase2": 12,
+"limited": 46,
+"other": 49,
+"adjustments": 1719.0,
+"badDebt": 3669.0,
+"writeOff": 5188.0,
+"courtesy": 4295.0,
+"ended": 788.0,
+"discounts": 2556.0,
+"changed": 2684.0,
+"otherAdj": 1859.0
+},
+{
+"key": "2026-12",
+"year": 2026,
+"month": "Dec",
+"contracts": 110,
+"contractAmount": 35273.0,
+"full": 6,
+"phase1": 15,
+"phase2": 30,
+"limited": 34,
+"other": 25,
+"adjustments": 4734.0,
+"badDebt": 5816.0,
+"writeOff": 2220.0,
+"courtesy": 5422.0,
+"ended": 2944.0,
+"discounts": 1104.0,
+"changed": 1509.0,
+"otherAdj": 536.0
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"caseMix": {
+"rows": [
+{
+"asOf": "2025-12-27",
+"status": "Active Phase I Appliance Only",
+"abbr": "A-PhI Ap O",
+"active": 1,
+"group": "Other appliances",
+"patients": 369
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Phase I Appliance Only",
+"abbr": "A-PhI Ap O",
+"active": 1,
+"group": "Other appliances",
+"patients": 267
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Comprehensive Braces",
+"abbr": "A-Comp Bra",
+"active": 1,
+"group": "Braces",
+"patients": 338
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Comprehensive Braces",
+"abbr": "A-Comp Bra",
+"active": 1,
+"group": "Braces",
+"patients": 273
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Comprehensive Inbrace",
+"abbr": "A- Com InB",
+"active": 1,
+"group": "InBrace",
+"patients": 573
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Comprehensive Inbrace",
+"abbr": "A- Com InB",
+"active": 1,
+"group": "InBrace",
+"patients": 384
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Comprehensive Invisalign",
+"abbr": "A-Comp Inv",
+"active": 1,
+"group": "Invisalign",
+"patients": 396
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Comprehensive Invisalign",
+"abbr": "A-Comp Inv",
+"active": 1,
+"group": "Invisalign",
+"patients": 477
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Comprehensive Invisalign and Braces",
+"abbr": "A-Co Inv B",
+"active": 1,
+"group": "Braces with aligners",
+"patients": 203
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Comprehensive Invisalign and Braces",
+"abbr": "A-Co Inv B",
+"active": 1,
+"group": "Braces with aligners",
+"patients": 411
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Comprehensive Next Level Aligners",
+"abbr": "A-Comp NLA",
+"active": 1,
+"group": "Next Level Aligners",
+"patients": 368
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Comprehensive Next Level Aligners",
+"abbr": "A-Comp NLA",
+"active": 1,
+"group": "Next Level Aligners",
+"patients": 475
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Comprehensive Oliv",
+"abbr": "A-Comp Oli",
+"active": 1,
+"group": "Oliv aligners",
+"patients": 591
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Comprehensive Oliv",
+"abbr": "A-Comp Oli",
+"active": 1,
+"group": "Oliv aligners",
+"patients": 533
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Comprehensive Oliv and Braces",
+"abbr": "A-Co Oli B",
+"active": 1,
+"group": "Braces with aligners",
+"patients": 519
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Comprehensive Oliv and Braces",
+"abbr": "A-Co Oli B",
+"active": 1,
+"group": "Braces with aligners",
+"patients": 187
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Comprehensive Smiles Change Lives",
+"abbr": "A-Comp SCL",
+"active": 1,
+"group": "Other appliances",
+"patients": 365
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Comprehensive Smiles Change Lives",
+"abbr": "A-Comp SCL",
+"active": 1,
+"group": "Other appliances",
+"patients": 142
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Comprehensive Surgical",
+"abbr": "A-Comp Sur",
+"active": 1,
+"group": "Other appliances",
+"patients": 564
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Comprehensive Surgical",
+"abbr": "A-Comp Sur",
+"active": 1,
+"group": "Other appliances",
+"patients": 552
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Interceptive",
+"abbr": "A-Intercep",
+"active": 1,
+"group": "Other appliances",
+"patients": 340
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Interceptive",
+"abbr": "A-Intercep",
+"active": 1,
+"group": "Other appliances",
+"patients": 502
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Limited Braces",
+"abbr": "A- Lim Bra",
+"active": 1,
+"group": "Braces",
+"patients": 336
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Limited Braces",
+"abbr": "A- Lim Bra",
+"active": 1,
+"group": "Braces",
+"patients": 535
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Limited Invisalign",
+"abbr": "A-Lim Inv",
+"active": 1,
+"group": "Invisalign",
+"patients": 304
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Limited Invisalign",
+"abbr": "A-Lim Inv",
+"active": 1,
+"group": "Invisalign",
+"patients": 321
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Limited Next Level Aligners",
+"abbr": "A-Lim NLA",
+"active": 1,
+"group": "Next Level Aligners",
+"patients": 538
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Limited Next Level Aligners",
+"abbr": "A-Lim NLA",
+"active": 1,
+"group": "Next Level Aligners",
+"patients": 114
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Limited Oliv",
+"abbr": "A-Lim Oliv",
+"active": 1,
+"group": "Oliv aligners",
+"patients": 162
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Limited Oliv",
+"abbr": "A-Lim Oliv",
+"active": 1,
+"group": "Oliv aligners",
+"patients": 152
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Phase I and Phase II Combined",
+"abbr": "A-Ph I&II",
+"active": 1,
+"group": "Other appliances",
+"patients": 494
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Phase I and Phase II Combined",
+"abbr": "A-Ph I&II",
+"active": 1,
+"group": "Other appliances",
+"patients": 474
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Phase I Braces",
+"abbr": "A- Ph I Br",
+"active": 1,
+"group": "Braces",
+"patients": 390
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Phase I Braces",
+"abbr": "A- Ph I Br",
+"active": 1,
+"group": "Braces",
+"patients": 110
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Phase I Invisalign",
+"abbr": "A-Ph I Inv",
+"active": 1,
+"group": "Invisalign",
+"patients": 470
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Phase I Invisalign",
+"abbr": "A-Ph I Inv",
+"active": 1,
+"group": "Invisalign",
+"patients": 533
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Phase I Next Level Aligners",
+"abbr": "A- Ph I NL",
+"active": 1,
+"group": "Next Level Aligners",
+"patients": 531
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Phase I Next Level Aligners",
+"abbr": "A- Ph I NL",
+"active": 1,
+"group": "Next Level Aligners",
+"patients": 286
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Phase I Oliv",
+"abbr": "A-Ph I Oli",
+"active": 1,
+"group": "Oliv aligners",
+"patients": 125
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Phase I Oliv",
+"abbr": "A-Ph I Oli",
+"active": 1,
+"group": "Oliv aligners",
+"patients": 600
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Phase II Braces",
+"abbr": "A- Ph II B",
+"active": 1,
+"group": "Braces",
+"patients": 117
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Phase II Braces",
+"abbr": "A- Ph II B",
+"active": 1,
+"group": "Braces",
+"patients": 372
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Phase II Inbrace",
+"abbr": "A-PHII InB",
+"active": 1,
+"group": "InBrace",
+"patients": 292
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Phase II Inbrace",
+"abbr": "A-PHII InB",
+"active": 1,
+"group": "InBrace",
+"patients": 114
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Phase II Invisalign",
+"abbr": "A-Ph II In",
+"active": 1,
+"group": "Invisalign",
+"patients": 218
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Phase II Invisalign",
+"abbr": "A-Ph II In",
+"active": 1,
+"group": "Invisalign",
+"patients": 276
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Phase II Next Level Aligners",
+"abbr": "A-Ph II NL",
+"active": 1,
+"group": "Next Level Aligners",
+"patients": 585
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Phase II Next Level Aligners",
+"abbr": "A-Ph II NL",
+"active": 1,
+"group": "Next Level Aligners",
+"patients": 208
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Phase II Oliv",
+"abbr": "A-Ph II Ol",
+"active": 1,
+"group": "Oliv aligners",
+"patients": 174
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Phase II Oliv",
+"abbr": "A-Ph II Ol",
+"active": 1,
+"group": "Oliv aligners",
+"patients": 159
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Retreat Braces",
+"abbr": "A-Ret Bra",
+"active": 1,
+"group": "Braces",
+"patients": 577
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Retreat Braces",
+"abbr": "A-Ret Bra",
+"active": 1,
+"group": "Braces",
+"patients": 509
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Retreat Invisalign",
+"abbr": "A- ReTx In",
+"active": 1,
+"group": "Invisalign",
+"patients": 416
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Retreat Invisalign",
+"abbr": "A- ReTx In",
+"active": 1,
+"group": "Invisalign",
+"patients": 482
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Retreat Next Level Aligners",
+"abbr": "A- ReTx NL",
+"active": 1,
+"group": "Next Level Aligners",
+"patients": 503
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Retreat Next Level Aligners",
+"abbr": "A- ReTx NL",
+"active": 1,
+"group": "Next Level Aligners",
+"patients": 367
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Retreat Oliv",
+"abbr": "A- ReTx Ol",
+"active": 1,
+"group": "Oliv aligners",
+"patients": 311
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Retreat Oliv",
+"abbr": "A- ReTx Ol",
+"active": 1,
+"group": "Oliv aligners",
+"patients": 175
+},
+{
+"asOf": "2025-12-27",
+"status": "Do Not Contact",
+"abbr": "Do Not Con",
+"active": 0,
+"group": "Not active",
+"patients": 103
+},
+{
+"asOf": "2026-12-27",
+"status": "Do Not Contact",
+"abbr": "Do Not Con",
+"active": 0,
+"group": "Not active",
+"patients": 521
+},
+{
+"asOf": "2025-12-27",
+"status": "Growth Guidance",
+"abbr": "Growth Gui",
+"active": 0,
+"group": "Growth guidance",
+"patients": 423
+},
+{
+"asOf": "2026-12-27",
+"status": "Growth Guidance",
+"abbr": "Growth Gui",
+"active": 0,
+"group": "Growth guidance",
+"patients": 345
+},
+{
+"asOf": "2025-12-27",
+"status": "Inactive",
+"abbr": "Inactive",
+"active": 0,
+"group": "Not active",
+"patients": 384
+},
+{
+"asOf": "2026-12-27",
+"status": "Inactive",
+"abbr": "Inactive",
+"active": 0,
+"group": "Not active",
+"patients": 538
+},
+{
+"asOf": "2025-12-27",
+"status": "Inactive Financial",
+"abbr": "Inact Fina",
+"active": 0,
+"group": "Not active",
+"patients": 250
+},
+{
+"asOf": "2026-12-27",
+"status": "Inactive Financial",
+"abbr": "Inact Fina",
+"active": 0,
+"group": "Not active",
+"patients": 446
+},
+{
+"asOf": "2025-12-27",
+"status": "Inactive Smile Assurance",
+"abbr": "Inactiv SA",
+"active": 0,
+"group": "Not active",
+"patients": 201
+},
+{
+"asOf": "2026-12-27",
+"status": "Inactive Smile Assurance",
+"abbr": "Inactiv SA",
+"active": 0,
+"group": "Not active",
+"patients": 273
+},
+{
+"asOf": "2025-12-27",
+"status": "Mouth Guard",
+"abbr": "Mouth Grd",
+"active": 0,
+"group": "Not active",
+"patients": 164
+},
+{
+"asOf": "2026-12-27",
+"status": "Mouth Guard",
+"abbr": "Mouth Grd",
+"active": 0,
+"group": "Not active",
+"patients": 587
+},
+{
+"asOf": "2025-12-27",
+"status": "New Lead",
+"abbr": "New Lead",
+"active": 0,
+"group": "Not active",
+"patients": 426
+},
+{
+"asOf": "2026-12-27",
+"status": "New Lead",
+"abbr": "New Lead",
+"active": 0,
+"group": "Not active",
+"patients": 440
+},
+{
+"asOf": "2025-12-27",
+"status": "New Patient Added",
+"abbr": "NPA",
+"active": 0,
+"group": "Not active",
+"patients": 564
+},
+{
+"asOf": "2026-12-27",
+"status": "New Patient Added",
+"abbr": "NPA",
+"active": 0,
+"group": "Not active",
+"patients": 336
+},
+{
+"asOf": "2025-12-27",
+"status": "NP missed",
+"abbr": "NPM",
+"active": 0,
+"group": "Not active",
+"patients": 213
+},
+{
+"asOf": "2026-12-27",
+"status": "NP missed",
+"abbr": "NPM",
+"active": 0,
+"group": "Not active",
+"patients": 525
+},
+{
+"asOf": "2025-12-27",
+"status": "NPA TC follow",
+"abbr": "TC Follow",
+"active": 0,
+"group": "Not active",
+"patients": 222
+},
+{
+"asOf": "2026-12-27",
+"status": "NPA TC follow",
+"abbr": "TC Follow",
+"active": 0,
+"group": "Not active",
+"patients": 347
+},
+{
+"asOf": "2025-12-27",
+"status": "Phase II Pending",
+"abbr": "PH II Pend",
+"active": 0,
+"group": "Not active",
+"patients": 155
+},
+{
+"asOf": "2026-12-27",
+"status": "Phase II Pending",
+"abbr": "PH II Pend",
+"active": 0,
+"group": "Not active",
+"patients": 130
+},
+{
+"asOf": "2025-12-27",
+"status": "Pt was seen for retainer only",
+"abbr": "RET ONLY",
+"active": 0,
+"group": "Not active",
+"patients": 368
+},
+{
+"asOf": "2026-12-27",
+"status": "Pt was seen for retainer only",
+"abbr": "RET ONLY",
+"active": 0,
+"group": "Not active",
+"patients": 166
+},
+{
+"asOf": "2025-12-27",
+"status": "Retention",
+"abbr": "Retention",
+"active": 0,
+"group": "Not active",
+"patients": 417
+},
+{
+"asOf": "2026-12-27",
+"status": "Retention",
+"abbr": "Retention",
+"active": 0,
+"group": "Not active",
+"patients": 392
+},
+{
+"asOf": "2025-12-27",
+"status": "Retention Smile Assurance",
+"abbr": "Ret SA",
+"active": 0,
+"group": "Not active",
+"patients": 323
+},
+{
+"asOf": "2026-12-27",
+"status": "Retention Smile Assurance",
+"abbr": "Ret SA",
+"active": 0,
+"group": "Not active",
+"patients": 288
+},
+{
+"asOf": "2025-12-27",
+"status": "Specialist/DDS",
+"abbr": "Specialis",
+"active": 0,
+"group": "Not active",
+"patients": 400
+},
+{
+"asOf": "2026-12-27",
+"status": "Specialist/DDS",
+"abbr": "Specialis",
+"active": 0,
+"group": "Not active",
+"patients": 243
+},
+{
+"asOf": "2025-12-27",
+"status": "Start Needed",
+"abbr": "Start need",
+"active": 0,
+"group": "Start needed",
+"patients": 253
+},
+{
+"asOf": "2026-12-27",
+"status": "Start Needed",
+"abbr": "Start need",
+"active": 0,
+"group": "Start needed",
+"patients": 595
+},
+{
+"asOf": "2025-12-27",
+"status": "Start Needed Castaway - Braces",
+"abbr": "Castway Br",
+"active": 0,
+"group": "Not active",
+"patients": 306
+},
+{
+"asOf": "2026-12-27",
+"status": "Start Needed Castaway - Braces",
+"abbr": "Castway Br",
+"active": 0,
+"group": "Not active",
+"patients": 378
+},
+{
+"asOf": "2025-12-27",
+"status": "Start Needed Castaway - Invisalign",
+"abbr": "Castway In",
+"active": 0,
+"group": "Not active",
+"patients": 209
+},
+{
+"asOf": "2026-12-27",
+"status": "Start Needed Castaway - Invisalign",
+"abbr": "Castway In",
+"active": 0,
+"group": "Not active",
+"patients": 514
+},
+{
+"asOf": "2025-12-27",
+"status": "Start Needed Castaway - Next Level Aligners",
+"abbr": "Castawa NL",
+"active": 0,
+"group": "Not active",
+"patients": 513
+},
+{
+"asOf": "2026-12-27",
+"status": "Start Needed Castaway - Next Level Aligners",
+"abbr": "Castawa NL",
+"active": 0,
+"group": "Not active",
+"patients": 400
+},
+{
+"asOf": "2025-12-27",
+"status": "Start Needed Castaway - Oliv",
+"abbr": "Castway Ol",
+"active": 0,
+"group": "Not active",
+"patients": 384
+},
+{
+"asOf": "2026-12-27",
+"status": "Start Needed Castaway - Oliv",
+"abbr": "Castway Ol",
+"active": 0,
+"group": "Not active",
+"patients": 364
+},
+{
+"asOf": "2025-12-27",
+"status": "Start Scheduled",
+"abbr": "Start Sche",
+"active": 0,
+"group": "Start scheduled",
+"patients": 210
+},
+{
+"asOf": "2026-12-27",
+"status": "Start Scheduled",
+"abbr": "Start Sche",
+"active": 0,
+"group": "Start scheduled",
+"patients": 598
+},
+{
+"asOf": "2025-12-27",
+"status": "Active Comprehensive Braces and Next Level Aligners",
+"abbr": "A-Co B/NLA",
+"active": 1,
+"group": "Braces with aligners",
+"patients": 253
+},
+{
+"asOf": "2026-12-27",
+"status": "Active Comprehensive Braces and Next Level Aligners",
+"abbr": "A-Co B/NLA",
+"active": 1,
+"group": "Braces with aligners",
+"patients": 163
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"counts": {
+"rows": [
+{
+"asOf": "2026-12-27",
+"activeNoAppointment": 30,
+"observationNoAppointment": 25,
+"pastTreatmentTime": 30,
+"pastOver6Months": 12,
+"pastOver12Months": 34,
+"pastOver24Months": 10,
+"sameDayStarts": 5,
+"sameDayMonths": 12,
+"sameDayYear": 2026,
+"medianDaysExamToStart": 6
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"exams": {
+"rows": [
+{
+"year": 2026,
+"month": "Jan",
+"label": "Jan 26",
+"exams": 22,
+"started": 22,
+"sameDay": 34,
+"feeTotal": 82940.0,
+"feeCount": 22,
+"daysToStartTotal": 35,
+"daysToStartCount": 28
+},
+{
+"year": 2026,
+"month": "Feb",
+"label": "Feb 26",
+"exams": 33,
+"started": 9,
+"sameDay": 17,
+"feeTotal": 35901.0,
+"feeCount": 9,
+"daysToStartTotal": 40,
+"daysToStartCount": 7
+},
+{
+"year": 2026,
+"month": "Mar",
+"label": "Mar 26",
+"exams": 48,
+"started": 36,
+"sameDay": 6,
+"feeTotal": 44952.0,
+"feeCount": 36,
+"daysToStartTotal": 22,
+"daysToStartCount": 17
+},
+{
+"year": 2026,
+"month": "Apr",
+"label": "Apr 26",
+"exams": 30,
+"started": 28,
+"sameDay": 15,
+"feeTotal": 64502.0,
+"feeCount": 28,
+"daysToStartTotal": 42,
+"daysToStartCount": 42
+},
+{
+"year": 2026,
+"month": "May",
+"label": "May 26",
+"exams": 42,
+"started": 28,
+"sameDay": 13,
+"feeTotal": 71758.0,
+"feeCount": 28,
+"daysToStartTotal": 35,
+"daysToStartCount": 12
+},
+{
+"year": 2026,
+"month": "Jun",
+"label": "Jun 26",
+"exams": 30,
+"started": 30,
+"sameDay": 41,
+"feeTotal": 57703.0,
+"feeCount": 30,
+"daysToStartTotal": 39,
+"daysToStartCount": 25
+},
+{
+"year": 2026,
+"month": "Jul",
+"label": "Jul 26",
+"exams": 38,
+"started": 26,
+"sameDay": 27,
+"feeTotal": 75416.0,
+"feeCount": 26,
+"daysToStartTotal": 48,
+"daysToStartCount": 8
+},
+{
+"year": 2026,
+"month": "Aug",
+"label": "Aug 26",
+"exams": 18,
+"started": 18,
+"sameDay": 19,
+"feeTotal": 56156.0,
+"feeCount": 18,
+"daysToStartTotal": 29,
+"daysToStartCount": 34
+},
+{
+"year": 2026,
+"month": "Sep",
+"label": "Sep 26",
+"exams": 40,
+"started": 7,
+"sameDay": 20,
+"feeTotal": 61551.0,
+"feeCount": 7,
+"daysToStartTotal": 44,
+"daysToStartCount": 43
+},
+{
+"year": 2026,
+"month": "Oct",
+"label": "Oct 26",
+"exams": 35,
+"started": 13,
+"sameDay": 33,
+"feeTotal": 72445.0,
+"feeCount": 13,
+"daysToStartTotal": 30,
+"daysToStartCount": 17
+},
+{
+"year": 2026,
+"month": "Nov",
+"label": "Nov 26",
+"exams": 39,
+"started": 39,
+"sameDay": 37,
+"feeTotal": 71596.0,
+"feeCount": 39,
+"daysToStartTotal": 39,
+"daysToStartCount": 24
+},
+{
+"year": 2026,
+"month": "Dec",
+"label": "Dec 26",
+"exams": 10,
+"started": 8,
+"sameDay": 25,
+"feeTotal": 35250.0,
+"feeCount": 8,
+"daysToStartTotal": 36,
+"daysToStartCount": 10
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"outcomes": {
+"rows": [
+{
+"outcome": "Started",
+"count": 11
+},
+{
+"outcome": "Still deciding or scheduled",
+"count": 34
+},
+{
+"outcome": "Sent to a specialist first",
+"count": 22
+},
+{
+"outcome": "Not moving forward",
+"count": 29
+},
+{
+"outcome": "Growth guidance (too early)",
+"count": 33
+},
+{
+"outcome": "Other",
+"count": 9
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"caseStarts": {
+"rows": [
+{
+"appliance": "Braces",
+"starts": 49,
+"feeTotal": 59244.0,
+"feeCount": 16
+},
+{
+"appliance": "Next Level Aligners",
+"starts": 43,
+"feeTotal": 95253.0,
+"feeCount": 9
+},
+{
+"appliance": "Oliv aligners",
+"starts": 42,
+"feeTotal": 24866.0,
+"feeCount": 16
+},
+{
+"appliance": "No longer in treatment",
+"starts": 47,
+"feeTotal": 47595.0,
+"feeCount": 33
+},
+{
+"appliance": "Invisalign",
+"starts": 22,
+"feeTotal": 65004.0,
+"feeCount": 39
+},
+{
+"appliance": "InBrace",
+"starts": 19,
+"feeTotal": 89644.0,
+"feeCount": 35
+},
+{
+"appliance": "Braces with aligners",
+"starts": 38,
+"feeTotal": 62368.0,
+"feeCount": 8
+},
+{
+"appliance": "Other appliances",
+"starts": 35,
+"feeTotal": 70179.0,
+"feeCount": 26
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"referrals": {
+"rows": [
+{
+"source": "Patients and families, by name",
+"kind": "Patients and families",
+"starts": 47,
+"last6": 37
+},
+{
+"source": "Google",
+"kind": "Online and other",
+"starts": 10,
+"last6": 6
+},
+{
+"source": "Dr. Example 3",
+"kind": "Dentists and doctors",
+"starts": 47,
+"last6": 7
+},
+{
+"source": "Dr. Example 4",
+"kind": "Dentists and doctors",
+"starts": 8,
+"last6": 38
+},
+{
+"source": "Dr. Example 5",
+"kind": "Dentists and doctors",
+"starts": 28,
+"last6": 19
+},
+{
+"source": "No source recorded",
+"kind": "No source recorded",
+"starts": 12,
+"last6": null
+},
+{
+"source": "Dr. Example 7",
+"kind": "Dentists and doctors",
+"starts": 14,
+"last6": 8
+},
+{
+"source": "Dr. Example 8",
+"kind": "Dentists and doctors",
+"starts": 21,
+"last6": 25
+},
+{
+"source": "Dr. Example 9",
+"kind": "Dentists and doctors",
+"starts": 8,
+"last6": 11
+},
+{
+"source": "Dr. Example 10",
+"kind": "Dentists and doctors",
+"starts": 18,
+"last6": 47
+},
+{
+"source": "Dr. Example 11",
+"kind": "Dentists and doctors",
+"starts": 26,
+"last6": 31
+},
+{
+"source": "Friend/Patient",
+"kind": "Online and other",
+"starts": 36,
+"last6": 46
+},
+{
+"source": "Dr. Example 13",
+"kind": "Dentists and doctors",
+"starts": 27,
+"last6": 22
+},
+{
+"source": "Dr. Example 14",
+"kind": "Dentists and doctors",
+"starts": 9,
+"last6": 7
+},
+{
+"source": "Dr. Example 15",
+"kind": "Dentists and doctors",
+"starts": 20,
+"last6": 11
+},
+{
+"source": "Dr. Example 16",
+"kind": "Dentists and doctors",
+"starts": 14,
+"last6": 33
+},
+{
+"source": "Dr. Example 17",
+"kind": "Dentists and doctors",
+"starts": 33,
+"last6": 15
+},
+{
+"source": "Dr. Example 18",
+"kind": "Dentists and doctors",
+"starts": 35,
+"last6": 15
+},
+{
+"source": "Dr. Example 19",
+"kind": "Dentists and doctors",
+"starts": 48,
+"last6": 33
+},
+{
+"source": "Word of mouth",
+"kind": "Online and other",
+"starts": 33,
+"last6": 35
+},
+{
+"source": "Dr. Example 21",
+"kind": "Dentists and doctors",
+"starts": 13,
+"last6": 9
+},
+{
+"source": "Dr. Example 22",
+"kind": "Dentists and doctors",
+"starts": 27,
+"last6": 26
+},
+{
+"source": "Dr. Example 23",
+"kind": "Dentists and doctors",
+"starts": 48,
+"last6": 27
+},
+{
+"source": "Dr. Example 24",
+"kind": "Dentists and doctors",
+"starts": 37,
+"last6": 29
+},
+{
+"source": "Dr. Example 25",
+"kind": "Dentists and doctors",
+"starts": 41,
+"last6": 7
+},
+{
+"source": "Dr. Example 26",
+"kind": "Dentists and doctors",
+"starts": 49,
+"last6": 35
+},
+{
+"source": "Insurance",
+"kind": "Online and other",
+"starts": 50,
+"last6": 8
+},
+{
+"source": "Dr. Example 28",
+"kind": "Dentists and doctors",
+"starts": 35,
+"last6": 28
+},
+{
+"source": "Dr. Example 29",
+"kind": "Dentists and doctors",
+"starts": 9,
+"last6": 20
+},
+{
+"source": "Dr. Example 30",
+"kind": "Dentists and doctors",
+"starts": 25,
+"last6": 15
+},
+{
+"source": "Dr. Example 31",
+"kind": "Dentists and doctors",
+"starts": 21,
+"last6": 15
+},
+{
+"source": "Dr. Example 32",
+"kind": "Dentists and doctors",
+"starts": 50,
+"last6": 17
+},
+{
+"source": "ChatGPT",
+"kind": "Online and other",
+"starts": 43,
+"last6": 12
+},
+{
+"source": "Dr. Example 34",
+"kind": "Dentists and doctors",
+"starts": 42,
+"last6": 13
+},
+{
+"source": "Dr. Example 35",
+"kind": "Dentists and doctors",
+"starts": 43,
+"last6": 18
+},
+{
+"source": "Dr. Example 36",
+"kind": "Dentists and doctors",
+"starts": 8,
+"last6": 43
+},
+{
+"source": "Dr. Example 37",
+"kind": "Dentists and doctors",
+"starts": 19,
+"last6": 22
+},
+{
+"source": "Invisalign Website",
+"kind": "Online and other",
+"starts": 20,
+"last6": 29
+},
+{
+"source": "Dr. Example 39",
+"kind": "Dentists and doctors",
+"starts": 42,
+"last6": 38
+},
+{
+"source": "Dr. Example 40",
+"kind": "Dentists and doctors",
+"starts": 18,
+"last6": 46
+},
+{
+"source": "Dr. Example 41",
+"kind": "Dentists and doctors",
+"starts": 23,
+"last6": 11
+},
+{
+"source": "Dr. Example 42",
+"kind": "Dentists and doctors",
+"starts": 42,
+"last6": 47
+},
+{
+"source": "Dr. Example 43",
+"kind": "Dentists and doctors",
+"starts": 18,
+"last6": 46
+},
+{
+"source": "Walk in",
+"kind": "Online and other",
+"starts": 24,
+"last6": 26
+},
+{
+"source": "Dr. Example 45",
+"kind": "Dentists and doctors",
+"starts": 23,
+"last6": 49
+},
+{
+"source": "Dr. Example 46",
+"kind": "Dentists and doctors",
+"starts": 27,
+"last6": 6
+},
+{
+"source": "Instagram",
+"kind": "Online and other",
+"starts": 9,
+"last6": 7
+},
+{
+"source": "Dr. Example 48",
+"kind": "Dentists and doctors",
+"starts": 45,
+"last6": 17
+},
+{
+"source": "Dr. Example 49",
+"kind": "Dentists and doctors",
+"starts": 39,
+"last6": 50
+},
+{
+"source": "Dr. Example 50",
+"kind": "Dentists and doctors",
+"starts": 36,
+"last6": 40
+},
+{
+"source": "Dr. Example 51",
+"kind": "Dentists and doctors",
+"starts": 18,
+"last6": 10
+},
+{
+"source": "Dr. Example 52",
+"kind": "Dentists and doctors",
+"starts": 16,
+"last6": 10
+},
+{
+"source": "Dr. Example 53",
+"kind": "Dentists and doctors",
+"starts": 20,
+"last6": 47
+},
+{
+"source": "Dr. Example 54",
+"kind": "Dentists and doctors",
+"starts": 25,
+"last6": 42
+},
+{
+"source": "Dr. Example 55",
+"kind": "Dentists and doctors",
+"starts": 19,
+"last6": 45
+},
+{
+"source": "Other source",
+"kind": "Online and other",
+"starts": 12,
+"last6": 7
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"missed": {
+"rows": [
+{
+"label": "Jan 25",
+"year": 2025,
+"month": "Jan",
+"missed": 49,
+"partial": 0
+},
+{
+"label": "Feb 25",
+"year": 2025,
+"month": "Feb",
+"missed": 18,
+"partial": 0
+},
+{
+"label": "Mar 25",
+"year": 2025,
+"month": "Mar",
+"missed": 7,
+"partial": 0
+},
+{
+"label": "Apr 25",
+"year": 2025,
+"month": "Apr",
+"missed": 42,
+"partial": 0
+},
+{
+"label": "May 25",
+"year": 2025,
+"month": "May",
+"missed": 45,
+"partial": 0
+},
+{
+"label": "Jun 25",
+"year": 2025,
+"month": "Jun",
+"missed": 50,
+"partial": 0
+},
+{
+"label": "Jul 25",
+"year": 2025,
+"month": "Jul",
+"missed": 49,
+"partial": 0
+},
+{
+"label": "Aug 25",
+"year": 2025,
+"month": "Aug",
+"missed": 39,
+"partial": 0
+},
+{
+"label": "Sep 25",
+"year": 2025,
+"month": "Sep",
+"missed": 48,
+"partial": 0
+},
+{
+"label": "Oct 25",
+"year": 2025,
+"month": "Oct",
+"missed": 31,
+"partial": 0
+},
+{
+"label": "Nov 25",
+"year": 2025,
+"month": "Nov",
+"missed": 39,
+"partial": 0
+},
+{
+"label": "Dec 25",
+"year": 2025,
+"month": "Dec",
+"missed": 27,
+"partial": 0
+},
+{
+"label": "Jan 26",
+"year": 2026,
+"month": "Jan",
+"missed": 39,
+"partial": 0
+},
+{
+"label": "Feb 26",
+"year": 2026,
+"month": "Feb",
+"missed": 38,
+"partial": 0
+},
+{
+"label": "Mar 26",
+"year": 2026,
+"month": "Mar",
+"missed": 10,
+"partial": 0
+},
+{
+"label": "Apr 26",
+"year": 2026,
+"month": "Apr",
+"missed": 11,
+"partial": 0
+},
+{
+"label": "May 26",
+"year": 2026,
+"month": "May",
+"missed": 28,
+"partial": 0
+},
+{
+"label": "Jun 26",
+"year": 2026,
+"month": "Jun",
+"missed": 8,
+"partial": 0
+},
+{
+"label": "Jul 26",
+"year": 2026,
+"month": "Jul",
+"missed": 19,
+"partial": 0
+},
+{
+"label": "Aug 26",
+"year": 2026,
+"month": "Aug",
+"missed": 50,
+"partial": 0
+},
+{
+"label": "Sep 26",
+"year": 2026,
+"month": "Sep",
+"missed": 27,
+"partial": 0
+},
+{
+"label": "Oct 26",
+"year": 2026,
+"month": "Oct",
+"missed": 43,
+"partial": 0
+},
+{
+"label": "Nov 26",
+"year": 2026,
+"month": "Nov",
+"missed": 38,
+"partial": 0
+},
+{
+"label": "Dec 26",
+"year": 2026,
+"month": "Dec",
+"missed": 38,
+"partial": 1
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"visitYears": {
+"rows": [
+{
+"year": 2023,
+"label": "2023",
+"month": "2023",
+"kept": 115,
+"comfort": 11,
+"missed": null
+},
+{
+"year": 2024,
+"label": "2024",
+"month": "2024",
+"kept": 150,
+"comfort": 42,
+"missed": null
+},
+{
+"year": 2025,
+"label": "2025",
+"month": "2025",
+"kept": 153,
+"comfort": 43,
+"missed": 44
+},
+{
+"year": 2026,
+"label": "2026",
+"month": "2026",
+"kept": 153,
+"comfort": 14,
+"missed": 6
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"visitTypes": {
+"rows": [
+{
+"year": 2023,
+"category": "Exams and records",
+"visits": 358
+},
+{
+"year": 2023,
+"category": "Bonding",
+"visits": 109
+},
+{
+"year": 2023,
+"category": "Aligners",
+"visits": 463
+},
+{
+"year": 2023,
+"category": "Appliances and retainers",
+"visits": 572
+},
+{
+"year": 2023,
+"category": "Retention and checks",
+"visits": 414
+},
+{
+"year": 2023,
+"category": "Wire adjustments",
+"visits": 519
+},
+{
+"year": 2023,
+"category": "Debonds",
+"visits": 255
+},
+{
+"year": 2023,
+"category": "Comfort visits and repairs",
+"visits": 491
+},
+{
+"year": 2023,
+"category": "Other",
+"visits": 238
+},
+{
+"year": 2024,
+"category": "Exams and records",
+"visits": 132
+},
+{
+"year": 2024,
+"category": "Bonding",
+"visits": 441
+},
+{
+"year": 2024,
+"category": "Aligners",
+"visits": 512
+},
+{
+"year": 2024,
+"category": "Appliances and retainers",
+"visits": 326
+},
+{
+"year": 2024,
+"category": "Retention and checks",
+"visits": 384
+},
+{
+"year": 2024,
+"category": "Wire adjustments",
+"visits": 205
+},
+{
+"year": 2024,
+"category": "Debonds",
+"visits": 411
+},
+{
+"year": 2024,
+"category": "Comfort visits and repairs",
+"visits": 103
+},
+{
+"year": 2024,
+"category": "Other",
+"visits": 475
+},
+{
+"year": 2025,
+"category": "Exams and records",
+"visits": 478
+},
+{
+"year": 2025,
+"category": "Bonding",
+"visits": 400
+},
+{
+"year": 2025,
+"category": "Aligners",
+"visits": 539
+},
+{
+"year": 2025,
+"category": "Appliances and retainers",
+"visits": 166
+},
+{
+"year": 2025,
+"category": "Retention and checks",
+"visits": 517
+},
+{
+"year": 2025,
+"category": "Wire adjustments",
+"visits": 351
+},
+{
+"year": 2025,
+"category": "Debonds",
+"visits": 158
+},
+{
+"year": 2025,
+"category": "Comfort visits and repairs",
+"visits": 466
+},
+{
+"year": 2025,
+"category": "Other",
+"visits": 118
+},
+{
+"year": 2026,
+"category": "Exams and records",
+"visits": 267
+},
+{
+"year": 2026,
+"category": "Bonding",
+"visits": 522
+},
+{
+"year": 2026,
+"category": "Aligners",
+"visits": 333
+},
+{
+"year": 2026,
+"category": "Appliances and retainers",
+"visits": 506
+},
+{
+"year": 2026,
+"category": "Retention and checks",
+"visits": 237
+},
+{
+"year": 2026,
+"category": "Wire adjustments",
+"visits": 551
+},
+{
+"year": 2026,
+"category": "Debonds",
+"visits": 380
+},
+{
+"year": 2026,
+"category": "Comfort visits and repairs",
+"visits": 336
+},
+{
+"year": 2026,
+"category": "Other",
+"visits": 484
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"startsCheck": {
+"rows": [
+{
+"year": 2026,
+"edgeCount": 28,
+"movesIntoActive": 11,
+"fromStartScheduled": 7,
+"patientsFromStartScheduled": 43,
+"fromRetention": 33,
+"fromOther": 45,
+"switches": 18,
+"referralPatients": 49
+}
+],
+"meta": [
+{
+"label": "Input",
+"value": "Made-up numbers for the tests."
+}
+]
+},
+"ar": {
+"raw": {
+"reportDate": "2026-12-14",
+"totals": {
+"pastDue": {
+"accounts": 120,
+"total": 41000.5,
+"b0": 9000,
+"b31": 8000,
+"b61": 7000,
+"b91": 17000.5,
+"patient": {
+"accounts": 70,
+"total": 23000.25,
+"b91": 9000
+},
+"insurance": {
+"accounts": 50,
+"total": 18000.25,
+"b91": 8000.5
+}
+},
+"over90": {
+"accounts": 31,
+"total": 17000.5
+},
+"credits": {
+"accounts": 22,
+"total": 5200,
+"prepayments": 1000,
+"toWork": 4200,
+"toWorkAccounts": 19
+}
+},
+"goals": {
+"patientDelinquency": {
+"accounts": 20,
+"of": 400,
+"ratePct": 5.0,
+"goalPct": 4
+},
+"insuranceDelinquency": {
+"accounts": 30,
+"of": 200,
+"ratePct": 15.0,
+"goalPct": 4
+}
+}
+}
+},
+"qb": {
+"raw": {
+"columns": [
+{
+"key": "label",
+"type": "String"
+},
+{
+"key": "Jan 2026",
+"type": "Money"
+},
+{
+"key": "Feb 2026",
+"type": "Money"
+},
+{
+"key": "Mar 2026",
+"type": "Money"
+},
+{
+"key": "Apr 2026",
+"type": "Money"
+},
+{
+"key": "May 2026",
+"type": "Money"
+},
+{
+"key": "Jun 2026",
+"type": "Money"
+},
+{
+"key": "Jul 2026",
+"type": "Money"
+},
+{
+"key": "Aug 2026",
+"type": "Money"
+},
+{
+"key": "Sep 2026",
+"type": "Money"
+},
+{
+"key": "Oct 2026",
+"type": "Money"
+},
+{
+"key": "Nov 2026",
+"type": "Money"
+},
+{
+"key": "Dec 1-27, 2026",
+"type": "Money"
+},
+{
+"key": "Total",
+"type": "Money"
+}
+],
+"rows": [
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Staff Compensation",
+"path": [
+"Expenses",
+"Staff Compensation"
+],
+"values": {
+"Jan 2026": 12623.0,
+"Feb 2026": 12050.0,
+"Mar 2026": 10439.0,
+"Apr 2026": 9229.0,
+"May 2026": 10771.0,
+"Jun 2026": 11849.0,
+"Jul 2026": 12678.0,
+"Aug 2026": 11025.0,
+"Sep 2026": 9721.0,
+"Oct 2026": 10416.0,
+"Nov 2026": 11691.0,
+"Dec 1-27, 2026": 9254.0,
+"Total": 131746.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Staff Benefits",
+"path": [
+"Expenses",
+"Staff Benefits"
+],
+"values": {
+"Jan 2026": 2069.0,
+"Feb 2026": 1566.0,
+"Mar 2026": 1972.0,
+"Apr 2026": 1197.0,
+"May 2026": 1958.0,
+"Jun 2026": 1066.0,
+"Jul 2026": 1911.0,
+"Aug 2026": 1370.0,
+"Sep 2026": 2353.0,
+"Oct 2026": 2401.0,
+"Nov 2026": 2007.0,
+"Dec 1-27, 2026": 2156.0,
+"Total": 22026.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Clinical Supplies",
+"path": [
+"Expenses",
+"Clinical Supplies"
+],
+"values": {
+"Jan 2026": 4768.0,
+"Feb 2026": 4826.0,
+"Mar 2026": 6741.0,
+"Apr 2026": 4808.0,
+"May 2026": 4747.0,
+"Jun 2026": 6365.0,
+"Jul 2026": 5263.0,
+"Aug 2026": 5557.0,
+"Sep 2026": 6590.0,
+"Oct 2026": 4514.0,
+"Nov 2026": 4852.0,
+"Dec 1-27, 2026": 6899.0,
+"Total": 65930.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Lab Fees",
+"path": [
+"Expenses",
+"Lab Fees"
+],
+"values": {
+"Jan 2026": 1929.0,
+"Feb 2026": 1440.0,
+"Mar 2026": 2507.0,
+"Apr 2026": 2408.0,
+"May 2026": 2357.0,
+"Jun 2026": 1886.0,
+"Jul 2026": 2320.0,
+"Aug 2026": 1241.0,
+"Sep 2026": 1818.0,
+"Oct 2026": 1494.0,
+"Nov 2026": 1259.0,
+"Dec 1-27, 2026": 2876.0,
+"Total": 23535.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Facility",
+"path": [
+"Expenses",
+"Facility"
+],
+"values": {
+"Jan 2026": 4496.0,
+"Feb 2026": 4750.0,
+"Mar 2026": 4037.0,
+"Apr 2026": 4908.0,
+"May 2026": 4143.0,
+"Jun 2026": 4545.0,
+"Jul 2026": 4096.0,
+"Aug 2026": 4972.0,
+"Sep 2026": 4452.0,
+"Oct 2026": 4279.0,
+"Nov 2026": 4410.0,
+"Dec 1-27, 2026": 4756.0,
+"Total": 53844.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Marketing",
+"path": [
+"Expenses",
+"Marketing"
+],
+"values": {
+"Jan 2026": 1392.0,
+"Feb 2026": 2295.0,
+"Mar 2026": 1422.0,
+"Apr 2026": 1082.0,
+"May 2026": 1558.0,
+"Jun 2026": 1921.0,
+"Jul 2026": 1469.0,
+"Aug 2026": 1489.0,
+"Sep 2026": 1040.0,
+"Oct 2026": 1709.0,
+"Nov 2026": 2442.0,
+"Dec 1-27, 2026": 1246.0,
+"Total": 19065.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Office and Admin",
+"path": [
+"Expenses",
+"Office and Admin"
+],
+"values": {
+"Jan 2026": 931.0,
+"Feb 2026": 1155.0,
+"Mar 2026": 1365.0,
+"Apr 2026": 1603.0,
+"May 2026": 1732.0,
+"Jun 2026": 983.0,
+"Jul 2026": 1031.0,
+"Aug 2026": 1607.0,
+"Sep 2026": 2133.0,
+"Oct 2026": 2141.0,
+"Nov 2026": 2111.0,
+"Dec 1-27, 2026": 2135.0,
+"Total": 18927.0
+}
+},
+{
+"kind": "Data",
+"level": 2,
+"group": "Expenses",
+"label": "Payroll Clearing",
+"path": [
+"Expenses",
+"Payroll Clearing"
+],
+"values": {
+"Jan 2026": 578.0,
+"Feb 2026": 129.0,
+"Mar 2026": 830.0,
+"Apr 2026": 186.0,
+"May 2026": 460.0,
+"Jun 2026": 5.0,
+"Jul 2026": 10.0,
+"Aug 2026": 524.0,
+"Sep 2026": 631.0,
+"Oct 2026": 231.0,
+"Nov 2026": 473.0,
+"Dec 1-27, 2026": 645.0,
+"Total": 4702.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "OtherExpenses",
+"label": "Total Doctor Expenses",
+"path": [
+"Other Expenses",
+"Doctor Expenses"
+],
+"values": {
+"Jan 2026": 8532.0,
+"Feb 2026": 7802.0,
+"Mar 2026": 8331.0,
+"Apr 2026": 5240.0,
+"May 2026": 6276.0,
+"Jun 2026": 5477.0,
+"Jul 2026": 8189.0,
+"Aug 2026": 5051.0,
+"Sep 2026": 5444.0,
+"Oct 2026": 8476.0,
+"Nov 2026": 5607.0,
+"Dec 1-27, 2026": 6242.0,
+"Total": 80667.0
+}
+},
+{
+"kind": "Data",
+"level": 2,
+"group": "OtherExpenses",
+"label": "Doctor Salary",
+"path": [
+"Other Expenses",
+"Doctor Expenses",
+"Doctor Salary"
+],
+"values": {
+"Jan 2026": 3756.0,
+"Feb 2026": 4280.0,
+"Mar 2026": 3840.0,
+"Apr 2026": 4252.0,
+"May 2026": 4154.0,
+"Jun 2026": 3756.0,
+"Jul 2026": 4031.0,
+"Aug 2026": 4970.0,
+"Sep 2026": 4673.0,
+"Oct 2026": 3748.0,
+"Nov 2026": 3722.0,
+"Dec 1-27, 2026": 4917.0,
+"Total": 50099.0
+}
+}
+],
+"totals": [
+{
+"label": "Total Income",
+"values": {
+"Jan 2026": 90216.0,
+"Feb 2026": 97159.0,
+"Mar 2026": 92990.0,
+"Apr 2026": 77313.0,
+"May 2026": 86180.0,
+"Jun 2026": 81708.0,
+"Jul 2026": 72839.0,
+"Aug 2026": 70327.0,
+"Sep 2026": 103444.0,
+"Oct 2026": 109080.0,
+"Nov 2026": 100601.0,
+"Dec 1-27, 2026": 102913.0,
+"Total": 1084770.0
+}
+},
+{
+"label": "Total Expenses",
+"values": {
+"Jan 2026": 28208.0,
+"Feb 2026": 28082.0,
+"Mar 2026": 28483.0,
+"Apr 2026": 25235.0,
+"May 2026": 27266.0,
+"Jun 2026": 28615.0,
+"Jul 2026": 28768.0,
+"Aug 2026": 27261.0,
+"Sep 2026": 28107.0,
+"Oct 2026": 26954.0,
+"Nov 2026": 28772.0,
+"Dec 1-27, 2026": 29322.0,
+"Total": 335073.0
+}
+},
+{
+"label": "Net Operating Income",
+"values": {
+"Jan 2026": 62008.0,
+"Feb 2026": 69077.0,
+"Mar 2026": 64507.0,
+"Apr 2026": 52078.0,
+"May 2026": 58914.0,
+"Jun 2026": 53093.0,
+"Jul 2026": 44071.0,
+"Aug 2026": 43066.0,
+"Sep 2026": 75337.0,
+"Oct 2026": 82126.0,
+"Nov 2026": 71829.0,
+"Dec 1-27, 2026": 73591.0,
+"Total": 749697.0
+}
+},
+{
+"label": "Net Income",
+"values": {
+"Jan 2026": 53476.0,
+"Feb 2026": 61275.0,
+"Mar 2026": 56176.0,
+"Apr 2026": 46838.0,
+"May 2026": 52638.0,
+"Jun 2026": 47616.0,
+"Jul 2026": 35882.0,
+"Aug 2026": 38015.0,
+"Sep 2026": 69893.0,
+"Oct 2026": 73650.0,
+"Nov 2026": 66222.0,
+"Dec 1-27, 2026": 67349.0,
+"Total": 669030.0
+}
+}
+],
+"meta": {
+"basis": "Cash",
+"period": {
+"start": "2026-01-01",
+"end": "2026-12-27"
+}
+}
+}
+},
+"qbPrev": {
+"raw": {
+"columns": [
+{
+"key": "label",
+"type": "String"
+},
+{
+"key": "Jan 2025",
+"type": "Money"
+},
+{
+"key": "Feb 2025",
+"type": "Money"
+},
+{
+"key": "Mar 2025",
+"type": "Money"
+},
+{
+"key": "Apr 2025",
+"type": "Money"
+},
+{
+"key": "May 2025",
+"type": "Money"
+},
+{
+"key": "Jun 2025",
+"type": "Money"
+},
+{
+"key": "Jul 2025",
+"type": "Money"
+},
+{
+"key": "Aug 2025",
+"type": "Money"
+},
+{
+"key": "Sep 2025",
+"type": "Money"
+},
+{
+"key": "Oct 2025",
+"type": "Money"
+},
+{
+"key": "Nov 2025",
+"type": "Money"
+},
+{
+"key": "Dec 2025",
+"type": "Money"
+},
+{
+"key": "Total",
+"type": "Money"
+}
+],
+"rows": [
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Staff Compensation",
+"path": [
+"Expenses",
+"Staff Compensation"
+],
+"values": {
+"Jan 2025": 13145.0,
+"Feb 2025": 12380.0,
+"Mar 2025": 12208.0,
+"Apr 2025": 12127.0,
+"May 2025": 12327.0,
+"Jun 2025": 11708.0,
+"Jul 2025": 13596.0,
+"Aug 2025": 9579.0,
+"Sep 2025": 11897.0,
+"Oct 2025": 11710.0,
+"Nov 2025": 11080.0,
+"Dec 2025": 13553.0,
+"Total": 145310.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Staff Benefits",
+"path": [
+"Expenses",
+"Staff Benefits"
+],
+"values": {
+"Jan 2025": 1946.0,
+"Feb 2025": 2114.0,
+"Mar 2025": 2177.0,
+"Apr 2025": 2278.0,
+"May 2025": 1149.0,
+"Jun 2025": 1362.0,
+"Jul 2025": 1438.0,
+"Aug 2025": 1200.0,
+"Sep 2025": 1350.0,
+"Oct 2025": 1428.0,
+"Nov 2025": 1464.0,
+"Dec 2025": 1712.0,
+"Total": 19618.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Clinical Supplies",
+"path": [
+"Expenses",
+"Clinical Supplies"
+],
+"values": {
+"Jan 2025": 6720.0,
+"Feb 2025": 6335.0,
+"Mar 2025": 5301.0,
+"Apr 2025": 3216.0,
+"May 2025": 3714.0,
+"Jun 2025": 5100.0,
+"Jul 2025": 4720.0,
+"Aug 2025": 4294.0,
+"Sep 2025": 4709.0,
+"Oct 2025": 4233.0,
+"Nov 2025": 5037.0,
+"Dec 2025": 4268.0,
+"Total": 57647.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Lab Fees",
+"path": [
+"Expenses",
+"Lab Fees"
+],
+"values": {
+"Jan 2025": 1970.0,
+"Feb 2025": 1898.0,
+"Mar 2025": 1279.0,
+"Apr 2025": 1178.0,
+"May 2025": 1259.0,
+"Jun 2025": 2594.0,
+"Jul 2025": 1009.0,
+"Aug 2025": 2356.0,
+"Sep 2025": 1157.0,
+"Oct 2025": 1414.0,
+"Nov 2025": 1857.0,
+"Dec 2025": 2123.0,
+"Total": 20094.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Facility",
+"path": [
+"Expenses",
+"Facility"
+],
+"values": {
+"Jan 2025": 4174.0,
+"Feb 2025": 4244.0,
+"Mar 2025": 4757.0,
+"Apr 2025": 4391.0,
+"May 2025": 4579.0,
+"Jun 2025": 4438.0,
+"Jul 2025": 4723.0,
+"Aug 2025": 4543.0,
+"Sep 2025": 4202.0,
+"Oct 2025": 4902.0,
+"Nov 2025": 4316.0,
+"Dec 2025": 4441.0,
+"Total": 53710.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Marketing",
+"path": [
+"Expenses",
+"Marketing"
+],
+"values": {
+"Jan 2025": 902.0,
+"Feb 2025": 1565.0,
+"Mar 2025": 1798.0,
+"Apr 2025": 982.0,
+"May 2025": 1887.0,
+"Jun 2025": 2188.0,
+"Jul 2025": 1472.0,
+"Aug 2025": 813.0,
+"Sep 2025": 1032.0,
+"Oct 2025": 1253.0,
+"Nov 2025": 1537.0,
+"Dec 2025": 2358.0,
+"Total": 17787.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "Expenses",
+"label": "Total Office and Admin",
+"path": [
+"Expenses",
+"Office and Admin"
+],
+"values": {
+"Jan 2025": 1360.0,
+"Feb 2025": 1072.0,
+"Mar 2025": 1327.0,
+"Apr 2025": 953.0,
+"May 2025": 1720.0,
+"Jun 2025": 1030.0,
+"Jul 2025": 914.0,
+"Aug 2025": 963.0,
+"Sep 2025": 1739.0,
+"Oct 2025": 1148.0,
+"Nov 2025": 1176.0,
+"Dec 2025": 1907.0,
+"Total": 15309.0
+}
+},
+{
+"kind": "Data",
+"level": 2,
+"group": "Expenses",
+"label": "Payroll Clearing",
+"path": [
+"Expenses",
+"Payroll Clearing"
+],
+"values": {
+"Jan 2025": 838.0,
+"Feb 2025": 38.0,
+"Mar 2025": 555.0,
+"Apr 2025": 11.0,
+"May 2025": 350.0,
+"Jun 2025": 573.0,
+"Jul 2025": 70.0,
+"Aug 2025": 894.0,
+"Sep 2025": 377.0,
+"Oct 2025": 708.0,
+"Nov 2025": 464.0,
+"Dec 2025": 748.0,
+"Total": 5626.0
+}
+},
+{
+"kind": "Summary",
+"level": 1,
+"group": "OtherExpenses",
+"label": "Total Doctor Expenses",
+"path": [
+"Other Expenses",
+"Doctor Expenses"
+],
+"values": {
+"Jan 2025": 7893.0,
+"Feb 2025": 7720.0,
+"Mar 2025": 8087.0,
+"Apr 2025": 7794.0,
+"May 2025": 5959.0,
+"Jun 2025": 5100.0,
+"Jul 2025": 5372.0,
+"Aug 2025": 6504.0,
+"Sep 2025": 6923.0,
+"Oct 2025": 7290.0,
+"Nov 2025": 6083.0,
+"Dec 2025": 5290.0,
+"Total": 80015.0
+}
+},
+{
+"kind": "Data",
+"level": 2,
+"group": "OtherExpenses",
+"label": "Doctor Salary",
+"path": [
+"Other Expenses",
+"Doctor Expenses",
+"Doctor Salary"
+],
+"values": {
+"Jan 2025": 4425.0,
+"Feb 2025": 3197.0,
+"Mar 2025": 4567.0,
+"Apr 2025": 4215.0,
+"May 2025": 3236.0,
+"Jun 2025": 4668.0,
+"Jul 2025": 3700.0,
+"Aug 2025": 3301.0,
+"Sep 2025": 3661.0,
+"Oct 2025": 4957.0,
+"Nov 2025": 4055.0,
+"Dec 2025": 4313.0,
+"Total": 48295.0
+}
+}
+],
+"totals": [
+{
+"label": "Total Income",
+"values": {
+"Jan 2025": 96378.0,
+"Feb 2025": 70546.0,
+"Mar 2025": 102558.0,
+"Apr 2025": 71183.0,
+"May 2025": 85646.0,
+"Jun 2025": 63433.0,
+"Jul 2025": 99693.0,
+"Aug 2025": 93880.0,
+"Sep 2025": 82248.0,
+"Oct 2025": 73220.0,
+"Nov 2025": 106381.0,
+"Dec 2025": 63188.0,
+"Total": 1008354.0
+}
+},
+{
+"label": "Total Expenses",
+"values": {
+"Jan 2025": 30217.0,
+"Feb 2025": 29608.0,
+"Mar 2025": 28847.0,
+"Apr 2025": 25125.0,
+"May 2025": 26635.0,
+"Jun 2025": 28420.0,
+"Jul 2025": 27872.0,
+"Aug 2025": 23748.0,
+"Sep 2025": 26086.0,
+"Oct 2025": 26088.0,
+"Nov 2025": 26467.0,
+"Dec 2025": 30362.0,
+"Total": 329475.0
+}
+},
+{
+"label": "Net Operating Income",
+"values": {
+"Jan 2025": 66161.0,
+"Feb 2025": 40938.0,
+"Mar 2025": 73711.0,
+"Apr 2025": 46058.0,
+"May 2025": 59011.0,
+"Jun 2025": 35013.0,
+"Jul 2025": 71821.0,
+"Aug 2025": 70132.0,
+"Sep 2025": 56162.0,
+"Oct 2025": 47132.0,
+"Nov 2025": 79914.0,
+"Dec 2025": 32826.0,
+"Total": 678879.0
+}
+},
+{
+"label": "Net Income",
+"values": {
+"Jan 2025": 58268.0,
+"Feb 2025": 33218.0,
+"Mar 2025": 65624.0,
+"Apr 2025": 38264.0,
+"May 2025": 53052.0,
+"Jun 2025": 29913.0,
+"Jul 2025": 66449.0,
+"Aug 2025": 63628.0,
+"Sep 2025": 49239.0,
+"Oct 2025": 39842.0,
+"Nov 2025": 73831.0,
+"Dec 2025": 27536.0,
+"Total": 598864.0
+}
+}
+],
+"meta": {
+"basis": "Cash",
+"period": {
+"start": "2025-01-01",
+"end": "2025-12-31"
+}
+}
+}
+}
+}
+}
