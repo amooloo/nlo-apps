@@ -29,6 +29,22 @@
 // lists never), and it is on time when certified. Here we also tell certified late (certified after its due time that day)
 // from never finished.
 
+/* A weekly checklist spread over the week (NLO Connect's cadence_week_split names them "<name> (Monday)" ..., each with its
+   weekday) counts as one list a week in the on-time score (Amir, 26 Dec 2026: "do it the fair way ... it's one"): each
+   day's list weighs its share of the one, by how many of them came up that week (this week: also the days still to come).
+   Every other list weighs a whole one. In 60ths, so the shares are whole numbers. The same function is in cadence.html,
+   staff-meeting.html and nlo-connect/cadence.mjs; NLO Connect's tests check the three are the same. */
+export function nloShare(checklists, instances, today) {
+  const DAY = ["mon", "tues", "wednes", "thurs"], ok = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")), at = d => new Date(d + "T12:00:00Z"), dow = d => (at(d).getUTCDay() + 6) % 7;
+  const mon = d => { const x = at(d); x.setUTCDate(x.getUTCDate() - dow(d)); return x.toISOString().slice(0, 10); };
+  const G = new Map(), up = {}, add = (g, w) => (up[g.k + "|" + w] = up[g.k + "|" + w] || new Set()).add(g.d);
+  (checklists || []).forEach(c => { const m = c && c.schedule && /^(.*\S)\s*\((mon|tues|wednes|thurs)day\)$/i.exec(String(c.name || "").trim()), d = m ? DAY.indexOf(m[2].toLowerCase()) : -1;
+    if (m && c.schedule.kind !== "event" && c.schedule.weekday === d + 1) G.set(c.id, { k: m[1].toLowerCase(), d, live: !c.archived }); });
+  (instances || []).forEach(i => { const g = i && G.get(i.checklistId); if (g && ok(i.date)) add(g, mon(i.date)); });
+  G.forEach(g => { if (g.live && g.d >= dow(today)) add(g, mon(today)); });
+  return i => { const g = G.get(i.checklistId); return g && ok(i.date) ? 60 / up[g.k + "|" + mon(i.date)].size : 60; };
+}
+
 const EPOCH = '2026-07-27';
 const DONE = ['certified', 'in-review', 'failed'], OPEN = ['pending', 'in-progress'];
 
@@ -127,21 +143,22 @@ export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, mo
 
   tool('cadence_overview', 'Cadence (the office\'s recurring checklists): how the team is doing for a period - each person\'s lists that came due, certified on time, certified late and not done, worst first (who is behind); the checklists missed most; today\'s lists past due now and lists nobody has; who Cadence shows out today. Also Cadence\'s own 30-day on-time score per person, as its scoreboard shows. Read only.', periodProps, [], async a => {
     const st = await setup(), nm = nowMin(), [from, to] = period(a, st.today), lo30 = addDays(st.today, -30);
-    const all = await instancesBetween(from < lo30 ? from : lo30, to > st.today ? to : st.today);
-    const people = {}, byList = {}, T = { due: 0, onTime: 0, late: 0, notDone: 0, failed: 0, nobody: 0 };
+    const all = await instancesBetween(addDays(from < lo30 ? from : lo30, -6), to > st.today ? to : st.today), share = nloShare(st.checklists, all, st.today); // (whole weeks, for each day's share of a spread list)
+    const people = {}, byList = {}, T = { w: 0, okW: 0, due: 0, onTime: 0, late: 0, notDone: 0, failed: 0, nobody: 0 };
     all.filter(i => i.date >= from && i.date <= to).forEach(i => { const j = judge(st, i, nm); if (!j.due) return;
-      T.due++; if (j.certified) { if (j.late) T.late++; else T.onTime++; } else T.notDone++; if (i.status === 'failed') T.failed++;
-      if (i.assigneeId) { const p = people[i.assigneeId] = people[i.assigneeId] || { due: 0, onTime: 0, late: 0, notDone: 0, failed: 0, out: 0 };
-        p.due++; if (j.certified) { if (j.late) p.late++; else p.onTime++; } else p.notDone++; if (i.status === 'failed') p.failed++; if (j.whileOut) p.out++; }
+      const w = share(i), good = j.certified && !j.late ? w : 0;
+      T.w += w; T.okW += good; T.due++; if (j.certified) { if (j.late) T.late++; else T.onTime++; } else T.notDone++; if (i.status === 'failed') T.failed++;
+      if (i.assigneeId) { const p = people[i.assigneeId] = people[i.assigneeId] || { w: 0, okW: 0, due: 0, onTime: 0, late: 0, notDone: 0, failed: 0, out: 0 };
+        p.w += w; p.okW += good; p.due++; if (j.certified) { if (j.late) p.late++; else p.onTime++; } else p.notDone++; if (i.status === 'failed') p.failed++; if (j.whileOut) p.out++; }
       else if (!j.certified) T.nobody++;
       if (!j.certified) { const k = listName(st, i); byList[k] = (byList[k] || 0) + 1; } });
     const rows = Object.keys(people).map(sid => { const p = people[sid]; return { person: nameOf(st, sid), due: p.due, certifiedOnTime: p.onTime, certifiedLate: p.late, notDone: p.notDone,
-      failedInspection: p.failed || undefined, onTimePct: pct(p.onTime, p.due), dueWhileMarkedOut: p.out || undefined }; })
+      failedInspection: p.failed || undefined, onTimePct: pct(p.okW, p.w), dueWhileMarkedOut: p.out || undefined }; })
       .sort((x, y) => (x.onTimePct ?? 101) - (y.onTimePct ?? 101) || y.notDone - x.notDone);
-    const s30 = {}; all.filter(i => i.date >= lo30 && i.assigneeId).forEach(i => { const j = judge(st, i, nm); if (!j.due) return; const x = s30[i.assigneeId] = s30[i.assigneeId] || [0, 0]; x[0]++; if (i.status === 'certified') x[1]++; });
+    const s30 = {}; all.filter(i => i.date >= lo30 && i.assigneeId).forEach(i => { const j = judge(st, i, nm); if (!j.due) return; const x = s30[i.assigneeId] = s30[i.assigneeId] || [0, 0]; x[0] += share(i); if (i.status === 'certified') x[1] += share(i); });
     const tj = all.filter(i => i.date === st.today).map(i => [i, judge(st, i, nm)]);
     return { from, to,
-      team: { due: T.due, certifiedOnTime: T.onTime, certifiedLate: T.late, notDone: T.notDone, failedInspection: T.failed || undefined, onTimePct: pct(T.onTime, T.due), notDoneWithNobodyOnIt: T.nobody || undefined },
+      team: { due: T.due, certifiedOnTime: T.onTime, certifiedLate: T.late, notDone: T.notDone, failedInspection: T.failed || undefined, onTimePct: pct(T.okW, T.w), notDoneWithNobodyOnIt: T.nobody || undefined },
       people: rows, behind: rows.filter(r => r.notDone > 0 || r.certifiedLate > 0).map(r => r.person),
       missedMost: Object.entries(byList).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([checklist, times]) => ({ checklist, timesNotDone: times })),
       today: { date: st.today, lists: tj.length, certified: tj.filter(([, j]) => j.certified).length, pastDueNow: tj.filter(([, j]) => j.missed).map(([i, j]) => row(st, i, j)),
@@ -149,7 +166,7 @@ export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, mo
         outOnCadence: st.board.filter(o => o.date === st.today).map(o => nameOf(st, o.staffId) + (o.scope === 'am' ? ' (morning)' : o.scope === 'pm' ? ' (afternoon)' : '')),
         note: st.cadToday === st.today ? undefined : 'Cadence\'s day is still ' + st.cadToday + ': today\'s lists are made when a Cadence screen opens today.' },
       cadenceScore30Days: Object.keys(s30).map(sid => ({ person: nameOf(st, sid), onTimePct: pct(s30[sid][1], s30[sid][0]) })).sort((x, y) => (y.onTimePct ?? -1) - (x.onTimePct ?? -1)),
-      note: 'A list counts once its due time has passed. Certified late = certified after its due time that day. Event lists and lists before 27 Jul 2026 are not counted, as on Cadence\'s scoreboard.' };
+      note: 'A list counts once its due time has passed. Certified late = certified after its due time that day. Event lists and lists before 27 Jul 2026 are not counted, as on Cadence\'s scoreboard. In every on-time %, a weekly checklist spread over the week ("... (Monday)" and so on) counts as one list a week, each day its share; the counts are of the lists themselves.' };
   });
 
   tool('cadence_lists', 'Cadence: the lists themselves for a person, a checklist or the whole team in a period - date, checklist, who has it, due time, status (certified, certified late and by how many minutes, not done, past due today, started, not started, inspection open or failed), when certified and items done. show picks missed (default), late, open (not certified yet), done or all. Read only.', Object.assign({
@@ -332,7 +349,7 @@ export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, mo
     const preview = { checklist: c.name, comesUpNow: comesUp(c), lines: its.length,
       days: made.map(m => ({ checklist: m.c.name, comesUp: comesUp(m.c), due: clock(minOf(s.dueTime)), goesTo: goesTo(st, m.c), startsOn: addDays(from, (DAYS.indexOf(m.day) - wd + 7) % 7) + ', or the first ' + m.day + ' after it that the office is open', lines: linesOf(m.c) })),
       oldChecklist: '"' + name + '" is archived with all its lines: it makes no new lists, and its past lists stay as they are',
-      scoreboard: 'each day\'s list counts on its own, so ' + made.length + ' lists a week in place of 1' };
+      scoreboard: 'the ' + made.length + ' lists count as one list a week in the on-time score, each day its share, as long as they keep the day in their names' };
     if (a.confirmed !== true) return Object.assign(preview, notYet);
     const sid = await ownerSid(), all = Array.isArray(st.C.checklists) ? st.C.checklists : arr(st.C.checklists);
     const checklists = all.flatMap(x => x && x.id === c.id ? [Object.assign({}, x, { archived: true })].concat(made.map(m => m.c)) : [x]);

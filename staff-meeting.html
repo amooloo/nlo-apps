@@ -1452,6 +1452,21 @@ async function readCadence() {
   if (!copy || typeof copy.at !== 'number') throw new Error('Cadence moved to the NLO Cases system; its numbers show here once Cadence has been open on a computer connected to the office Google account');
   return [copy.staff, copy.checklists, copy.instances, copy.timeOff, copy.at];
 }
+/* A weekly checklist spread over the week (NLO Connect's cadence_week_split names them "<name> (Monday)" ..., each with its
+   weekday) counts as one list a week in the on-time score (Amir, 26 Dec 2026: "do it the fair way ... it's one"): each
+   day's list weighs its share of the one, by how many of them came up that week (this week: also the days still to come).
+   Every other list weighs a whole one. In 60ths, so the shares are whole numbers. The same function is in cadence.html,
+   staff-meeting.html and nlo-connect/cadence.mjs; NLO Connect's tests check the three are the same. */
+function nloShare(checklists, instances, today) {
+  const DAY = ["mon", "tues", "wednes", "thurs"], ok = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")), at = d => new Date(d + "T12:00:00Z"), dow = d => (at(d).getUTCDay() + 6) % 7;
+  const mon = d => { const x = at(d); x.setUTCDate(x.getUTCDate() - dow(d)); return x.toISOString().slice(0, 10); };
+  const G = new Map(), up = {}, add = (g, w) => (up[g.k + "|" + w] = up[g.k + "|" + w] || new Set()).add(g.d);
+  (checklists || []).forEach(c => { const m = c && c.schedule && /^(.*\S)\s*\((mon|tues|wednes|thurs)day\)$/i.exec(String(c.name || "").trim()), d = m ? DAY.indexOf(m[2].toLowerCase()) : -1;
+    if (m && c.schedule.kind !== "event" && c.schedule.weekday === d + 1) G.set(c.id, { k: m[1].toLowerCase(), d, live: !c.archived }); });
+  (instances || []).forEach(i => { const g = i && G.get(i.checklistId); if (g && ok(i.date)) add(g, mon(i.date)); });
+  G.forEach(g => { if (g.live && g.d >= dow(today)) add(g, mon(today)); });
+  return i => { const g = G.get(i.checklistId); return g && ok(i.date) ? 60 / up[g.k + "|" + mon(i.date)].size : 60; };
+}
 /* same rules as Cadence's scoreboard: last 30 days since the compliance epoch; certified = on time */
 function computeCadence(st) {
   const today = todayYmd(), lo = addDaysYmd(today, -30), now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
@@ -1466,13 +1481,14 @@ function computeCadence(st) {
   });
   const off = t => { const p = S.rosterById[t.id] || matchPerson(t.name); return p ? !isActive(p) : false; };
   const staff = st.staff.filter(t => t && t.id && t.status !== 'admin' && !off(t));
-  let dueAll = 0, okAll = 0; const per = [];
-  staff.forEach(t => { const d = due.filter(i => i.assigneeId === t.id); const ok = d.filter(i => i.status === 'certified').length; dueAll += d.length; okAll += ok; per.push({ id: t.id, name: t.name, due: d.length, onTime: d.length ? Math.round(100 * ok / d.length) : null }); });
+  const share = nloShare(st.checklists, st.instances, today), sum = l => l.reduce((n, i) => n + share(i), 0);
+  let dueAll = 0, okAll = 0, dueW = 0, okW = 0; const per = [];
+  staff.forEach(t => { const d = due.filter(i => i.assigneeId === t.id); const cert = d.filter(i => i.status === 'certified'), dw = sum(d), ow = sum(cert); dueAll += d.length; okAll += cert.length; dueW += dw; okW += ow; per.push({ id: t.id, name: t.name, due: d.length, onTime: d.length ? Math.round(100 * ow / dw) : null }); });
   const top = per.filter(p => p.onTime != null && SCORE_HIDE.indexOf(p.id) < 0 && !/^eve\b/i.test(p.name || '')).sort((a, b) => b.onTime - a.onTime || b.due - a.due).slice(0, 3);
   const missed = {}, ids = new Set(staff.map(t => t.id));
   due.filter(i => i.status !== 'certified' && ids.has(i.assigneeId)).forEach(i => { const c = cl[i.checklistId]; const k = (c && c.name) || 'Checklist'; missed[k] = (missed[k] || 0) + 1; });
   const most = Object.entries(missed).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([name, n]) => ({ name: String(name).trim(), n }));
-  return { practice: dueAll ? Math.round(100 * okAll / dueAll) : null, due: dueAll, late: dueAll - okAll, top, most };
+  return { practice: dueAll ? Math.round(100 * okW / dueW) : null, due: dueAll, late: dueAll - okAll, top, most };
 }
 function computeOut(st) {
   const today = todayYmd(), until = addDaysYmd(today, 35);

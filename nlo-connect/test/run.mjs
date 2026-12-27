@@ -10,6 +10,7 @@ import { makeApp, todayIn } from '../server.mjs';
 import * as IC from '../invcart.mjs';
 import * as MEX from '../monthend.mjs';
 import * as AGX from '../agenda.mjs';
+import { nloShare } from '../cadence.mjs';
 import * as L from '../lib.mjs';
 import { gzipSync } from 'node:zlib';
 const here = new URL('.', import.meta.url).pathname, repo = here + '../../';
@@ -1044,6 +1045,58 @@ function busyNow() { return false; }`);
   assert.equal((await tool('undo_change', { request: ad.request, confirmed: true })).lineTakenOff, 'Extra'); assert.ok(!lists().filter(c => !c.archived).some(c => (c.items || []).some(x => x.title === 'Extra')));
   assert.match((await tool('recent_changes')).changes.find(x => x.request === s2.request).change, /Spread FC — Weekly over Monday, Tuesday, Wednesday, Thursday \(11 lines\)/);
   ok('Cadence: a weekly checklist spread over the week, every line once, each on its own day by Cadence\'s own day maker and after its editor\'s Save, past lists and scores untouched, undone');
+}
+{ // Cadence's on-time score: a weekly checklist spread over the week counts as one list, the same in Cadence, the Hub and here
+  const read = f => fs.readFileSync(repo + f, 'utf8'), cad = read('cadence.html'), hub = read('staff-meeting.html'), con = read('nlo-connect/cadence.mjs'), layer = read('nlo-meeting-db.js');
+  const cut = (src, x, b) => { const i = src.indexOf(x), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, x); return src.slice(i, j); }, fnOf = src => cut(src, 'function nloShare(', '\n}\n') + '\n}\n';
+  assert.equal(fnOf(cad), fnOf(hub)); assert.equal(fnOf(cad), fnOf(con));
+  // each page's own score code, on a given day
+  let clock = ''; class D extends Date { constructor(...x) { if (x.length) super(...x); else super(clock + 'T23:00:00'); } static now() { return new Date(clock + 'T23:00:00').getTime(); } }
+  const pg = vm.createContext({ Math, Object, String, Number, Set, Map, Date: D, RegExp, Array });
+  const minD = "const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), addYmd = (y, n) => { const d = new Date(y + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); };";
+  vm.runInContext(minD + 'const nloRosOff = () => false, me = (e, t) => e.checklists.find(n => n.id === t.checklistId);' + cut(cad, 'const NLO_EPOCH=', 'let nloRos=null') + fnOf(cad) +
+    "const nloYmd = ymd, nloAddDays = addYmd;" + cut(cad, 'function nloForMeeting(e) {', 'function nloForMeetingPut') + 'this.C = { nloOnTime, nloPractice, nloForMeeting };', pg);
+  const hg = vm.createContext({ Math, Object, String, Number, Set, Map, Date: D, RegExp, Array });
+  vm.runInContext(minD + "const todayYmd = () => ymd(new Date()), addDaysYmd = addYmd, CADENCE_EPOCH = '2026-07-27', SCORE_HIDE = [], S = { rosterById: {} }, matchPerson = () => null, isActive = () => true;" + fnOf(hub) + cut(hub, 'function computeCadence(', 'function computeOut(') + 'this.compute = computeCadence;', hg);
+  const lg = vm.createContext({ Math, Object, String, Number, Set, Map, Date: D, RegExp, Array, Promise });
+  vm.runInContext(cut(layer, 'const ymdOf = ', "/* ---------- Inventory's spending") + 'this.copy = cadenceCopy;', lg);
+  // the records, as each reads them: Cadence's state, the Hub's copy from the database, NLO Connect over its store
+  const put = (cls, ins) => { [...db.keys()].filter(k => /^cad(Inst|State)\//.test(k)).forEach(k => db.delete(k)); const staff = [{ id: 's_a', name: 'Ana Lopez', status: 'active' }, { id: 's_b', name: 'Bo Kim', status: 'active' }];
+    db.set('cadState/config', { staff, roles: [], positions: [], checklists: cls }); db.set('cadState/day', { today: clock, currentQuarter: '2027-Q1' }); ins.forEach((i, k) => db.set('cadInst/z' + k, Object.assign({ id: 'z' + k, items: {}, itemOrder: [], certifiedAt: i.status === 'certified' ? '8:00a' : null }, i))); };
+  const fsx = { doc: q => ({ get: async () => ({ exists: db.has(q), data: () => structuredClone(db.get(q)) }) }), collection: () => { const f = []; const q = { where: (k, op, v) => { f.push([op, v]); return q; }, get: async () => ({ forEach: cb => [...db].filter(([k, v]) => k.startsWith('cadInst/') && f.every(([op, x]) => op === '>=' ? v.date >= x : v.date <= x)).forEach(([k, v]) => cb({ id: k.slice(8), data: () => structuredClone(v) })) }) }; return q; } };
+  const score = async () => { const c = db.get('cadState/config'), e = structuredClone({ today: clock, staff: c.staff, checklists: c.checklists, instances: [...db].filter(([k]) => k.startsWith('cadInst/')).map(([, v]) => v) });
+    const h = hg.compute(await lg.copy(fsx)), h2 = hg.compute(pg.C.nloForMeeting(e)), of = (r, id) => (r.top.find(t => t.id === id) || { onTime: null }).onTime;
+    assert.equal(JSON.stringify(h), JSON.stringify(h2)); const w = nloShare(c.checklists, e.instances, clock), mine = id => { const d = e.instances.filter(i => i.assigneeId === id && i.date <= clock && i.date >= new Date(Date.parse(clock + 'T12:00:00Z') - 30 * 864e5).toISOString().slice(0, 10)), sum = l => l.reduce((x, i) => x + w(i), 0); return d.length ? Math.round(100 * sum(d.filter(i => i.status === 'certified')) / sum(d)) : null; };
+    ['s_a', 's_b'].forEach(id => { assert.equal(of(h, id), pg.C.nloOnTime(e, id)); assert.equal(mine(id), pg.C.nloOnTime(e, id)); }); assert.equal(h.practice == null ? '—' : h.practice + '%', pg.C.nloPractice(e)); return [pg.C.nloOnTime(e, 's_a'), pg.C.nloOnTime(e, 's_b'), h.practice]; };
+  const S1 = (id, name, weekday, o) => Object.assign({ id, name, schedule: Object.assign({ kind: 'recurring', frequency: 'weekly', dueTime: '9:00a' }, weekday == null ? {} : { weekday }) }, o), four = ['Monday', 'Tuesday', 'Wednesday', 'Thursday'].map((d, k) => S1('d' + (k + 1), 'FC — Weekly (' + d + ')', k + 1)); // (as the live tool saved them)
+  const daily = S1('dd', 'Opening', null, { schedule: { kind: 'recurring', frequency: 'daily', dueTime: '8:00a' } }), old = S1('d0', 'FC — Weekly', null, { archived: true }), all = [old, ...four, daily], I = (checklistId, date, ok, who) => ({ checklistId, date, assigneeId: who || 's_a', status: ok ? 'certified' : 'pending' });
+  // Mon Jan 4 to Thu Jan 7, 2027: one missed day costs a quarter of one list, whatever else the person has
+  clock = '2027-01-09'; const wk = (m, oks) => oks.map((o, k) => o == null ? null : I('d' + (k + 1), new Date(Date.parse(m + 'T12:00:00Z') + k * 864e5).toISOString().slice(0, 10), o)).filter(Boolean);
+  put(all, wk('2027-01-04', [1, 1, 1, 0])); assert.deepEqual(await score(), [75, null, 75]);
+  put(all, wk('2027-01-04', [0, 0, 0, 0]).concat([I('dd', '2027-01-04', 1)])); assert.deepEqual(await score(), [50, null, 50]); // one weekly missed, one daily done: half, not a fifth
+  put(all, wk('2027-01-04', [1, 1, 1, 0]).concat([I('dd', '2027-01-04', 1), I('dd', '2027-01-05', 1), I('dd', '2027-01-06', 0, 's_b')])); assert.deepEqual(await score(), [92, 0, 69]); // (2.75 of 3; the team 2.75 of 4)
+  // a closed Monday: the three that came up share the one; one list handed to someone else goes with its share
+  put(all, wk('2027-01-04', [null, 1, 1, 0]).concat([I('dd', '2027-01-05', 1)])); assert.deepEqual(await score(), [83, null, 83]);
+  put(all, wk('2027-01-04', [1, 1, 1]).concat([I('d4', '2027-01-07', 0, 's_b'), I('dd', '2027-01-07', 1, 's_b')])); assert.deepEqual(await score(), [100, 80, 88]);
+  // in the middle of the week a day is already a quarter, not the whole one
+  clock = '2027-01-04'; put(all, wk('2027-01-04', [0]).concat([I('dd', '2027-01-04', 1)])); assert.deepEqual(await score(), [80, null, 80]);
+  clock = '2027-01-06'; put(all, wk('2027-01-04', [0, 1, 1]).concat([I('dd', '2027-01-04', 1)])); assert.deepEqual(await score(), [86, null, 86]);
+  // the weeks before the split keep their whole list; so do the weeks after an undo, and the days already made still share
+  clock = '2027-01-09'; put(all, [I('d0', '2026-12-15', 0)].concat(wk('2027-01-04', [1, 1, 1, 1]))); assert.deepEqual(await score(), [50, null, 50]);
+  clock = '2027-01-13'; put([Object.assign({}, old, { archived: false }), ...four.map(c => Object.assign({}, c, { archived: true })), daily], wk('2027-01-04', [1, 1, 1, 0]).concat([I('d0', '2027-01-12', 1)])); assert.deepEqual(await score(), [88, null, 88]);
+  clock = '2027-01-05'; put([Object.assign({}, old, { archived: false }), ...four.map(c => Object.assign({}, c, { archived: true })), daily], wk('2027-01-04', [0]).concat([I('d0', '2027-01-05', 1)])); assert.deepEqual(await score(), [50, null, 50]);
+  // the 30 days start on a Thursday (Jan 7 for Feb 6): that week's earlier days still count toward its shares
+  clock = '2027-02-06'; put(all, wk('2027-01-04', [1, 1, 1, 0]).concat([I('dd', '2027-02-01', 1)])); assert.deepEqual(await score(), [80, null, 80]);
+  // lists that only look alike weigh a whole one: no weekday, another day's weekday, one-off lists
+  clock = '2027-01-09'; put([S1('x1', 'Rounds (Monday)', null), S1('x2', 'Rounds (Tuesday)', 4), daily], [I('x1', '2027-01-05', 1), I('x2', '2027-01-07', 0), I('dd', '2027-01-04', 1)]); assert.deepEqual(await score(), [67, null, 67]);
+  // with no spread list every score is exactly what it was
+  let seed = 7; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  for (let k = 0; k < 40; k++) { const ins = Array.from({ length: 1 + rnd(60) }, () => I(['dd', 'd0', 'x9'][rnd(3)], new Date(Date.parse('2027-01-09T12:00:00Z') - rnd(29) * 864e5).toISOString().slice(0, 10), rnd(2), ['s_a', 's_b'][rnd(2)]));
+    put([old, daily, S1('x9', 'Deep clean', 3)], ins); const was = l => l.length ? Math.round(100 * l.filter(i => i.status === 'certified').length / l.length) : null; assert.deepEqual(await score(), [was(ins.filter(i => i.assigneeId === 's_a')), was(ins.filter(i => i.assigneeId === 's_b')), was(ins)]); }
+  // NLO Connect's own overview, today: the spread list is one, the counts stay lists
+  clock = today; const tw = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7, mon0 = plus(-tw - 7); put(all, wk(mon0, [1, 1, 1, 0]).concat([0, 1].map(k => I('dd', new Date(Date.parse(mon0 + 'T12:00:00Z') + k * 864e5).toISOString().slice(0, 10), 1)))); ['z4', 'z5'].forEach(k => { db.get('cadInst/' + k).certifiedAt = '7:00a'; });
+  const o = await tool('cadence_overview', { from: mon0, to: plus(-tw - 1) }); assert.deepEqual([o.team.due, o.team.certifiedOnTime, o.team.notDone, o.team.onTimePct], [6, 5, 1, 92]); assert.equal(o.people[0].onTimePct, 92); assert.equal(o.cadenceScore30Days.find(p => p.person === 'Ana Lopez').onTimePct, 92);
+  ok('Cadence on-time score: a spread weekly list is one list a week, each day its share, the same in Cadence, the Staff Meeting Hub and here; every other score exactly as before');
 }
 { // Staff Meeting Hub: a topic Claude adds is the topic the Hub's own bar makes, read back through the Hub's own code
   const hub = fs.readFileSync(repo + 'staff-meeting.html', 'utf8'), layer = fs.readFileSync(repo + 'nlo-meeting-db.js', 'utf8');
