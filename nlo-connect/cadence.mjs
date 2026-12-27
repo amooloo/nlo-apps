@@ -12,9 +12,17 @@
 // - cadence_duty: make a person the holder of a duty (a series of lists) for a quarter, as Rotations & duties does.
 // - cadence_mark_out: put a person on Cadence's out-of-office board for a day (all day, morning or afternoon), as its Out
 //   button does, and take that day's open lists off them (to the team, or to someone else).
+// - cadence_line_add (26 Dec 2026, on a call: "I want you to be able to add lines to the checklist"): put a line at the end
+//   of a checklist, as "+ Add item" and Save do in its editor. Only the checklist changes (cadState/config): each day's
+//   lists already made keep the lines they were made with, and the next ones have the new line. cadence_lines reads a
+//   checklist's lines.
+// - cadence_week_split (26 Dec 2026, "Yes, build it"): spread a weekly checklist's lines over the office's days, one
+//   checklist per day, each with that day as its weekday (schedule.weekday: Cadence's day maker goes by it, and its editor
+//   keeps it on Save). The old checklist is archived whole, never emptied or deleted: Cadence shows a past list's items by
+//   looking them up on its checklist, and the scoreboards need it there. Undo archives the day checklists and brings it back.
 // Each change is one Firestore commit: the lists or setup only if nobody changed them since they were read, a line in
 // Cadence's own activity log (cadAudit) and NLO Connect's sealed change log (app 'cadence'). Never a delete: a person's own
-// copy of a list is taken off them, not removed. undo_change puts back what it changed (what was changed again since, or
+// copy of a list is taken off them, not removed (undoing a line takes that line off its checklist, as the editor's x does). undo_change puts back what it changed (what was changed again since, or
 // certified, is left alone).
 //
 // Counting follows Cadence's own scoreboard: a list counts once its due time has passed (lists from 27 Jul 2026 on, event
@@ -81,6 +89,38 @@ export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, mo
     if (hit.length === 1) return { p: hit[0] };
     return { err: hit.length ? 'More than one person matches "' + q + '": ' + hit.map(p => p.name).join(', ') + '.' : 'Nobody on Cadence is called "' + q + '". On Cadence: ' + st.staff.map(p => p.name).join(', ') + '.' };
   }
+  // who a checklist goes to, and the day it comes up (as Cadence's own day maker picks them: weekly = Tuesday unless the
+  // checklist names a day; monthly and quarterly = its day of the month, or the next office day, Monday to Thursday)
+  const roleName = (st, id) => (st.roles.find(r => r.id === id) || {}).name || '';
+  const holderOf = (st, p) => p.rotation && p.rotation.mode === 'auto' ? 'rotates through ' + (roleName(st, p.rotation.roleId) || 'a role') + ' (' + (p.rotation.cadence || 'daily') + ')' : nameOf(st, (p.holders || {})[st.quarter]) || '(nobody)';
+  function goesTo(st, c) {
+    const p = c.positionId ? st.positions.find(x => x.id === c.positionId) : null;
+    return c.assignMode === 'perPerson' ? 'everyone who is ' + (roleName(st, c.roleId) || 'in its role') + ' (own copy each)' : p ? 'duty "' + p.name + '": ' + holderOf(st, p) : 'the team (' + (roleName(st, c.roleId) || 'anyone') + ' can claim it)';
+  }
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function comesUp(c) {
+    const s = c.schedule || {}, f = s.frequency, dom = 'day ' + (s.dayOfMonth ?? 1) + ' (or the next office day)';
+    if (s.kind === 'event') return 'when it comes up';
+    if (f === 'daily') return 'every day, Monday to Thursday';
+    if (f === 'weekly') return 'every ' + (DAYS[s.weekday ?? 2] || 'week');
+    if (f === 'monthly') return 'every month on ' + dom;
+    if (f === 'quarterly') return 'every quarter (' + [0, 3, 6, 9].map(m => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m + (s.startMonth ?? 0) % 3]).join(', ') + ') on ' + dom;
+    return String(f || '');
+  }
+  // one checklist by name: the exact name (dashes, capitals and spaces aside) before part of a name, one in use before an
+  // archived one; never a guess between two
+  const words = v => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function findChecklist(st, q) {
+    const s = words(q), live = st.checklists.filter(c => !c.archived), full = c => c.name + ' (' + comesUp(c) + ', ' + goesTo(st, c) + ')';
+    if (!s) return { err: 'Say which checklist. Checklists: ' + live.map(c => String(c.name).trim()).join('; ') + '.' };
+    const pick = l => { const x = l.filter(c => words(c.name) === s); return x.length ? x : l.filter(c => s.split(' ').every(w => words(c.name).split(' ').some(n => n.startsWith(w)))); };
+    const hit = pick(live);
+    if (hit.length === 1) return { c: hit[0] };
+    if (hit.length) return { err: 'More than one checklist matches "' + q + '": ' + hit.map(full).join('; ') + '. Ask Dr. A which.' };
+    if (pick(st.checklists).length) return { err: 'That checklist is archived in Cadence, so it makes no lists. Restore it there first.' };
+    return { err: 'No checklist is called "' + q + '". Checklists: ' + live.map(c => String(c.name).trim()).join('; ') + '.' };
+  }
+  const linesOf = c => arr(c.items).map(i => String(i.title || ''));
   const periodProps = {
     period: S('today, yesterday, week (this week from Monday, the default), month (this month so far), last month or 30 days', { enum: ['today', 'yesterday', 'week', 'month', 'last month', '30 days'] }),
     from: S('YYYY-MM-DD, instead of period'), to: S('YYYY-MM-DD, instead of period') };
@@ -125,11 +165,9 @@ export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, mo
   });
 
   tool('cadence_setup', 'Cadence\'s setup: each checklist (how often, due time, and who gets it: a duty and its holder this quarter, the team, or everyone in a role), the duties with their holders and rotations, staff names and roles, and who is out in the next 14 days on Cadence\'s out-of-office board and on the Office Calendar / NLO Time Off - including anyone out there but not on Cadence\'s board, whom Cadence would still give lists. Read only.', {}, [], async () => {
-    const st = await setup(), q = st.quarter, role = id => (st.roles.find(r => r.id === id) || {}).name || '';
-    const holder = p => p.rotation && p.rotation.mode === 'auto' ? 'rotates through ' + (role(p.rotation.roleId) || 'a role') + ' (' + (p.rotation.cadence || 'daily') + ')' : nameOf(st, (p.holders || {})[q]) || '(nobody)';
-    const lists = st.checklists.filter(c => !c.archived).map(c => { const p = c.positionId ? st.positions.find(x => x.id === c.positionId) : null, s = c.schedule || {};
-      return { checklist: c.name, often: s.kind === 'event' ? 'when it comes up' : String(s.frequency || ''), due: s.kind === 'event' ? undefined : clock(minOf(s.dueTime)),
-        goesTo: c.assignMode === 'perPerson' ? 'everyone who is ' + (role(c.roleId) || 'in its role') + ' (own copy each)' : p ? 'duty "' + p.name + '": ' + holder(p) : 'the team (' + (role(c.roleId) || 'anyone') + ' can claim it)' }; });
+    const st = await setup(), q = st.quarter, role = id => roleName(st, id), holder = p => holderOf(st, p);
+    const lists = st.checklists.filter(c => !c.archived).map(c => { const s = c.schedule || {};
+      return { checklist: c.name, often: s.kind === 'event' ? 'when it comes up' : String(s.frequency || ''), due: s.kind === 'event' ? undefined : clock(minOf(s.dueTime)), goesTo: goesTo(st, c) }; });
     const end = addDays(st.today, 14);
     const board = st.board.filter(o => o.date >= st.today && o.date <= end).sort((x, y) => x.date.localeCompare(y.date))
       .map(o => ({ person: nameOf(st, o.staffId), date: o.date, part: o.scope === 'am' ? 'morning' : o.scope === 'pm' ? 'afternoon' : 'all day' }));
@@ -142,6 +180,14 @@ export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, mo
     return { quarter: q, staff: st.staff.filter(s => s.status !== 'admin').map(s => ({ name: s.name, role: role(s.roleId) || undefined })), checklists: lists,
       duties: st.positions.map(p => ({ duty: p.name, holderThisQuarter: holder(p), lists: st.checklists.filter(c => c.positionId === p.id && !c.archived).map(c => c.name) })),
       outOnCadence: board, outOnOfficeCalendar: cal.map(o => ({ person: o.name, from: o.startDate, to: o.endDate || o.startDate })), outButNotOnCadence: gap, note: calNote };
+  });
+
+  tool('cadence_lines', 'Cadence: the lines (items) on one checklist, in order, with the day it comes up, its due time and who gets it. Use it when Dr. A asks what is on a checklist, and before adding a line, to see whether it is there already. Read only.', {
+    checklist: S('The checklist\'s name (part of it is enough if only one fits; cadence_setup lists them)') }, ['checklist'], async a => {
+    const st = await setup(), f = findChecklist(st, a.checklist); if (f.err) return { error: f.err };
+    const c = f.c, s = c.schedule || {};
+    return { checklist: c.name, comesUp: comesUp(c), due: s.kind === 'event' ? undefined : clock(minOf(s.dueTime)), goesTo: goesTo(st, c), count: arr(c.items).length,
+      lines: arr(c.items).map(i => ({ line: String(i.title || ''), photoNeeded: i.photoRequired === true || undefined, subtasks: arr(i.subtasks).length ? arr(i.subtasks).map(x => String(x.title || '')) : undefined })) };
   });
 
   /* ----- changing Cadence (only with Dr. A's yes) ----- */
@@ -244,6 +290,64 @@ export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, mo
     return Object.assign({ request: r.req, status: 'done' }, preview);
   }, true);
 
+  tool('cadence_line_add', 'Cadence: add one line (item) to the end of a checklist, for good: every list Cadence makes from it from then on has the line, for whoever gets that checklist. Lists already made, today\'s included, stay as they are. A line comes up on the checklist\'s own days; it has no day of its own. Never a patient name in a line. Call it first WITHOUT confirmed: it changes nothing and shows the checklist, who gets it, when it comes up, its lines now and the new one. Show Dr. A the line, the checklist and who gets it, and any line there that already says the same thing, and ONLY after his yes call again with the same values and confirmed: true. Logged in Cadence\'s activity log; undo_change takes the line off again. One call per line.', {
+    checklist: S('The checklist\'s name (part of it is enough if only one fits; cadence_setup lists them)'), line: S('The line, as staff will read it', { maxLength: 400 }), confirmed: yesProp }, ['checklist', 'line'], async (a, user) => {
+    const line = String(a.line || '').replace(/\s+/g, ' ').trim(); if (!line) return { error: 'Say what the line is.' };
+    if (line.length > 400) return { error: 'That line is too long for a checklist (400 characters at most). Make it shorter, or two lines.' };
+    const st = await setup(), f = findChecklist(st, a.checklist); if (f.err) return { error: f.err };
+    const c = f.c, was = linesOf(c), s = c.schedule || {}, twin = was.find(x => words(x) === words(line));
+    if (twin !== undefined) return { error: 'That line is already on "' + String(c.name).trim() + '": "' + twin + '". Nothing was changed.' };
+    const preview = { checklist: c.name, addLine: line, comesUp: comesUp(c), due: s.kind === 'event' ? undefined : clock(minOf(s.dueTime)), goesTo: goesTo(st, c), linesNow: was, linesAfter: was.length + 1,
+      starts: 'with the next list Cadence makes from it; lists already made stay as they are' };
+    if (a.confirmed !== true) return Object.assign(preview, notYet);
+    const sid = await ownerSid(), item = { id: 'item_' + randId(5), title: line, assignment: 'team', photoRequired: false, subtasks: [] }; // (as the editor's "+ Add item" makes it)
+    const r = await commitLogged(user, { kind: 'line', what: 'Added a line to ' + String(c.name).trim() + ': "' + line + '"', list: c.id, checklist: c.name, item },
+      [withLines(st, c.id, l => l.concat([item]), sid), audit(sid, '<b>Dr. A</b> added a line to <b>' + esc(String(c.name).trim()) + '</b>: ' + esc(line))]);
+    if (r.error) return r;
+    return Object.assign({ request: r.req, status: 'done' }, preview);
+  }, true);
+  tool('cadence_week_split', 'Cadence: spread one weekly checklist over the week. It makes one weekly checklist per day named "<name> (Monday)" and so on, each coming up on its own day, with the lines you give that day word for word and the same duty or role, due time and settings; the old checklist is archived with all its lines, so its past lists stay as they are. Every line must go to exactly one day, or nothing happens. Read cadence_lines first. Call it first WITHOUT confirmed: it changes nothing and shows each day\'s checklist with its lines, who gets it and when it starts. Show Dr. A all of it, and ONLY after his yes call again with the same values and confirmed: true. Logged in Cadence\'s activity log; undo_change archives the day checklists and brings the old one back.', {
+    checklist: S('The weekly checklist\'s name (part of it is enough if only one fits)'),
+    days: { type: 'array', minItems: 2, maxItems: 4, description: 'One entry per day, two to four days', items: { type: 'object', additionalProperties: false, required: ['day', 'lines'], properties: {
+      day: S('An office day', { enum: DAYS.slice(1, 5) }), lines: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'That day\'s lines, as cadence_lines shows them (a part that only one line has is enough)' } } } },
+    confirmed: yesProp }, ['checklist', 'days'], async (a, user) => {
+    const st = await setup(), f = findChecklist(st, a.checklist); if (f.err) return { error: f.err };
+    const c = f.c, s = c.schedule || {}, name = String(c.name).trim(), base = name.replace(/\s*\((mon|tues|wednes|thurs)day\)$/i, ''), its = arr(c.items);
+    if (s.kind === 'event' || s.frequency !== 'weekly') return { error: '"' + name + '" comes up ' + comesUp(c) + ', so it is not a weekly checklist to spread over the week.' };
+    const days = arr(a.days), on = new Map(), bad = []; // (on: line -> its day)
+    if (days.length < 2) return { error: 'Give at least two days, each with its lines.' };
+    if (days.some(d => !DAYS.slice(1, 5).includes(d.day)) || new Set(days.map(d => d.day)).size !== days.length) return { error: 'Each day once, Monday to Thursday (the office\'s days).' };
+    if (days.some(d => !Array.isArray(d.lines) || !d.lines.length)) return { error: 'Every day needs at least one line.' };
+    days.forEach(d => d.lines.forEach(q => { const w = words(q), same = its.filter(i => words(i.title) === w), hit = !w ? [] : same.length ? same : its.filter(i => words(i.title).includes(w));
+      if (hit.length !== 1) bad.push('"' + q + '" ' + (hit.length ? 'fits ' + hit.length + ' lines' : 'is not on it'));
+      else if (on.has(hit[0])) bad.push('"' + hit[0].title + '" is given twice');
+      else on.set(hit[0], d.day); }));
+    const none = its.filter(i => !on.has(i)); if (none.length) bad.push('no day for: ' + none.map(i => '"' + i.title + '"').join(', '));
+    if (bad.length) return { error: 'Nothing was changed: every line of "' + name + '" has to go to exactly one day. ' + bad.join('; ') + '.' };
+    // a list made from it this morning would leave its lines up twice this week
+    if ((await instancesBetween(st.today, st.today)).some(i => i.checklistId === c.id)) return { error: 'Today\'s "' + name + '" is already out, so spreading it now would put lines up twice this week. Nothing was changed; do it from tomorrow on.' };
+    const from = st.cadToday >= st.today ? addDays(st.today, 1) : st.today, wd = new Date(from + 'T12:00:00Z').getUTCDay(); // (a day's lists are made once, as the day starts)
+    const made = DAYS.slice(1, 5).filter(d => days.some(x => x.day === d)).map(d => ({ day: d, c: Object.assign({}, structuredClone(c), { id: 'cl_' + randId(5), name: base + ' (' + d + ')', schedule: Object.assign({}, s, { weekday: DAYS.indexOf(d) }), items: structuredClone(its.filter(i => on.get(i) === d)) }) }));
+    const taken = made.find(m => st.checklists.some(x => x !== c && !x.archived && words(x.name) === words(m.c.name))); if (taken) return { error: 'There already is a checklist called "' + taken.c.name + '". Nothing was changed.' };
+    const preview = { checklist: c.name, comesUpNow: comesUp(c), lines: its.length,
+      days: made.map(m => ({ checklist: m.c.name, comesUp: comesUp(m.c), due: clock(minOf(s.dueTime)), goesTo: goesTo(st, m.c), startsOn: addDays(from, (DAYS.indexOf(m.day) - wd + 7) % 7) + ', or the first ' + m.day + ' after it that the office is open', lines: linesOf(m.c) })),
+      oldChecklist: '"' + name + '" is archived with all its lines: it makes no new lists, and its past lists stay as they are',
+      scoreboard: 'each day\'s list counts on its own, so ' + made.length + ' lists a week in place of 1' };
+    if (a.confirmed !== true) return Object.assign(preview, notYet);
+    const sid = await ownerSid(), all = Array.isArray(st.C.checklists) ? st.C.checklists : arr(st.C.checklists);
+    const checklists = all.flatMap(x => x && x.id === c.id ? [Object.assign({}, x, { archived: true })].concat(made.map(m => m.c)) : [x]);
+    const r = await commitLogged(user, { kind: 'split', what: 'Spread ' + name + ' over ' + made.map(m => m.day).join(', ') + ' (' + its.length + ' lines)', list: c.id, checklist: c.name, made: made.map(m => m.c) },
+      [configWrite(st, checklists, sid), audit(sid, '<b>Dr. A</b> spread <b>' + esc(name) + '</b> over ' + made.map(m => m.day + ' (' + m.c.items.length + ')').join(', '))]);
+    if (r.error) return r;
+    return Object.assign({ request: r.req, status: 'done' }, preview);
+  }, true);
+  const configWrite = (st, checklists, sid) => ({ path: 'cadState/config', data: { checklists, upBy: sid }, mask: ['checklists', 'upBy'], serverTime: ['up'], updateTime: st.cfgDoc.updateTime });
+  // the setup with one checklist's lines changed and everything else as it was read, only if nobody changed it since
+  function withLines(st, id, fn, sid) {
+    const checklists = (Array.isArray(st.C.checklists) ? st.C.checklists : arr(st.C.checklists)).map(c => c && c.id === id ? Object.assign({}, c, { items: fn(arr(c.items)) }) : c);
+    return configWrite(st, checklists, sid);
+  }
+
   /* ----- for recent_changes and undo_change ----- */
   return {
     row: (id, e) => ({ request: id, at: e.at, app: 'Cadence', change: e.what, undoOf: e.undoOf || undefined, status: 'done' }),
@@ -263,6 +367,24 @@ export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, mo
           writes.push({ path: 'cadState/config', data: { positions, upBy: sid }, mask: ['positions', 'upBy'], serverTime: ['up'], updateTime: st.cfgDoc.updateTime });
           Object.assign(body, { pos: e.pos, duty: e.duty, quarter: e.quarter, from: e.to, to: e.from }); }
       }
+      if (e.kind === 'line') {
+        // (a line keeps its id when its checklist is spread over the week, so it is found on the one in use)
+        const c = st.checklists.filter(x => !x.archived).find(x => arr(x.items).some(i => i.id === e.item.id)), it = c && arr(c.items).find(x => x.id === e.item.id), same = x => JSON.stringify([x.title, x.assignment, x.photoRequired === true, arr(x.subtasks)]);
+        if (!it) left.push('the line (no longer on that checklist)');
+        else if (same(it) !== same(e.item)) left.push('the line (changed since)');
+        else { writes.push(withLines(st, c.id, l => l.filter(x => x.id !== it.id), sid)); Object.assign(body, { list: c.id, checklist: c.name, item: it }); }
+      }
+      if (e.kind === 'split') {
+        const key = v => Array.isArray(v) ? v.map(key) : v && typeof v === 'object' ? Object.keys(v).sort().map(k => [k, key(v[k])]) : v, same = (x, y) => JSON.stringify(key(x)) === JSON.stringify(key(y));
+        const old = st.checklists.find(x => x.id === e.list), cur = e.made.map(m => st.checklists.find(x => x.id === m.id)), ids = e.made.map(m => m.id);
+        const odd = e.made.filter((m, k) => !cur[k] || !same(cur[k], m)).map(m => m.name);
+        if (!old || old.archived !== true) left.push('"' + e.checklist + '" (brought back or deleted in Cadence since)');
+        else if (odd.length) left.push('the split (changed since: ' + odd.join(', ') + ')');
+        else if (((old.schedule || {}).weekday ?? 2) === new Date(st.today + 'T12:00:00Z').getUTCDay() && (await instancesBetween(st.today, st.today)).some(i => ids.includes(i.checklistId))) left.push('the split (one of its lists is out today, the day "' + e.checklist + '" comes up; undo it from tomorrow on)');
+        else { const all = Array.isArray(st.C.checklists) ? st.C.checklists : arr(st.C.checklists);
+          writes.push(configWrite(st, all.map(x => x && x.id === e.list ? Object.assign({}, x, { archived: false }) : x && ids.includes(x.id) ? Object.assign({}, x, { archived: true }) : x), sid));
+          Object.assign(body, { list: e.list, checklist: e.checklist, archived: ids }); }
+      }
       if (e.kind === 'out') {
         if (!st.board.some(o => o.id === e.added.id)) left.push('the out-of-office entry (taken off since)');
         else { const data = { e: {}, upBy: sid }; (e.replaced || []).forEach(o => { data.e[o.id] = o; });
@@ -273,7 +395,7 @@ export function addCadenceTools({ tool, S, store, cfg, now, todayIn, addDays, mo
       writes.push(audit(sid, '<b>Dr. A</b> undid a change made through Claude: ' + esc(e.what)));
       const r = await commitLogged(user, Object.assign(body, { what: 'Undid: ' + e.what, undoOf: req }), writes); if (r.error) return r;
       return { request: r.req, undoes: req, status: 'done', putBack: back.map(x => x.checklist + ' to ' + (nameOf(st, x.to) || '(nobody)')), boardEntry: e.kind === 'out' && body.removed ? 'taken off' : undefined,
-        dutyHolder: body.pos ? (nameOf(st, body.to) || '(nobody)') : undefined, leftAlone: left.length ? left : undefined };
+        backInUse: e.kind === 'split' ? e.checklist : undefined, nowArchived: e.kind === 'split' ? e.made.map(m => m.name) : undefined, lineTakenOff: body.item ? body.item.title : undefined, dutyHolder: body.pos ? (nameOf(st, body.to) || '(nobody)') : undefined, leftAlone: left.length ? left : undefined };
     },
   };
 }
