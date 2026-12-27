@@ -917,7 +917,7 @@ function busyNow() { return false; }`);
   assert.equal((await tool('cadence_setup')).duties[0].holderThisQuarter, 'Ana Lopez');
   await tool('undo_change', { request: du.request, confirmed: true }); assert.equal(db.get('cadState/config').positions[0].holders['2026-Q4'], 's_bo');
   const ct = (await call('tools/list', {})).tools.filter(x => /^cadence_/.test(x.name));
-  assert.deepEqual(ct.filter(x => x.annotations.readOnlyHint !== true).map(x => x.name).sort(), ['cadence_assign', 'cadence_duty', 'cadence_line_add', 'cadence_mark_out']);
+  assert.deepEqual(ct.filter(x => x.annotations.readOnlyHint !== true).map(x => x.name).sort(), ['cadence_assign', 'cadence_duty', 'cadence_line_add', 'cadence_mark_out', 'cadence_week_split']);
   ct.filter(x => x.annotations.readOnlyHint !== true).forEach(x => assert.match(x.description, /WITHOUT confirmed/));
   assert.ok(!ct.some(x => /delete|remove/i.test(x.name)));
   ok('Cadence changes: assign, take away, duty holder and mark out only with confirmed, logged in Cadence and the sealed log, undo');
@@ -988,6 +988,62 @@ function busyNow() { return false; }`);
   const re = db.get('cadState/config'); re.checklists.find(c => c.id === 'c_fm').items[0].title = 'Second, reworded'; db.set('cadState/config', re);
   assert.match((await tool('undo_change', { request: b2.request, confirmed: true })).error, /changed since/); assert.equal(db.get('cadState/config').checklists.find(c => c.id === 'c_fm').items.length, 1);
   ok('Cadence: a checklist\'s lines and day read, a line added only with confirmed as its own editor adds it, never twice, lists already made untouched, undone');
+}
+{ // Cadence: a weekly checklist spread over the week, run through Cadence's own day maker, editor save and scoreboard
+  const cad = fs.readFileSync(repo + 'cadence.html', 'utf8'), cut = (a, b) => { const i = cad.indexOf(a), j = cad.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return cad.slice(i, j); };
+  // the editor's Save puts back the whole checklist it opened, its schedule spread over, so a weekday it doesn't show is kept
+  assert.ok(cad.includes('a(l?structuredClone(l)') || cad.includes('j.useState(l?structuredClone(l):Hv(')); assert.ok(cad.includes('h=f=>a(x=>({...x,schedule:{...x.schedule,...f}}))'));
+  const cctx = vm.createContext({ Date, Math, Object, Set, structuredClone, RegExp });
+  vm.runInContext('const nloIsClosed = () => false, nloRosOff = () => false, nloSkipGen = () => false, __rotHolder = () => null, nloActor = () => "Dr. A", dn = () => [], Ge = () => "";' + cut('let lv=0;', 'function __rotPool') + cut('function av(', 'const nloTOApi') + cut('function nloDueDom(', 'function Xd(') +
+    cut('function et(e)', 'function ba(') + cut('function ov(e)', 'const uv=') + 'const save = (e, t) => { switch (t.type) {' + cut('case"SAVE_CHECKLIST":', 'case"ASSIGN_ROTATION"') + '} };this.C = { ov, save };', cctx);
+  const it = (id, title, o) => Object.assign({ id, title, assignment: 'team', photoRequired: false, subtasks: [] }, o), next = wd => { let i = 1; while (new Date(plus(i) + 'T12:00:00Z').getUTCDay() !== wd) i++; return plus(i); };
+  const conf0 = db.get('cadState/config'), titles = ['Recap the plans', 'Work the declined cards', 'Past due report (every other week)', 'Import the aging', 'Work the aging line by line', 'Open claims with the insurance aging', 'Insurance credits', 'Letters', 'KPI pulse', 'Check the receipts'];
+  conf0.checklists = conf0.checklists.filter(c => !/^c_f/.test(c.id)); conf0.staff.forEach(p => { p.status = p.status || 'active'; });
+  const wk = { id: 'c_wk', name: 'FC — Weekly', roleId: 'r1', areaId: 'a1', positionId: 'p1', estMinutes: 30, schedule: { kind: 'recurring', frequency: 'weekly', dueTime: '9:00a', slaMinutes: 120 },
+    items: titles.map((t, i) => it('w' + i, t, i === 1 ? { photoRequired: true, subtasks: [{ id: 'sb', title: 'Log it' }] } : {})) };
+  conf0.checklists.push(wk, { id: 'c_dd', name: 'FC — Daily', positionId: 'p1', schedule: { kind: 'recurring', frequency: 'daily', dueTime: '9:00a' }, items: [it('d1', 'Drawer')] });
+  ['w0', 'w1'].forEach(k => db.delete('cadInst/' + k)); db.set('cadState/config', structuredClone(conf0)); db.set('cadState/day', { today, currentQuarter: '2026-Q4' });
+  db.set('cadInst/p1', { id: 'p1', checklistId: 'c_wk', date: plus(-7), assigneeId: 's_bo', status: 'pending', items: Object.fromEntries(wk.items.map((x, i) => [x.id, { itemId: x.id, checked: i < 1 }])), itemOrder: wk.items.map(x => x.id) });
+  const insts = () => JSON.stringify([...db].filter(([k]) => k.startsWith('cadInst/'))), lists = () => structuredClone(db.get('cadState/config').checklists), made = insts(), conf1 = JSON.stringify(db.get('cadState/config')), cx = () => [...db.keys()].filter(k => k.startsWith('cxlog/')).length, c0 = cx();
+  const days = [{ day: 'Thursday', lines: ['Letters', 'KPI'] }, { day: 'Monday', lines: ['Recap the plans', 'declined cards', 'past due report'] }, { day: 'Tuesday', lines: ['Import the aging', 'line by line', 'receipts'] }, { day: 'Wednesday', lines: ['open claims', 'Insurance credits'] }], ask = o => Object.assign({ checklist: 'FC weekly', days }, o);
+  const alt = (k, lines) => days.map((d, i) => i === k ? Object.assign({}, d, { lines }) : d);
+  // a line left out, given twice, unclear or unknown, or not a weekly checklist: nothing happens
+  for (const [o, re] of [[{ days: alt(0, ['Letters']) }, /no day for: "KPI pulse"/], [{ days: alt(0, ['Letters', 'KPI', 'receipts']) }, /"Check the receipts" is given twice/], [{ days: alt(3, ['insurance', 'Insurance credits']) }, /"insurance" fits 2 lines/], [{ days: alt(0, ['Letters', 'KPI', 'Payroll']) }, /"Payroll" is not on it/],
+    [{ days: alt(0, ['Letters', 'KPI', ' — ']) }, /is not on it/], [{ checklist: 'FC Daily' }, /not a weekly checklist/], [{ days: days.map(d => d.day === 'Monday' ? Object.assign({}, d, { day: 'Friday' }) : d) }, /Monday to Thursday/], [{ days: days.concat([days[0]]) }, /Each day once/], [{ days: [days[0]] }, /at least two/], [{ days: alt(0, []) }, /at least one line/]])
+    assert.match((await tool('cadence_week_split', ask(Object.assign({ confirmed: true }, o)))).error, re);
+  // its list is out today: not today
+  db.set('cadInst/t1', { id: 't1', checklistId: 'c_wk', date: today, assigneeId: 's_bo', status: 'certified', items: {}, itemOrder: [] });
+  assert.match((await tool('cadence_week_split', ask({ confirmed: true }))).error, /already out.*from tomorrow/); db.delete('cadInst/t1');
+  // first call: shows, changes nothing
+  const pv = await tool('cadence_week_split', ask()); assert.equal(pv.confirmed, false); assert.equal(pv.lines, 10); assert.equal(pv.comesUpNow, 'every Tuesday');
+  assert.deepEqual(pv.days.map(d => [d.checklist, d.comesUp, d.lines.length, d.goesTo, d.due]), [['Monday', 3], ['Tuesday', 3], ['Wednesday', 2], ['Thursday', 2]].map(([d, k]) => ['FC — Weekly (' + d + ')', 'every ' + d, k, 'duty "Sterilization": Bo Kim', '9:00 AM']));
+  assert.deepEqual(pv.days.map(d => d.startsOn.slice(0, 10)), [1, 2, 3, 4].map(next)); assert.equal(JSON.stringify(db.get('cadState/config')), conf1); assert.equal(cx(), c0);
+  // his yes: four checklists, every line once and whole, the old one archived with all of its lines, no list touched
+  const sp = await tool('cadence_week_split', ask({ confirmed: true })); assert.equal(sp.status, 'done'); assert.equal(cx(), c0 + 1); assert.equal(insts(), made);
+  const old = lists().find(c => c.id === 'c_wk'), four = lists().filter(c => /^FC — Weekly \(/.test(c.name)); assert.deepEqual(old, Object.assign({}, wk, { archived: true })); assert.equal(four.length, 4); assert.equal(new Set(four.map(c => c.id)).size, 4);
+  assert.deepEqual(four.flatMap(c => c.items).sort((x, y) => x.id < y.id ? -1 : 1), wk.items); assert.deepEqual(four[1].items.map(x => x.title), ['Import the aging', 'Work the aging line by line', 'Check the receipts']);
+  four.forEach((c, k) => assert.deepEqual(Object.assign({}, c, { id: 0, name: 0, items: 0 }), Object.assign({}, wk, { id: 0, name: 0, items: 0, schedule: Object.assign({}, wk.schedule, { weekday: k + 1 }) })));
+  assert.deepEqual(lists().filter(c => c.id !== 'c_wk' && !four.some(x => x.id === c.id)), conf0.checklists.filter(c => c.id !== 'c_wk'));
+  // Cadence's own day maker, over a week: each day its own list, to the duty's holder; also after the editor saved one
+  const week = cls => [0, 1, 2, 3, 4, 5, 6].map(i => { const d = plus(1 + i); return [new Date(d + 'T12:00:00Z').getUTCDay(), cctx.C.ov(structuredClone({ today: d, currentQuarter: '2026-Q4', instances: [], timeOff: [], staff: conf0.staff, positions: conf0.positions, checklists: cls.filter(c => c.items && (c.id === 'c_wk' || four.some(x => x.id === c.id))) }))]; }).sort((x, y) => x[0] - y[0]);
+  const chkWeek = cls => week(cls).forEach(([wd, mk]) => { assert.equal(mk.length, wd >= 1 && wd <= 4 ? 1 : 0); if (mk.length) { const c = four[wd - 1]; assert.equal(mk[0].checklistId, c.id); assert.equal(mk[0].assigneeId, 's_bo'); assert.deepEqual([...mk[0].items].map(x => x.itemId), c.items.map(x => x.id)); } });
+  chkWeek(lists()); const ed = structuredClone(four[0]); ed.schedule = Object.assign({}, ed.schedule, { dueTime: '10:00a' }); chkWeek(cctx.C.save({ checklists: lists(), audit: [] }, { type: 'SAVE_CHECKLIST', checklist: ed }).checklists);
+  // the old week still counts and reads as before, and a day checklist is found by name
+  const o = await tool('cadence_lists', { checklist: 'FC — Weekly', show: 'missed', from: plus(-8), to: today }); assert.deepEqual(o.lists.map(r => [r.checklist, r.items]), [['FC — Weekly', '1/10']]);
+  assert.equal((await tool('cadence_lines', { checklist: 'FC weekly wednesday' })).comesUp, 'every Wednesday'); assert.match((await tool('cadence_lines', { checklist: 'FC weekly' })).error, /More than one checklist/);
+  // undo: one checklist again; the day ones archived, kept for the lists made from them. Changed since, or out on its day: left alone
+  const c2 = structuredClone(db.get('cadState/config')), keep = structuredClone(c2); c2.checklists.find(c => c.id === four[2].id).items[0].title = 'Reworded'; db.set('cadState/config', c2);
+  assert.match((await tool('undo_change', { request: sp.request, confirmed: true })).error, /changed since: FC — Weekly \(Wednesday\)/); assert.deepEqual(db.get('cadState/config'), c2);
+  keep.checklists.find(c => c.id === 'c_wk').schedule.weekday = new Date(today + 'T12:00:00Z').getUTCDay(); db.set('cadState/config', structuredClone(keep)); db.set('cadInst/n1', { id: 'n1', checklistId: four[1].id, date: today, assigneeId: 's_bo', status: 'pending', items: {}, itemOrder: [] });
+  assert.match((await tool('undo_change', { request: sp.request, confirmed: true })).error, /out today/); db.delete('cadInst/n1'); delete keep.checklists.find(c => c.id === 'c_wk').schedule.weekday; db.set('cadState/config', structuredClone(keep));
+  // a line added before the split comes off the checklist it is on now
+  const un = await tool('undo_change', { request: sp.request, confirmed: true }); assert.equal(un.status, 'done'); assert.equal(un.backInUse, 'FC — Weekly'); assert.equal(insts(), made);
+  assert.deepEqual(lists().find(c => c.id === 'c_wk'), Object.assign({}, wk, { archived: false })); assert.deepEqual(lists().filter(c => four.some(x => x.id === c.id)), four.map(c => Object.assign({}, c, { archived: true })));
+  assert.match((await tool('undo_change', { request: sp.request, confirmed: true })).error, /brought back/);
+  const ad = await tool('cadence_line_add', { checklist: 'FC weekly', line: 'Extra', confirmed: true }), s2 = await tool('cadence_week_split', ask({ days: alt(0, ['Letters', 'KPI', 'Extra']), confirmed: true })); assert.equal(s2.status, 'done');
+  assert.equal((await tool('undo_change', { request: ad.request, confirmed: true })).lineTakenOff, 'Extra'); assert.ok(!lists().filter(c => !c.archived).some(c => (c.items || []).some(x => x.title === 'Extra')));
+  assert.match((await tool('recent_changes')).changes.find(x => x.request === s2.request).change, /Spread FC — Weekly over Monday, Tuesday, Wednesday, Thursday \(11 lines\)/);
+  ok('Cadence: a weekly checklist spread over the week, every line once, each on its own day by Cadence\'s own day maker and after its editor\'s Save, past lists and scores untouched, undone');
 }
 { // Staff Meeting Hub: a topic Claude adds is the topic the Hub's own bar makes, read back through the Hub's own code
   const hub = fs.readFileSync(repo + 'staff-meeting.html', 'utf8'), layer = fs.readFileSync(repo + 'nlo-meeting-db.js', 'utf8');
