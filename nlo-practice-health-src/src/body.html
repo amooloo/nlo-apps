@@ -1,0 +1,393 @@
+<div class="nlo" id="practice-health">
+  <header class="nlo-hero" id="overview">
+    <p class="nlo-eyebrow">Next Level Orthodontics</p>
+    <h1 class="nlo-title" id="title">Practice Health</h1>
+    <p class="nlo-lede" id="summary">In <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="periodLabel" data-row="0">—</span>, net production <span data-draw="dir" data-source="kpi" data-field="netProdChg" data-row="0">—</span> <b data-draw="num" data-fmt="pctabs" data-source="kpi" data-field="netProdChg" data-row="0">—</b> and collections <span data-draw="dir" data-source="kpi" data-field="collChg" data-row="0">—</span> <b data-draw="num" data-fmt="pctabs" data-source="kpi" data-field="collChg" data-row="0">—</b> compared with <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span>. The collection rate is <b data-draw="num" data-fmt="pct" data-source="kpi" data-field="collRate" data-row="0">—</b> against a goal of <b data-draw="goal">—</b>.</p>
+    <div class="nlo-bar">
+      <div class="nlo-seg" id="period-switch" role="group" aria-label="Period to show">
+        <button type="button" class="nlo-seg-btn" data-view="month" aria-pressed="false">Month</button>
+        <button type="button" class="nlo-seg-btn" data-view="quarter" aria-pressed="false">Quarter</button>
+        <button type="button" class="nlo-seg-btn" data-view="year" aria-pressed="true">Year</button>
+        <button type="button" class="nlo-seg-btn" data-view="12m" aria-pressed="false">12 months</button>
+      </div>
+      <div class="nlo-monthpick" id="month-picker" hidden>
+        <button type="button" class="nlo-step" data-step="-1" aria-label="Earlier">&#8249;</button>
+        <select class="nlo-month-select" id="month-select" aria-label="Month or year to show" data-draw="picker" data-source="period"></select>
+        <button type="button" class="nlo-step" data-step="1" aria-label="Later">&#8250;</button>
+      </div>
+      <p class="nlo-note" id="as-of">Figures run through <b data-draw="num" data-fmt="date" data-source="kpi" data-field="asOf" data-row="0">—</b>. <span class="nlo-partial" hidden>The latest month shown is not finished, so it is month to date.</span></p>
+    </div>
+  </header>
+
+  <section class="nlo-attn" id="attention" aria-labelledby="attention-title">
+    <h2 class="nlo-eyebrow" id="attention-title">Needs attention</h2>
+    <div class="nlo-attn-list dash-skeleton" data-draw="attention" data-source="attention attentionAr"></div>
+  </section>
+
+  <section class="nlo-kpis" id="headline" aria-label="Headline figures">
+    <button type="button" class="nlo-card nlo-kpi nlo-rise" id="kpi-production" data-open-tab="money" data-goto="money" data-embeddable>
+      <span class="nlo-kpi-label">Net production</span>
+      <span class="nlo-kpi-value dash-skeleton" data-draw="num" data-fmt="usd" data-source="kpi" data-field="netProd" data-row="0">—</span>
+      <span class="nlo-kpi-sub"><span class="nlo-delta" data-draw="delta" data-fmt="pct" data-good="up" data-source="kpi" data-field="netProdChg" data-row="0">—</span> vs <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span></span>
+      <span class="nlo-spark" data-draw="spark" data-color="blue" data-series="netProduction" data-name="Net production" data-source="recent"></span>
+    </button>
+    <button type="button" class="nlo-card nlo-kpi nlo-rise" id="kpi-collections" data-open-tab="money" data-goto="money" data-embeddable>
+      <span class="nlo-kpi-label">Collections</span>
+      <span class="nlo-kpi-value dash-skeleton" data-draw="num" data-fmt="usd" data-source="kpi" data-field="coll" data-row="0">—</span>
+      <span class="nlo-kpi-sub"><span class="nlo-delta" data-draw="delta" data-fmt="pct" data-good="up" data-source="kpi" data-field="collChg" data-row="0">—</span> vs <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span></span>
+      <span class="nlo-spark" data-draw="spark" data-color="green" data-series="collections" data-name="Collections" data-source="recent"></span>
+    </button>
+    <button type="button" class="nlo-card nlo-kpi nlo-rise" id="kpi-collection-rate" data-open-tab="money" data-goto="money" data-embeddable>
+      <span class="nlo-kpi-label">Collection rate</span>
+      <span class="nlo-kpi-value dash-skeleton" data-draw="num" data-fmt="pct" data-source="kpi" data-field="collRate" data-row="0">—</span>
+      <span class="nlo-kpi-sub"><span class="nlo-delta" data-draw="delta" data-fmt="pts" data-good="up" data-source="kpi" data-field="collRateGap" data-row="0">—</span> vs <span data-draw="goal">—</span> goal</span>
+      <span class="nlo-kpi-sub">Collections as a share of net production. In <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span>: <span data-draw="num" data-fmt="pct" data-source="kpi" data-field="collRatePrev" data-row="0">—</span></span>
+    </button>
+    <button type="button" class="nlo-card nlo-kpi nlo-rise" id="kpi-exams" data-open-tab="growth" data-goto="new-patients" data-embeddable>
+      <span class="nlo-kpi-label">New patient exams</span>
+      <span class="nlo-kpi-value dash-skeleton" data-draw="num" data-fmt="int" data-source="kpi" data-field="exams" data-row="0">—</span>
+      <span class="nlo-kpi-sub"><span class="nlo-delta" data-draw="delta" data-fmt="pct" data-good="up" data-source="kpi" data-field="examsChg" data-row="0">—</span> vs <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span></span>
+      <span class="nlo-spark" data-draw="spark" data-color="teal" data-series="exams" data-name="New patient exams" data-source="recent"></span>
+    </button>
+    <button type="button" class="nlo-card nlo-kpi nlo-rise" id="kpi-starts" data-open-tab="growth" data-goto="new-patients" data-embeddable>
+      <span class="nlo-kpi-label">New starts</span>
+      <span class="nlo-kpi-value dash-skeleton" data-draw="num" data-fmt="int" data-source="kpi" data-field="starts" data-row="0">—</span>
+      <span class="nlo-kpi-sub"><span class="nlo-delta" data-draw="delta" data-fmt="pct" data-good="up" data-source="kpi" data-field="startsChg" data-row="0">—</span> vs <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span></span>
+      <span class="nlo-spark" data-draw="spark" data-color="purple" data-series="starts" data-name="New starts" data-source="recent"></span>
+    </button>
+    <button type="button" class="nlo-card nlo-kpi nlo-rise" id="kpi-active" data-open-tab="patients" data-goto="patients" data-embeddable>
+      <span class="nlo-kpi-label">Active patients</span>
+      <span class="nlo-kpi-value dash-skeleton" data-draw="num" data-fmt="int" data-source="kpi" data-field="active" data-row="0">—</span>
+      <span class="nlo-kpi-sub"><span class="nlo-delta" data-draw="delta" data-fmt="count" data-good="up" data-source="kpi" data-field="activeChg" data-row="0">—</span> since <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevPoint" data-row="0">—</span></span>
+      <span class="nlo-spark" data-draw="spark" data-color="pink" data-series="active" data-name="Active patients" data-source="recent"></span>
+    </button>
+  </section>
+
+  <nav class="nlo-tabs" id="sections" aria-label="Sections of the page">
+    <button type="button" class="nlo-tab" data-tab="goals" aria-pressed="true">Goals</button>
+    <button type="button" class="nlo-tab" data-tab="trends" aria-pressed="false">Trends</button>
+    <button type="button" class="nlo-tab" data-tab="money" aria-pressed="false">Money</button>
+    <button type="button" class="nlo-tab" data-tab="growth" aria-pressed="false">New patients</button>
+    <button type="button" class="nlo-tab" data-tab="patients" aria-pressed="false">Patients</button>
+    <button type="button" class="nlo-tab" data-tab="schedule" aria-pressed="false">Schedule</button>
+    <button type="button" class="nlo-tab" data-tab="profit" aria-pressed="false">Profit</button>
+  </nav>
+
+  <section class="nlo-grid" id="tab-goals" data-panel="goals">
+    <article class="nlo-card nlo-panel nlo-wide" id="goals" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="goals-title">Staff-meeting goals</h2>
+        <p class="nlo-panel-sub">The five goals from Month-End Numbers. Conversion and collection rate follow the period or month picked at the top. Same-day starts are the year's average, and the patient counts were taken on <b data-draw="num" data-fmt="date" data-source="tx" data-field="asOf" data-row="0">—</b>. The line on each bar is the goal.</p>
+      </div>
+      <div class="nlo-goals dash-skeleton" data-draw="goals" data-source="goals"></div>
+    </article>
+  </section>
+
+  <section class="nlo-grid" id="tab-trends" data-panel="trends" hidden>
+    <article class="nlo-card nlo-panel nlo-wide" id="trends" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="trends-title">Year over year</h2>
+        <p class="nlo-panel-sub">Each line is one year, month by month, so the same months sit above each other. Every month pulled from Edge is kept, so this comparison grows as the months and years go by.</p>
+      </div>
+      <div class="nlo-bar">
+        <select class="nlo-month-select nlo-measure" id="measure-select" aria-label="Measure to compare">
+          <option value="netProduction">Net production</option>
+          <option value="collections">Collections</option>
+          <option value="collRate">Collection rate</option>
+          <option value="exams">New patient exams</option>
+          <option value="starts">Starts</option>
+          <option value="conversion">Conversion</option>
+          <option value="active">Active patients</option>
+          <option value="pastDue">Past due</option>
+          <option value="balance">Accounts receivable balance</option>
+        </select>
+        <ul class="nlo-legend" data-draw="trend-legend" data-source="trendMonths"></ul>
+      </div>
+      <div class="nlo-chart dash-skeleton" data-draw="chart-trend" data-source="trendMonths"></div>
+      <h3 class="nlo-kpi-label" id="trend-years-title">By year, with the change from the year before</h3>
+      <div class="nlo-mix nlo-mix-auto dash-skeleton" data-draw="list" data-source="trendTotals" data-key="label" data-value="value" data-sub="change"></div>
+      <p class="nlo-note">Each year is compared with the same months of the year before, so a year that is not finished is compared fairly.</p>
+    </article>
+  </section>
+
+  <section class="nlo-grid" id="tab-money" data-panel="money" hidden>
+    <article class="nlo-card nlo-panel" id="money" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="money-title">Production and collections</h2>
+        <p class="nlo-panel-sub">Net production is production after adjustments. When it runs ahead of collections, the difference builds up in accounts receivable. The shaded months are the period picked.</p>
+      </div>
+      <ul class="nlo-legend"><li class="nlo-legend-item"><i class="nlo-sw"></i>Net production</li><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-green"></i>Collections</li></ul>
+      <div class="nlo-chart dash-skeleton" data-draw="chart-money" data-source="recent"></div>
+    </article>
+
+    <article class="nlo-card nlo-panel" id="receivables" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="receivables-title">Past-due receivables</h2>
+        <p class="nlo-panel-sub">Past due at the end of <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="periodLabel" data-row="0">—</span>: <b data-draw="num" data-fmt="usd" data-source="kpi" data-field="pastDue" data-row="0">—</b>, which is <b data-draw="num" data-fmt="pct" data-source="kpi" data-field="pastDueShare" data-row="0">—</b> of a <b data-draw="num" data-fmt="usd" data-source="kpi" data-field="balance" data-row="0">—</b> balance. <span class="nlo-delta" data-draw="delta" data-fmt="pct" data-good="down" data-source="kpi" data-field="pastDueChg" data-row="0">—</span> since <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevPoint" data-row="0">—</span>.</p>
+      </div>
+      <ul class="nlo-legend"><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-yellow"></i>30 days</li><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-orange"></i>60 days</li><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-coral"></i>90 days</li><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-red"></i>120 days or more</li></ul>
+      <div class="nlo-chart dash-skeleton" data-draw="chart-ar" data-source="recent"></div>
+    </article>
+
+    <article class="nlo-card nlo-panel nlo-wide" id="adjustments" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="adjustments-title">Adjustments and write-offs</h2>
+        <p class="nlo-panel-sub">What came off charges each year, from Edge's Transaction Summary. A negative figure means more was reversed than written off that year. The latest year runs to the last report pulled.</p>
+      </div>
+      <div class="nlo-table-wrap dash-skeleton" data-draw="year-table" data-source="adjYears"></div>
+    </article>
+    <article class="nlo-card nlo-panel nlo-wide" id="collections-work" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="collections-work-title">Collections work</h2>
+        <p class="nlo-note ph-missing" data-missing="ar" hidden>No NLO A/R numbers are loaded yet. They come in with the numbers file (Update numbers).</p>
+        <p class="nlo-panel-sub">From NLO A/R, using the Edge report dated <b data-draw="num" data-fmt="date" data-field="reportDate" data-source="ar" data-row="0">—</b>. Past due here counts balances from the first day they are late, so it runs higher than the Practice Monitor figure above.</p>
+      </div>
+      <div class="nlo-stats">
+        <div class="nlo-stat" id="ar-patient">
+          <span class="nlo-stat-label">Patient past due</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="usd" data-field="patientPastDue" data-source="ar" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="int" data-field="patientAccounts" data-source="ar" data-row="0">—</span> accounts. Delinquency rate <span class="nlo-delta" data-draw="rate" data-field="patientDelinquencyPct" data-goal-field="patientGoalPct" data-source="ar" data-row="0">—</span> against a goal of <span data-draw="num" data-fmt="pctw" data-field="patientGoalPct" data-source="ar" data-row="0">—</span></span>
+        </div>
+        <div class="nlo-stat" id="ar-insurance">
+          <span class="nlo-stat-label">Insurance past due</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="usd" data-field="insurancePastDue" data-source="ar" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="int" data-field="insuranceAccounts" data-source="ar" data-row="0">—</span> accounts. Delinquency rate <span class="nlo-delta" data-draw="rate" data-field="insuranceDelinquencyPct" data-goal-field="insuranceGoalPct" data-source="ar" data-row="0">—</span> against a goal of <span data-draw="num" data-fmt="pctw" data-field="insuranceGoalPct" data-source="ar" data-row="0">—</span></span>
+        </div>
+        <div class="nlo-stat" id="ar-over90">
+          <span class="nlo-stat-label">Over 90 days late</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="usd" data-field="over90" data-source="ar" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="int" data-field="over90Accounts" data-source="ar" data-row="0">—</span> accounts</span>
+        </div>
+        <div class="nlo-stat" id="ar-credits">
+          <span class="nlo-stat-label">Credits to work</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="usd" data-field="creditsToWork" data-source="ar" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="int" data-field="creditAccounts" data-source="ar" data-row="0">—</span> accounts with a credit balance</span>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section class="nlo-grid" id="tab-growth" data-panel="growth" hidden>
+    <article class="nlo-card nlo-panel" id="new-patients" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="new-patients-title">New patients and starts</h2>
+        <p class="nlo-panel-sub">Starts per exam in <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="periodLabel" data-row="0">—</span>: <b data-draw="num" data-fmt="pct" data-source="kpi" data-field="startsPerExam" data-row="0">—</b>. In <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span>: <b data-draw="num" data-fmt="pct" data-source="kpi" data-field="startsPerExamPrev" data-row="0">—</b>. A start can come from an exam in an earlier month, so a single month can run over 100%.</p>
+      </div>
+      <ul class="nlo-legend"><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-teal"></i>New patient exams</li><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-starts"></i>Starts</li></ul>
+      <div class="nlo-chart dash-skeleton" data-draw="chart-growth" data-source="recent"></div>
+    </article>
+
+    <article class="nlo-card nlo-panel" id="start-types" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="start-types-title">Starts by type</h2>
+        <p class="nlo-panel-sub">New treatment contracts on Edge's Transaction Summary for <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="periodLabel" data-row="0">—</span>, averaging <b data-draw="num" data-fmt="usd" data-source="kpi" data-field="avgContract" data-row="0">—</b> each. Edge's Practice Monitor shows <b data-draw="num" data-fmt="int" data-source="kpi" data-field="edgeStarts" data-row="0">—</b> starts for the same period, because it counts every move into an active status. A contract counts as Phase 1 or Phase 2 when either its contract type or the patient's status at the start says so, because many Phase 1 patients are set up on a Limited contract. <span data-show-if="startsCheck" hidden>In <span data-draw="num" data-fmt="txt" data-source="startsCheck" data-field="year" data-row="0">—</span> there were <b data-draw="num" data-fmt="int" data-source="startsCheck" data-field="movesIntoActive" data-row="0">—</b> such moves: <b data-draw="num" data-fmt="int" data-source="startsCheck" data-field="fromStartScheduled" data-row="0">—</b> from Start Scheduled, which is <b data-draw="num" data-fmt="int" data-source="startsCheck" data-field="patientsFromStartScheduled" data-row="0">—</b> different patients, <b data-draw="num" data-fmt="int" data-source="startsCheck" data-field="fromRetention" data-row="0">—</b> from retention, <b data-draw="num" data-fmt="int" data-source="startsCheck" data-field="fromOther" data-row="0">—</b> from other statuses and <b data-draw="num" data-fmt="int" data-source="startsCheck" data-field="switches" data-row="0">—</b> switches from one appliance to another.</span></p>
+      </div>
+      <div class="nlo-stats">
+        <div class="nlo-stat" id="starts-full">
+          <span class="nlo-stat-label">Full treatment</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="kpi" data-field="fullStarts" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="int" data-source="kpi" data-field="fullStartsPrev" data-row="0">—</span> in <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span></span>
+        </div>
+        <div class="nlo-stat" id="starts-phase1">
+          <span class="nlo-stat-label">Phase 1</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="kpi" data-field="phase1Starts" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="int" data-source="kpi" data-field="phase1StartsPrev" data-row="0">—</span> in <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span></span>
+        </div>
+        <div class="nlo-stat" id="starts-phase2">
+          <span class="nlo-stat-label">Phase 2</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="kpi" data-field="phase2Starts" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="int" data-source="kpi" data-field="phase2StartsPrev" data-row="0">—</span> in <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span></span>
+        </div>
+        <div class="nlo-stat" id="starts-limited">
+          <span class="nlo-stat-label">Limited</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="kpi" data-field="limitedStarts" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="int" data-source="kpi" data-field="limitedStartsPrev" data-row="0">—</span> in <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span></span>
+        </div>
+        <div class="nlo-stat" id="starts-other">
+          <span class="nlo-stat-label">Re-treatment and pre-treatment</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="kpi" data-field="otherStarts" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="int" data-source="kpi" data-field="otherStartsPrev" data-row="0">—</span> in <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span></span>
+        </div>
+      </div>
+    </article>
+
+    <article class="nlo-card nlo-panel" id="waiting" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="waiting-title">Waiting to start</h2>
+        <p class="nlo-panel-sub">Patients who have had their exam and are not in treatment yet, counted on <b data-draw="num" data-fmt="date" data-source="pipeline" data-field="asOf" data-where="id=needed">—</b>.</p>
+      </div>
+      <div class="nlo-stats">
+        <div class="nlo-stat" id="waiting-needed">
+          <span class="nlo-stat-label">Pending (start needed)</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="pipeline" data-field="patients" data-where="id=needed">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="deltaCount" data-source="pipeline" data-field="change" data-where="id=needed">—</span> from a year earlier. Recommended treatment, not scheduled yet</span>
+        </div>
+        <div class="nlo-stat" id="waiting-scheduled">
+          <span class="nlo-stat-label">Start scheduled</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="pipeline" data-field="patients" data-where="id=scheduled">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="deltaCount" data-source="pipeline" data-field="change" data-where="id=scheduled">—</span> from a year earlier. Start appointment is booked</span>
+        </div>
+        <div class="nlo-stat" id="waiting-phase2">
+          <span class="nlo-stat-label">Phase 2 pending</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="pipeline" data-field="patients" data-where="id=phase2">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="deltaCount" data-source="pipeline" data-field="change" data-where="id=phase2">—</span> from a year earlier. Finished Phase 1, waiting for Phase 2</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="nlo-card nlo-panel" id="after-exam" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="after-exam-title">After the exam</h2>
+        <p class="nlo-panel-sub">Each exam is followed to see whether that patient started. Of <b data-draw="num" data-fmt="int" data-source="examStats" data-field="exams" data-row="0">—</b> exams in <span data-draw="num" data-fmt="txt" data-source="examStats" data-field="year" data-row="0">—</span>, <b data-draw="num" data-fmt="int" data-source="examStats" data-field="started" data-row="0">—</b> have started so far. For exams at least three months old the share is <b data-draw="num" data-fmt="pct" data-source="examStats" data-field="matureShare" data-row="0">—</b>. Half of starts come within <b data-draw="num" data-fmt="int" data-source="examStats" data-field="medianDays" data-row="0">—</b> days of the exam. <span data-show-if="examPick" hidden>Of <b data-draw="num" data-fmt="int" data-source="examPick" data-field="exams" data-row="0">—</b> exams in <span data-draw="num" data-fmt="txt" data-source="examPick" data-field="label" data-row="0">—</span>, <b data-draw="num" data-fmt="int" data-source="examPick" data-field="started" data-row="0">—</b> have started so far, which is <b data-draw="num" data-fmt="pct" data-source="examPick" data-field="share" data-row="0">—</b>, at an average fee of <b data-draw="num" data-fmt="usdFull" data-source="examPick" data-field="avgFee" data-row="0">—</b>.</span></p>
+      </div>
+      <ul class="nlo-legend"><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-teal"></i>Exams that month</li><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-cohort"></i>Started so far</li></ul>
+      <div class="nlo-chart dash-skeleton" data-draw="chart-cohort" data-source="examRows"></div>
+      <h3 class="nlo-kpi-label" id="outcomes-title">Where this year's exams stand</h3>
+      <div class="nlo-mix nlo-mix-auto dash-skeleton" data-draw="list" data-source="outcomeMix" data-key="outcome" data-value="count" data-fmt="int" data-sub="share" data-sub-fmt="pct0"></div>
+    </article>
+
+    <article class="nlo-card nlo-panel" id="start-mix" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="start-mix-title">Starts by appliance</h2>
+        <p class="nlo-panel-sub">Patients examined in <span data-draw="num" data-fmt="txt" data-source="examStats" data-field="year" data-row="0">—</span> who have started, by the appliance they are in now. Starts that came from an earlier year's exam are not counted here.</p>
+      </div>
+      <h3 class="nlo-kpi-label" id="start-mix-list-title">Starts, with each one's share</h3>
+      <div class="nlo-mix nlo-mix-auto dash-skeleton" data-draw="list" data-source="mixStarts" data-key="appliance" data-value="starts" data-fmt="int" data-sub="share" data-sub-fmt="pct0"></div>
+    </article>
+
+    <article class="nlo-card nlo-panel nlo-wide" id="referrals" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="referrals-title">Where starts come from</h2>
+        <p class="nlo-panel-sub">Patients who started in <span data-draw="num" data-fmt="txt" data-source="examStats" data-field="year" data-row="0">—</span>, by who referred them. This is for the whole year and does not follow the month picked. The average treatment fee for a new start is <b data-draw="num" data-fmt="usdFull" data-source="examStats" data-field="avgFee" data-row="0">—</b>. Referrals from individual patients are added together, so no patient is named.</p>
+      </div>
+      <div class="nlo-stats">
+        <div class="nlo-stat" id="ref-professional">
+          <span class="nlo-stat-label">Dentists and doctors</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="refKinds" data-field="starts" data-where="id=professional">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="pct0" data-source="refKinds" data-field="share" data-where="id=professional">—</span> of starts, from <span data-draw="num" data-fmt="int" data-source="refKinds" data-field="sources" data-where="id=professional">—</span> referring doctors</span>
+        </div>
+        <div class="nlo-stat" id="ref-patient">
+          <span class="nlo-stat-label">Patients and families</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="refKinds" data-field="starts" data-where="id=patient">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="pct0" data-source="refKinds" data-field="share" data-where="id=patient">—</span> of starts</span>
+        </div>
+        <div class="nlo-stat" id="ref-other">
+          <span class="nlo-stat-label">Online and other</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="refKinds" data-field="starts" data-where="id=other">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="pct0" data-source="refKinds" data-field="share" data-where="id=other">—</span> of starts</span>
+        </div>
+        <div class="nlo-stat" id="ref-none">
+          <span class="nlo-stat-label">No source recorded</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="refKinds" data-field="starts" data-where="id=none">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="pct0" data-source="refKinds" data-field="share" data-where="id=none">—</span> of starts</span>
+        </div>
+      </div>
+      <h3 class="nlo-kpi-label" id="referral-top-title">Top sources, with their share of all starts</h3>
+      <div class="nlo-mix nlo-mix-auto dash-skeleton" data-draw="list" data-source="refTop" data-key="source" data-value="starts" data-fmt="int" data-sub="share" data-sub-fmt="pct0"></div>
+    </article>
+  </section>
+
+  <section class="nlo-grid" id="tab-patients" data-panel="patients" hidden>
+    <article class="nlo-card nlo-panel" id="patients" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="patients-title">Active patients</h2>
+        <p class="nlo-panel-sub">Patients in Phase 1, Phase 2 or full treatment. In <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="periodLabel" data-row="0">—</span> there were <b data-draw="num" data-fmt="int" data-source="kpi" data-field="fullStarts" data-row="0">—</b> full-treatment starts and <b data-draw="num" data-fmt="int" data-source="kpi" data-field="debonds" data-row="0">—</b> full debonds, a debond-to-start ratio of <b data-draw="num" data-fmt="ratio" data-source="kpi" data-field="debondRatio" data-row="0">—</b>. In <span data-draw="num" data-fmt="txt" data-source="kpi" data-field="prevLabel" data-row="0">—</span> it was <b data-draw="num" data-fmt="ratio" data-source="kpi" data-field="debondRatioPrev" data-row="0">—</b>. Below 1.00, more patients are starting than finishing. At the end of the period there were <b data-draw="num" data-fmt="int" data-source="kpi" data-field="phase1Patients" data-row="0">—</b> in Phase 1, <b data-draw="num" data-fmt="int" data-source="kpi" data-field="phase2Patients" data-row="0">—</b> in Phase 2 and <b data-draw="num" data-fmt="int" data-source="kpi" data-field="fullPatients" data-row="0">—</b> in full treatment.</p>
+      </div>
+      <ul class="nlo-legend"><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-active"></i>Active patients</li></ul>
+      <div class="nlo-chart dash-skeleton" data-draw="chart-patients" data-source="recent"></div>
+    </article>
+
+    <article class="nlo-card nlo-panel" id="treatment-time" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="treatment-time-title">Treatment time and follow-up</h2>
+        <p class="nlo-panel-sub">Counts taken from Edge on <b data-draw="num" data-fmt="date" data-source="tx" data-field="asOf" data-row="0">—</b>. Past treatment time means the months in treatment are more than the months planned. <span data-show-if="txBefore" hidden>At the count before, on <span data-draw="num" data-fmt="date" data-source="txBefore" data-field="asOf" data-row="0">—</span>, there were <b data-draw="num" data-fmt="int" data-source="txBefore" data-field="pastTreatmentTime" data-row="0">—</b> past treatment time and <b data-draw="num" data-fmt="int" data-source="txBefore" data-field="activeNoAppointment" data-row="0">—</b> active with no appointment.</span></p>
+      </div>
+      <div class="nlo-stats">
+        <div class="nlo-stat" id="tx-past">
+          <span class="nlo-stat-label">Past treatment time</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="tx" data-field="pastTreatmentTime" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="pct" data-source="tx" data-field="pastShare" data-row="0">—</span> of active patients</span>
+        </div>
+        <div class="nlo-stat" id="tx-over6">
+          <span class="nlo-stat-label">More than 6 months over</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="tx" data-field="pastOver6Months" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="int" data-source="tx" data-field="pastOver12Months" data-row="0">—</span> of them are more than a year over</span>
+        </div>
+        <div class="nlo-stat" id="tx-noappt">
+          <span class="nlo-stat-label">Active with no appointment</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="tx" data-field="activeNoAppointment" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="pct" data-source="tx" data-field="noAppointmentShare" data-row="0">—</span> of active patients</span>
+        </div>
+        <div class="nlo-stat" id="tx-obs">
+          <span class="nlo-stat-label">Growth guidance with no appointment</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="int" data-source="tx" data-field="observationNoAppointment" data-row="0">—</span>
+          <span class="nlo-stat-sub">Patients being watched who have no next visit booked</span>
+        </div>
+      </div>
+    </article>
+    <article class="nlo-card nlo-panel nlo-wide" id="case-mix" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="case-mix-title">Aligners, braces and other appliances</h2>
+        <p class="nlo-panel-sub">Every patient in an active status on <b data-draw="num" data-fmt="date" data-source="mixSummary" data-field="asOf" data-row="0">—</b>, grouped by appliance: <b data-draw="num" data-fmt="int" data-source="mixSummary" data-field="total" data-row="0">—</b> in all. Aligners are <b data-draw="num" data-fmt="pct" data-source="mixSummary" data-field="alignerShare" data-row="0">—</b> of them, against <b data-draw="num" data-fmt="pct" data-source="mixSummary" data-field="alignerShareBefore" data-row="0">—</b> on <span data-draw="num" data-fmt="date" data-source="mixSummary" data-field="before" data-row="0">—</span>. Braces, with InBrace, are <b data-draw="num" data-fmt="pct" data-source="mixSummary" data-field="bracesShare" data-row="0">—</b>, against <b data-draw="num" data-fmt="pct" data-source="mixSummary" data-field="bracesShareBefore" data-row="0">—</b>. This counts every active status, limited treatment included, so it runs a little higher than the Practice Monitor's active patients.</p>
+      </div>
+      <h3 class="nlo-kpi-label" id="case-mix-list-title">Active patients by appliance, with the change from a year earlier</h3>
+      <div class="nlo-mix nlo-mix-auto dash-skeleton" data-draw="list" data-source="mixActive" data-key="appliance" data-value="patients" data-fmt="int" data-sub="change" data-sub-fmt="deltaCount"></div>
+    </article>
+  </section>
+  <section class="nlo-grid" id="tab-schedule" data-panel="schedule" hidden>
+    <article class="nlo-card nlo-panel" id="missed" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="missed-title">Missed appointments</h2>
+        <p class="nlo-panel-sub">Missed this year: <b data-draw="num" data-fmt="int" data-field="missed" data-source="sched" data-row="0">—</b>, which is <b data-draw="num" data-fmt="pct" data-field="missedRate" data-source="sched" data-row="0">—</b> of booked visits. Last year: <b data-draw="num" data-fmt="int" data-field="missedPrev" data-source="sched" data-row="0">—</b>, or <b data-draw="num" data-fmt="pct" data-field="missedRatePrev" data-source="sched" data-row="0">—</b>. Booked visits are kept plus missed. <span data-show-if="missedPick" hidden>In <span data-draw="num" data-fmt="txt" data-source="missedPick" data-field="label" data-row="0">—</span> there were <b data-draw="num" data-fmt="int" data-source="missedPick" data-field="missed" data-row="0">—</b>. In the same month a year earlier: <b data-draw="num" data-fmt="int" data-source="missedPick" data-field="missedPrev" data-row="0">—</b>.</span></p>
+      </div>
+      <ul class="nlo-legend"><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-missed"></i>Missed appointments</li></ul>
+      <div class="nlo-chart nlo-chart-mid dash-skeleton" data-draw="chart-missed" data-source="missedRows"></div>
+    </article>
+
+    <article class="nlo-card nlo-panel" id="visits" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="visits-title">Kept visits</h2>
+        <p class="nlo-panel-sub">Kept visits this year: <b data-draw="num" data-fmt="int" data-field="kept" data-source="sched" data-row="0">—</b>, <span class="nlo-delta" data-draw="delta" data-fmt="pct" data-good="up" data-field="keptChg" data-source="sched" data-row="0">—</span> against last year. Comfort visits were <b data-draw="num" data-fmt="pct" data-field="comfortShare" data-source="sched" data-row="0">—</b> of them, and <b data-draw="num" data-fmt="pct" data-field="comfortSharePrev" data-source="sched" data-row="0">—</b> last year. Every year is counted over the same dates.</p>
+      </div>
+      <div class="nlo-chart nlo-chart-short dash-skeleton" data-draw="chart-years" data-source="visitYears"></div>
+      <h3 class="nlo-kpi-label" id="visit-mix-title">This year by type of visit, with the change from last year</h3>
+      <div class="nlo-mix dash-skeleton" data-draw="mix" data-source="visitMix"></div>
+    </article>
+  </section>
+
+  <section class="nlo-grid" id="tab-profit" data-panel="profit" hidden>
+    <article class="nlo-card nlo-panel nlo-wide" id="profit" data-embeddable>
+      <div class="nlo-panel-head">
+        <h2 class="nlo-h2" id="profit-title">Profit and overhead</h2>
+        <p class="nlo-note ph-missing" data-missing="qb" hidden>No QuickBooks numbers are loaded yet. They come in with the numbers file (Update numbers).</p>
+        <p class="nlo-panel-sub">From QuickBooks, cash basis, for <b data-draw="num" data-fmt="txt" data-source="profit" data-field="scope" data-row="0">—</b>. Operating profit is what is left before doctor pay, interest, depreciation and amortization. <span class="nlo-month-note" hidden>Payroll goes through a clearing account and is reclassified later, so one month's staff pay and profit can be far off.</span> <span class="nlo-clearing" hidden><b data-draw="num" data-fmt="usd" data-source="profit" data-field="payrollClearing" data-row="0">—</b> of payroll is still in the Payroll Clearing account, so staff pay by month looks uneven until it is reclassified.</span></p>
+      </div>
+      <div class="nlo-stats">
+        <div class="nlo-stat" id="qb-income">
+          <span class="nlo-stat-label">Income</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="usd" data-source="profit" data-field="income" data-row="0">—</span>
+          <span class="nlo-stat-sub">Patient collections less refunds. <span class="nlo-prev-part" hidden><span class="nlo-delta" data-draw="delta" data-fmt="pct" data-good="up" data-source="profit" data-field="incomeChg" data-row="0">—</span> vs <span data-draw="num" data-fmt="txt" data-source="profit" data-field="prevScope" data-row="0">—</span></span></span>
+        </div>
+        <div class="nlo-stat" id="qb-overhead">
+          <span class="nlo-stat-label">Overhead, as booked</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="pct" data-source="profit" data-field="overheadPct" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="usd" data-source="profit" data-field="expenses" data-row="0">—</span> of operating expenses. Staff pay and benefits are <span data-draw="num" data-fmt="pct" data-source="profit" data-field="staffPct" data-row="0">—</span> of income. <span class="nlo-prev-part" hidden>Overhead was <span data-draw="num" data-fmt="pct" data-source="profit" data-field="overheadPrev" data-row="0">—</span> a year earlier.</span> <span class="nlo-own-part" hidden>About <b data-draw="num" data-fmt="pct" data-source="profit" data-field="overheadAdjPct" data-row="0">—</b> once an estimated <span data-draw="num" data-fmt="usd" data-source="profit" data-field="ownPayWaiting" data-row="0">—</span> of your own pay, still in Payroll Clearing, is taken out.</span></span>
+        </div>
+        <div class="nlo-stat" id="qb-operating">
+          <span class="nlo-stat-label">Operating profit</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="usd" data-source="profit" data-field="operatingIncome" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="pct" data-source="profit" data-field="operatingMargin" data-row="0">—</span> of income. <span class="nlo-prev-part" hidden><span class="nlo-delta" data-draw="delta" data-fmt="pct" data-good="up" data-source="profit" data-field="operatingChg" data-row="0">—</span> vs a year earlier</span></span>
+        </div>
+        <div class="nlo-stat" id="qb-net">
+          <span class="nlo-stat-label">Net income</span>
+          <span class="nlo-stat-value dash-skeleton" data-draw="num" data-fmt="usd" data-source="profit" data-field="netIncome" data-row="0">—</span>
+          <span class="nlo-stat-sub"><span data-draw="num" data-fmt="pct" data-source="profit" data-field="netMargin" data-row="0">—</span> of income, after <span data-draw="num" data-fmt="usd" data-source="profit" data-field="doctorExpenses" data-row="0">—</span> of doctor pay and expenses. <span class="nlo-prev-part" hidden><span class="nlo-delta" data-draw="delta" data-fmt="pct" data-good="up" data-source="profit" data-field="netChg" data-row="0">—</span> vs a year earlier</span></span>
+        </div>
+      </div>
+      <ul class="nlo-legend"><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-green"></i>Income</li><li class="nlo-legend-item"><i class="nlo-sw nlo-sw-orange"></i>Operating expenses</li></ul>
+      <div class="nlo-chart dash-skeleton" data-draw="chart-profit" data-source="qbMonths"></div>
+      <h3 class="nlo-kpi-label" id="expense-title">Operating expenses by group, with each one's share of income</h3>
+      <div class="nlo-mix nlo-mix-auto dash-skeleton" data-draw="list" data-source="qbCats" data-key="name" data-value="amount" data-fmt="usd" data-sub="share" data-sub-fmt="pct"></div>
+    </article>
+  </section>
+</div>
