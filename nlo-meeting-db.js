@@ -128,13 +128,13 @@
   const ymdOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const addDays = (ymd, n) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd); const d = new Date(+m[1], +m[2] - 1, +m[3], 12); d.setDate(d.getDate() + n); return ymdOf(d); };
   async function cadenceCopy(fs) {
-    const td = ymdOf(new Date()), lo = addDays(td, -32), hi = addDays(td, 40);
-    /* (only the last 32 days up to today: the scoreboard's window — fewer reads than every list made ahead) */
+    const td = ymdOf(new Date()), lo = addDays(td, -37), hi = addDays(td, 40);
+    /* (only the last 37 days up to today: the scoreboard's window and the whole week it starts in — fewer reads than every list made ahead) */
     const [cfg, toff, inst] = await Promise.all([fs.doc('cadState/config').get(), fs.doc('cadState/timeoff').get(), fs.collection('cadInst').where('date', '>=', lo).where('date', '<=', td).get()]);
     const c = cfg.exists ? (cfg.data() || {}) : {};
     const arr = v => Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : []);
     const staff = arr(c.staff).filter(x => x && x.id).map(x => ({ id: x.id, name: String(x.name || ''), status: x.status || 'active' }));
-    const checklists = arr(c.checklists).filter(x => x && x.id).map(x => ({ id: x.id, name: String(x.name || ''), schedule: { kind: (x.schedule || {}).kind || '', dueTime: (x.schedule || {}).dueTime || '' } }));
+    const checklists = arr(c.checklists).filter(x => x && x.id).map(x => ({ id: x.id, name: String(x.name || ''), archived: !!x.archived, schedule: { kind: (x.schedule || {}).kind || '', dueTime: (x.schedule || {}).dueTime || '', weekday: (x.schedule || {}).weekday ?? null } }));
     const instances = [];
     inst.forEach(d => { const i = d.data() || {}; if (i.date >= lo && i.date <= td) instances.push({ id: i.id || d.id, date: i.date, checklistId: i.checklistId || '', assigneeId: i.assigneeId || '', status: i.status || '' }); });
     const e = toff.exists ? ((toff.data() || {}).e || {}) : {};

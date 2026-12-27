@@ -325,7 +325,7 @@ ok(pre && arrOf(pre.staff).length === CAD_STAFF.length && pre.practiceName === S
 ok(oldSt && !oldSt.staff && oldSt.practiceName === 'Cadence has moved. Reload this page.' && arrOf(oldSt.instances).length === before.inst, 'the old copy: no staff list, a practice name that says it moved, the rest kept');
 ok((await dbGet('nlo/cadence/moved') || {}).to === 'nlo-cases' && (await dbGet('nlo/cadence/pause')) === null, 'marked moved (and no longer paused)');
 const fm = await dbGet('nlo/cadence/forMeeting'), fmMove = fm && fm.at;
-ok(fm && typeof fm.at === 'number' && arrOf(fm.staff).length === CAD_STAFF.length && arrOf(fm.instances).every(x => x.date >= addDays(TODAY, -32)) && arrOf(fm.instances).length > 0, 'the Staff Meeting copy (the last month’s lists)');
+ok(fm && typeof fm.at === 'number' && arrOf(fm.staff).length === CAD_STAFF.length && arrOf(fm.instances).every(x => x.date >= addDays(TODAY, -37)) && arrOf(fm.instances).length > 0, 'the Staff Meeting copy (the last month’s lists)');
 // the page from before the move can't be used any more
 await K.page.waitForTimeout(1500);
 ok(!(await K.page.isVisible('.staff-shell')), 'the page from before: Kaylee’s screen empties (no staff list)');
