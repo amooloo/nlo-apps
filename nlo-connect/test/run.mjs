@@ -1118,7 +1118,7 @@ function busyNow() { return false; }`);
     'const todayYmd = () => ' + JSON.stringify(today) + ';\n' + line(hub, 'const isActive =') + '\n' + cut(hub, 'const CATS = {', 'function catPill') + cut(hub, 'const DEFAULT_TAGS = [', 'const tags = () =>') + line(hub, 'const meetingDate =') + '\n' +
     cut(hub, 'const isPushed =', 'const pushedInbox') + line(hub, 'const byStarThenOld') + '\n' + cut(hub, 'const byTagOrder =', 'RENDER.inbox') + 'const sortActions = x => x, openActions = () => [], snapHasNumbers = () => true, snapHasTeam = () => true, okey = k => k;\n' +
     cut(hub, 'function buildQueue(', 'function snapshotNow') + 'let made = null; const P = (...a) => a.join("/"), newKey = () => "k", db = { ref: () => ({ set: async v => { made = v; } }) };\n' + cut(hub, 'async function addInbox(', 'function capAdd') +
-    '\nthis.H = { S, plain, guessCategory, addInbox, openInbox, buildQueue, runQueue, tagList, tagsOf, guessTags, tagGroups, made: () => made };', hctx);
+    '\nthis.H = { S, plain, guessCategory, addInbox, openInbox, buildQueue, runQueue, tagList, tagsOf, guessTags, tagGroups, valueList, guessValue, made: () => made };', hctx);
   const H = hctx.H, col = c => Object.fromEntries([...db].filter(([k]) => k.startsWith(c + '/')).map(([k, v]) => [k.split('/')[1], H.plain(structuredClone(v), true)]).filter(([, v]) => v !== null));
   const load = () => { H.S.inbox = col('mtgInbox'); H.S.kpiDefs = col('mtgKpiDefs'); const p = db.get('hubRoster/live').people; H.S.roster = Object.keys(p).map(id => Object.assign({ id }, p[id])); H.S.meeting = H.plain(structuredClone(db.get('mtgMeetings/' + mtg)), true); };
   load();
@@ -1138,7 +1138,7 @@ function busyNow() { return false; }`);
   const key = fresh.find(k => k.startsWith('mtgInbox/')), id = key.split('/')[1]; assert.match(id, /^[A-Za-z0-9_-]{20}$/); // (an id the rules take)
   assert.ok(!JSON.stringify(db.get(fresh.find(k => k.startsWith('cxlog/')))).includes('card policy')); // (sealed)
   // the record is the one the Hub's Add button makes (its own code, signed in as Dr. A), but for the time and "via"
-  await H.addInbox(topic, H.guessCategory(topic), H.S.roster.find(p => p.id === 's_amir'), true, 'claude', H.guessTags(topic, H.tagList(H.S.config)));
+  await H.addInbox(topic, H.guessCategory(topic), H.S.roster.find(p => p.id === 's_amir'), true, 'claude', H.guessTags(topic, H.tagList(H.S.config)), H.guessValue(topic, H.valueList(H.S.config)));
   assert.deepEqual(ad.tags, ['New patients']); assert.match(ad.tagsFrom, /keyword rules/); assert.deepEqual(Array.from(H.made().tags), ['new_patients']);
   const rec = H.plain(structuredClone(db.get(key)), true); assert.ok(Math.abs(rec.createdAt - Date.now()) < 5000);
   assert.equal(JSON.stringify(Object.assign({}, rec, { createdAt: 0 })), JSON.stringify(Object.assign({}, H.made(), { createdAt: 0 })));
@@ -1271,7 +1271,7 @@ function busyNow() { return false; }`);
     'const todayYmd = () => ' + JSON.stringify(today) + ';\n' + cut(layer, 'function plain(v', 'function getIn') + line(hub, 'function arrOf(') + '\n' + line(hub, 'const entriesOf') + '\n' + line(hub, 'function clip(') + '\n' + cut(hub, 'const CATS = {', 'function catPill') +
     cut(hub, 'const DEFAULT_TAGS = [', 'const tags = () =>') + cut(hub, 'function setItemTags(', 'function itemTagsSheet(') + line(hub, 'const meetingDate =') + '\n' + cut(hub, 'const isPushed =', 'const pushedInbox') + line(hub, 'const byStarThenOld') + '\n' + cut(hub, 'const byTagOrder =', 'RENDER.inbox') +
     'const sortActions = x => x, openActions = () => [], snapHasNumbers = () => true, snapHasTeam = () => true, okey = k => k;\n' + cut(hub, 'function buildQueue(', 'function snapshotNow') + cut(hub, 'async function addInbox(', 'function capAdd') +
-    '\nthis.H = { S, plain, tagList, tagsOf, guessTags, tagGroups, setItemTags, addInbox, openInbox, buildQueue, sent: () => sent, made: () => made };', hctx);
+    '\nthis.H = { S, plain, tagList, tagsOf, guessTags, tagGroups, valueList, valueOf, guessValue, valueGroups, setItemTags, setItemBuckets, addInbox, openInbox, buildQueue, sent: () => sent, made: () => made };', hctx);
   const H = hctx.H, load = () => { H.S.inbox = Object.fromEntries([...db].filter(([k]) => k.startsWith('mtgInbox/')).map(([k, v]) => [k.split('/')[1], H.plain(structuredClone(v), true)]).filter(([, v]) => v)); H.S.meeting = structuredClone(db.get('mtgMeetings/' + mtg)); const c = db.get('mtgState/config'); H.S.config = c ? H.plain(structuredClone(c), true) : {}; };
   const snap = () => J([...db].filter(([k]) => /^mtg/.test(k)).sort()), logs = () => [...db.keys()].filter(k => k.startsWith('cxlog/')).length;
   load();
@@ -1329,7 +1329,7 @@ function busyNow() { return false; }`);
   const real = store.commit; store.commit = async x => { db.get('mtgInbox/-E1').text = EDGE[1] + ' (by March)'; ver.set('mtgInbox/-E1', ++tick); return real.call(store, x); };
   assert.match((await tool('meeting_topic_tags', { topic: EDGE[1], add: ['Team'] })).error, /a moment ago/); store.commit = real; assert.deepEqual(db.get('mtgInbox/-E1').tags, ['financial']); assert.equal(db.get('mtgInbox/-E1').text, EDGE[1] + ' (by March)'); assert.equal(logs(), l1);
   // the tags and their log line go in together or not at all
-  store.commit = async w => { assert.deepEqual(w.map(x => x.path.split('/')[0]).sort(), ['cxlog', 'mtgInbox']); assert.deepEqual(w.find(x => x.path.startsWith('mtgInbox/')).mask, ['tags', '_by']); const e = new Error('firestore 503'); e.status = 503; throw e; };
+  store.commit = async w => { assert.deepEqual(w.map(x => x.path.split('/')[0]).sort(), ['cxlog', 'mtgInbox']); assert.deepEqual(w.find(x => x.path.startsWith('mtgInbox/')).mask, ['tags', 'value', '_by']); const e = new Error('firestore 503'); e.status = 503; throw e; };
   assert.equal((await call('tools/call', { name: 'meeting_topic_tags', arguments: { topic: EDGE[2], add: ['Team'] } })).isError, true); store.commit = real; assert.deepEqual(db.get('mtgInbox/-E2').tags, ['financial']);
 
   // undo: only with confirmed; the tags it had go back (also when Firestore gives the record back in another order); changed since: left alone
@@ -1337,7 +1337,7 @@ function busyNow() { return false; }`);
   const tm = await tool('meeting_topic_tags', { topic: EDGE[3], add: ['Team'], remove: ['Financial'] }); assert.deepEqual(db.get('mtgInbox/-E3').tags, ['team']);
   db.set('mtgInbox/-E3', Object.fromEntries(Object.entries(db.get('mtgInbox/-E3')).reverse()));
   const un = await tool('undo_change', { request: tm.request, confirmed: true }); assert.equal(un.status, 'done'); assert.deepEqual(un.tags, ['Financial']); assert.deepEqual(db.get('mtgInbox/-E3').tags, ['financial']);
-  assert.match((await tool('undo_change', { request: un.request, confirmed: true })).error, /already an undo.*meeting_topic_tags/); assert.match((await tool('undo_change', { request: tm.request, confirmed: true })).error, /changed that topic's tags since/);
+  assert.match((await tool('undo_change', { request: un.request, confirmed: true })).error, /already an undo.*meeting_topic_tags/); assert.match((await tool('undo_change', { request: tm.request, confirmed: true })).error, /core value or tags since/);
   const t4 = await tool('meeting_topic_tags', { topic: EDGE[4], add: ['Lab'] }); db.get('mtgInbox/-E4').tags = ['financial', 'lab', 'team']; // (someone added Team in the Hub)
   assert.match((await tool('undo_change', { request: t4.request, confirmed: true })).error, /left alone/); assert.deepEqual(db.get('mtgInbox/-E4').tags, ['financial', 'lab', 'team']);
   // undoing the tag that took the last one off... and the one that put the first one on (no field again)
@@ -1360,10 +1360,52 @@ function busyNow() { return false; }`);
   // undoing the add takes the tagged topic off; once its tags were changed since, it is left alone
   assert.equal((await tool('undo_change', { request: a3.request, confirmed: true })).status, 'done'); await tool('meeting_topic_tags', { topic: a1.topic, remove: ['Front desk'] }); assert.match((await tool('undo_change', { request: a1.request, confirmed: true })).error, /changed or handled/);
 
+  // ----- core values: the big buckets (Amir: "the four core values are the bigger buckets ... so I want both") -----
+  { // the same four and the same suggestions as the Hub, side by side; a reworded name keeps its place
+    const VC = [undefined, {}, { values: 'x' }, { values: { finish: { name: ' Great  Results ', words: 'debond, smile reveal' }, nope: { name: 'x' }, communication: { words: 'weave' } } }];
+    const VSAY = SAY.concat(['Coffee bar needs restocking for parents', 'Morning huddle keeps starting late', 'Cadence checklists are not getting done', 'Debond photos are being skipped', 'Greeting patients by name at check-in', 'Hand-off notes to the next assistant', 'smile reveal day', 'great results!', 'Weave texts', 'accountability for the lab']);
+    VC.forEach(cfg => { const a = AGX.valueList(cfg); assert.deepEqual(J(a), J(H.valueList(cfg))); VSAY.forEach(x => assert.equal(AGX.guessValue(x, a), H.guessValue(x, H.valueList(cfg)), x)); });
+    assert.deepEqual(AGX.valueList().map(v => v.name), ['Great Finish', 'Great Hospitality', 'Great Accountability', 'Great Communication']);
+    assert.deepEqual(AGX.valueList(VC[3]).map(v => v.id + ':' + v.name), ['finish:Great Results', 'hospitality:Great Hospitality', 'accountability:Great Accountability', 'communication:Great Communication']);
+    assert.equal(AGX.guessValue('Morning huddle keeps starting late', AGX.valueList()), 'communication'); assert.equal(AGX.guessValue('Why are we doing this?', AGX.valueList()), '');
+    assert.equal(AGX.valueOf({ value: 'hospitality' }, AGX.valueList()).name, 'Great Hospitality'); assert.equal(AGX.valueOf({ value: 'nope' }, AGX.valueList()), null);
+    const m = await tool('meetings'), c = m.meetings.find(x => x.date === mtg); assert.deepEqual(m.coreValues, ['Great Finish', 'Great Hospitality', 'Great Accountability', 'Great Communication']); assert.deepEqual(Object.keys(c.waitingByCoreValue), ['None yet']);
+    // set on his ask, by name (the word after Great is enough), with or without tags in the same call; only the two fields
+    const sv = snap(), k2 = 'mtgInbox/-E2', was2 = J(db.get(k2));
+    const r = await tool('meeting_topic_tags', { topic: EDGE[2], core_value: 'accountability' }); assert.equal(r.changed, true); assert.equal(r.coreValue, 'Great Accountability'); assert.equal(r.coreValueBefore, 'none yet'); assert.deepEqual(r.tags, ['Financial']); assert.match(r.note, /core value is set/);
+    { const is = J(db.get(k2)); assert.equal(is.value, 'accountability'); assert.deepEqual(is.tags, was2.tags); ['value', '_up', '_by'].forEach(k => { delete is[k]; delete was2[k]; }); assert.deepEqual(is, was2); }
+    assert.deepEqual(snap().filter(([k]) => k !== k2), sv.filter(([k]) => k !== k2));
+    load(); await H.setItemBuckets('-E2', ['financial'], 'accountability'); assert.deepEqual(J(H.sent()), { 'inbox/-E2/tags': ['financial'], 'inbox/-E2/value': 'accountability' }); // (the Hub's picker writes the same two fields)
+    const both = await tool('meeting_topic_tags', { topic: 'marpe', core_value: 'Great Finish', add: ['Team'], remove: ['Lab'] }); assert.equal(both.coreValue, 'Great Finish'); assert.deepEqual(both.tags, ['New patients', 'Clinical', 'Team']); assert.match(both.note, /core value and tags are set/);
+    assert.equal(db.get('mtgInbox/-M').value, 'finish'); assert.deepEqual(db.get('mtgInbox/-M').tags, ['new_patients', 'clinical', 'team']);
+    assert.equal((await tool('meeting_topic_tags', { topic: EDGE[2], core_value: 'GREAT accountability' })).changed, false);
+    assert.match((await tool('meeting_topic_tags', { topic: EDGE[2], core_value: 'Great Teamwork' })).error, /No such core value: Great Teamwork\. The four are: Great Finish, Great Hospitality, Great Accountability, Great Communication/); assert.equal(db.get(k2).value, 'accountability');
+    // meetings puts the topics under the four, in their order; the Hub groups and runs them the same way
+    const c2 = (await tool('meetings')).meetings.find(x => x.date === mtg); assert.deepEqual(Object.keys(c2.waitingByCoreValue), ['Great Finish', 'Great Accountability', 'None yet']); assert.deepEqual(c2.waitingByCoreValue['Great Accountability'], [EDGE[2]]); assert.deepEqual(c2.waitingByCoreValue['Great Finish'], ['Protocol change for MARPE']);
+    load(); const vg = Array.from(H.valueGroups(H.openInbox()), x => [x[0] ? x[0].name : 'none', Array.from(x[1], y => (y[0] ? y[0].name : 'No tag') + ' ' + y[1].length)]);
+    assert.deepEqual(vg.slice(0, 2), [['Great Finish', ['New patients 1']], ['Great Accountability', ['Financial 1']]]); assert.equal(vg[2][0], 'none');
+    const qv = Array.from(H.buildQueue({}, 'value')); assert.deepEqual(qv.slice(0, 3), ['numbers', 'i:-M', 'i:-E2']); assert.equal(qv.filter(k => k.startsWith('i:')).length, Array.from(H.buildQueue({})).filter(k => k.startsWith('i:')).length); assert.deepEqual(qv.slice(-2), ['i:-K', 'wrap']);
+    // taken off with "none"; undone: back under it; someone changed it since: left alone
+    const off = await tool('meeting_topic_tags', { topic: EDGE[2], core_value: 'none' }); assert.equal(off.coreValue, 'none yet'); assert.ok(!('value' in db.get(k2))); assert.match(off.note, /no core value yet/);
+    load(); await H.setItemBuckets('-E2', ['financial'], ''); assert.deepEqual(J(H.sent()), { 'inbox/-E2/tags': ['financial'], 'inbox/-E2/value': null });
+    const ub = await tool('undo_change', { request: off.request, confirmed: true }); assert.equal(ub.coreValue, 'Great Accountability'); assert.equal(db.get(k2).value, 'accountability'); assert.match(ub.note, /core value is as before/);
+    db.get('mtgInbox/-M').value = 'hospitality'; assert.match((await tool('undo_change', { request: both.request, confirmed: true })).error, /core value or tags since/); assert.equal(db.get('mtgInbox/-M').value, 'hospitality');
+    const rows = (await tool('recent_changes', { limit: 100 })).changes.filter(x => x.app === 'Staff Meeting Hub').map(x => x.change); assert.ok(['core value changed', 'core value and tags changed', 'core value put back'].every(x => rows.includes(x)), rows.join());
+    // a new topic: named, none, or suggested by the Hub's rules; the record is the Hub's own
+    const n1 = await tool('meeting_topic_add', { topic: 'Sealant shelf labels', core_value: 'hospitality', tags: ['Clinical'] }); assert.equal(n1.coreValue, 'Great Hospitality'); assert.equal(n1.coreValueFrom, 'as asked'); assert.equal(db.get(keyOf(n1.topic)).value, 'hospitality');
+    load(); await H.addInbox(n1.topic, 'issue', { id: 's_amir', name: 'Dr. Amir Test' }, true, 'claude', ['clinical'], 'hospitality');
+    { const rec = H.plain(structuredClone(db.get(keyOf(n1.topic))), true); assert.equal(JSON.stringify(Object.assign({}, rec, { createdAt: 0, cat: 'issue' })), JSON.stringify(Object.assign({}, H.made(), { createdAt: 0 }))); }
+    const n2 = await tool('meeting_topic_add', { topic: 'Morning huddle keeps starting late' }); assert.equal(n2.coreValue, 'Great Communication'); assert.match(n2.coreValueFrom, /keyword rules/);
+    const n3 = await tool('meeting_topic_add', { topic: 'Cadence checklists are not getting done', core_value: 'none' }); assert.equal(n3.coreValue, 'none yet'); assert.ok(!('value' in db.get(keyOf(n3.topic))));
+    const n4 = await tool('meeting_topic_add', { topic: 'Parking' }); assert.equal(n4.coreValue, 'none yet'); assert.equal(n4.coreValueFrom, undefined);
+    assert.match((await tool('meeting_topic_add', { topic: 'Sealants again', core_value: 'Teamwork' })).error, /No such core value/); assert.equal((await tool('meeting_topic_add', { topic: n1.topic })).coreValue, 'Great Hospitality');
+    for (const x of [n1, n2, n3, n4]) await tool('undo_change', { request: x.request, confirmed: true }); assert.ok(!keyOf(n2.topic) || !db.get(keyOf(n2.topic)).text);
+  }
+
   // Dr. A changed the list in the Hub's Settings: his names and order; a retired tag can't be put on but stays where it is and can come off
   db.set('mtgState/config', { sources: { cadence: true }, tags: { financial: { name: 'Money', order: 1, c: 1 }, ins: { name: 'Insurance', order: 0, c: 2, words: 'eob, claims' }, lab: { name: 'Lab', order: 2, c: 2, retired: true } }, _up: 1, _by: 's1' });
   put('-L', { text: 'Printer resin', tags: ['lab', 'financial', 'clinical'] });
-  const m2 = await tool('meetings'); assert.deepEqual(m2.tags, ['Insurance', 'Money']); assert.deepEqual(m2.meetings.find(x => x.date === mtg).waitingByTag.Lab, ['Clean Edge data: check the recall list', 'Protocol change for MARPE', 'Printer resin']); // (a retired tag still groups the topics that have it) assert.ok(m2.meetings.find(x => x.date === mtg).waitingByTag.Money.includes(EDGE[1] + ' (by March)'));
+  const m2 = await tool('meetings'); assert.deepEqual(m2.tags, ['Insurance', 'Money']); assert.deepEqual(m2.meetings.find(x => x.date === mtg).waitingByTag.Lab, ['Clean Edge data: check the recall list', 'Printer resin']); // (a retired tag still groups the topics that have it) assert.ok(m2.meetings.find(x => x.date === mtg).waitingByTag.Money.includes(EDGE[1] + ' (by March)'));
   assert.match((await tool('meeting_topic_tags', { topic: 'printer resin', add: ['Lab'] })).error, /No such tag: Lab\. The Hub's tags are: Insurance, Money\./); assert.match((await tool('meeting_topic_tags', { topic: 'printer resin', add: ['Financial'] })).error, /No such tag/);
   const r1 = await tool('meeting_topic_tags', { topic: 'printer resin', add: ['insurance'] }); assert.deepEqual(r1.tags, ['Insurance', 'Money', 'Lab']); assert.deepEqual(db.get('mtgInbox/-L').tags, ['ins', 'financial', 'lab']); // (a tag no longer on the list is dropped, as the Hub's picker drops it)
   const r2 = await tool('meeting_topic_tags', { topic: 'printer resin', remove: ['Lab'] }); assert.deepEqual(r2.tags, ['Insurance', 'Money']);
@@ -1371,6 +1413,6 @@ function busyNow() { return false; }`);
 
   db.delete('mtgMeta/moved'); assert.match((await call('tools/call', { name: 'meeting_topic_tags', arguments: { topic: 'x', add: ['Lab'] } })).content[0].text, /old database/); db.set('mtgMeta/moved', { on: true });
   const td = (await call('tools/list', {})).tools.find(x => x.name === 'meeting_topic_tags'); assert.equal(td.annotations.readOnlyHint, false); assert.match(td.description, /his ask is the yes/); assert.deepEqual(td.inputSchema.required, ['topic']);
-  ok('Staff Meeting Hub tags: the Hub\'s own list and rules word for word, a topic tagged only on his ask and only its tags, never a new tag, the five "Clean Edge data" topics pulled together under Financial, logged, undone');
+  ok('Staff Meeting Hub core values and tags: the Hub\'s own lists and rules word for word, a topic\'s buckets set only on his ask and only those fields, never a new tag, the five "Clean Edge data" topics pulled together under Financial, logged, undone');
 }
 srv.close(); console.log('all', n, 'passed');

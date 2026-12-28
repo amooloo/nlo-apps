@@ -150,6 +150,60 @@ main{max-width:1080px;margin:0 auto;padding:12px 14px 80px}
 .tgrow .wd{flex:1 1 180px;font-weight:500}
 .tgrow.ret .nm{color:var(--muted);text-decoration:line-through}
 .swatch{width:24px;height:24px;border-radius:50%;background:var(--tg-b);border:2px solid var(--tg-f);flex:none}
+/* ---------- core values (3.2): the big buckets; tags are the areas inside them ---------- */
+.cv0{--cv:#178A6C;--cv-l:#64F4C9}.cv1{--cv:#D8412E;--cv-l:#FF9A8B}.cv2{--cv:#1D3EA9;--cv-l:#9DB3FF}.cv3{--cv:#9A6608;--cv-l:#F6C55A}.cvn{--cv:#6B7685;--cv-l:#AEB8C6}
+.cv{display:inline-flex;align-items:center;border-radius:6px;padding:2px 8px;font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;line-height:1.55;white-space:nowrap;background:var(--cv,var(--navy-5));color:#fff}
+.group-h .cv{font-size:12.5px;padding:4px 12px;border-radius:8px}
+.sub-h{display:flex;align-items:center;gap:8px;margin:12px 0 0 2px}
+.sub-h .n{font-size:11.5px;color:var(--faint);font-weight:700}
+.tgbar .eyebrow{min-width:84px;font-size:11px}
+.dchip.cvc{display:inline-flex;align-items:center;padding:9px 14px;font-size:13.5px;font-weight:800;border-radius:10px;border-color:var(--cv);color:var(--cv)}
+.dchip.cvc.sel{background:var(--cv);border-color:var(--cv);color:#fff}
+.fchip.cvd .dot{background:var(--cv);border-radius:3px}
+.fchip.cvd.on .dot{background:#fff}
+.swatch.cvs{background:var(--cv);border-color:var(--cv);border-radius:7px}
+.stage .cv{box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+/* ---------- presentation (3.2): the agenda on the big screen ---------- */
+#present{position:fixed;inset:0;z-index:70;display:none;overflow:auto;color:#fff;padding:22px clamp(14px,2.2vw,40px) 26px;background:radial-gradient(1200px 520px at 12% 0%,#294169 0%,#1B2F4C 55%,#11203A 100%)}
+#present.on{display:block}
+.pz-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.pz-t b{display:block;font-family:var(--display);text-transform:uppercase;letter-spacing:.08em;font-size:clamp(18px,1.9vw,30px);font-weight:600}
+.pz-t span{font-size:clamp(12.5px,1vw,17px);opacity:.78;font-weight:600}
+.pz-top .r{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.pz-live{color:#FF9A8B;opacity:1}
+.pz-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(10px,1.1vw,20px);align-items:start}
+.pz-col{background:rgba(255,255,255,.06);border-radius:18px;padding:14px;border-top:5px solid var(--cv-l)}
+.pz-col h3{display:flex;align-items:baseline;gap:8px;font-family:var(--display);text-transform:uppercase;letter-spacing:.08em;font-weight:600;font-size:clamp(15px,1.45vw,24px);color:var(--cv-l);margin-bottom:4px}
+.pz-col h3 .n{margin-left:auto;font-size:.8em;opacity:.8}
+.pz-grp{margin-top:10px}
+.pz-sub{margin-bottom:6px}
+#present .tg{background:rgba(255,255,255,.14);color:#fff;font-size:clamp(11px,.85vw,14px);padding:2px 10px}
+#present .tg::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--tg-b,#fff)}
+.pz-card{display:block;width:100%;text-align:left;background:rgba(255,255,255,.1);border-radius:12px;padding:10px 12px;margin-bottom:7px;color:#fff;border:1.5px solid transparent}
+.pz-card:hover{background:rgba(255,255,255,.17)}
+.pz-card .t{display:block;font-weight:700;font-size:clamp(14px,1.12vw,20px);line-height:1.3;word-wrap:break-word}
+.pz-card .m{display:block;font-size:clamp(11px,.8vw,14px);opacity:.65;font-weight:600;margin-top:3px}
+.pz-card.done{opacity:.5}
+.pz-card.cur{border-color:var(--mint);background:rgba(100,244,201,.14)}
+.pz-empty{opacity:.5;font-size:13px;font-weight:600;padding:8px 2px}
+.pz-rest{margin-top:clamp(10px,1.1vw,20px)}
+.pz-rest .pz-grp{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 10px}
+.pz-rest .pz-sub{grid-column:1/-1}
+.pz-focus{max-width:1300px;margin:clamp(10px,5vh,70px) auto 0;border-left:8px solid var(--cv-l);padding:6px 0 6px clamp(16px,2vw,34px)}
+.pz-kicker{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pz-val{font-family:var(--display);text-transform:uppercase;letter-spacing:.14em;font-weight:600;color:var(--cv-l);font-size:clamp(15px,1.6vw,26px)}
+.pz-big{font-size:clamp(26px,4.6vw,68px);font-weight:700;line-height:1.16;letter-spacing:-.01em;margin:14px 0 18px;word-wrap:break-word}
+.pz-meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:clamp(13px,1.1vw,18px);font-weight:600;color:#c9d3e3}
+.pz-meta .tag{background:rgba(255,255,255,.12);color:#fff;font-size:inherit;padding:3px 11px}
+.pz-meta .tag.amber{background:rgba(246,175,36,.22);color:#ffe2a6}
+.pz-meta .tag.green{background:rgba(100,244,201,.2);color:#b9fbe6}
+#present .nav{max-width:1300px;margin:clamp(20px,6vh,60px) auto 0}
+#present .nav .btn.next{margin-left:0}
+#present .nav .btn:disabled{opacity:.35}
+.pz-count{margin:0 auto;font-weight:700;opacity:.7}
+@media (max-width:980px){.pz-board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.pz-board{grid-template-columns:1fr}}
+html:has(#present.on) > :is(nlo-home,nlo-aisa){display:none!important}
 
 /* avatars */
 .av{border-radius:50%;background:var(--navy-7);color:#fff;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex:none;overflow:hidden;vertical-align:middle;letter-spacing:.02em}
@@ -376,7 +430,7 @@ label.lbl{display:block;font-size:12px;font-weight:800;letter-spacing:.04em;text
 #printArea{display:none}
 @media print{
   body{background:#fff}
-  #app,#sheet,#toast,#gate{display:none!important}
+  #app,#sheet,#toast,#gate,#present{display:none!important}
   #printArea{display:block!important;padding:0 6px;color:#111}
   .print-brand{font-family:var(--display);text-transform:uppercase;letter-spacing:.14em;font-size:11px;color:#555;border-bottom:2px solid #1B2F4C;padding-bottom:6px;margin-bottom:12px}
   #printArea h1{font-size:22px;margin-bottom:6px}
@@ -461,6 +515,7 @@ html.nlo-home-on .top .brand{margin-left:calc(var(--nlo-home-space) - 18px)}
 </div>
 
 <div id="sheet"></div>
+<div id="present"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="printArea"></div>
 
@@ -507,11 +562,16 @@ html.nlo-home-on .top .brand{margin-left:calc(var(--nlo-home-space) - 18px)}
    - TAGS (3.1): a topic can carry up to four tags by area (Financial, Front desk, Clinical ...). Sections stay as they
      are; tags are a second way to slice the same list: pills on every topic, a filter, a "By tag" view of the agenda,
      and a meeting can run by tag so related topics come up together. Dr. A keeps the tag list in Settings.
+   - CORE VALUES (3.2): every topic belongs under one of NLO's four core values (Great Finish, Great Hospitality, Great
+     Accountability, Great Communication: "everything we do is guided by them"). They are the big buckets; the tags are
+     the areas inside them. "By core value" is the agenda's first view and the order a meeting runs in unless changed.
+   - PRESENT (3.2): the agenda on the big screen, read only: the four core values side by side with their topics, any
+     topic opened large (← →). Outcomes are still recorded in Run.
    Data: Firebase RTDB (project nlo-inventory) under nlo/staffMeeting.
    Cadence shows each person's action items and has a "raise for the
    staff meeting" button (see the add-on block at the end of cadence.html).
    ===================================================================== */
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.2.0';
 const FB_CONFIG = {
   apiKey: "AIzaSyBFCmDgAKkdfZ4Cb81nK0KCKXtONiwMJy4",
   authDomain: "nlo-inventory.firebaseapp.com",
@@ -649,6 +709,7 @@ function flush() {
     if (p === 'cap' && editingIn($('#capMeta'))) { pending.add(p); return; }
     try { (RENDER[p] || (() => {}))(); } catch (e) { console.error('render ' + p, e); }
   });
+  if (S.present && parts.some(p => p === 'inbox' || p === 'run')) { try { renderPresent(); } catch (e) { console.error('render present', e); } }
 }
 function editingIn(root) {
   const a = document.activeElement;
@@ -861,38 +922,85 @@ function guessTags(text, list) {
   const top = Object.keys(score).sort((a, b) => score[b] - score[a] || list.findIndex(g => g.id === a) - list.findIndex(g => g.id === b)).slice(0, 2);
   return list.filter(g => top.indexOf(g.id) >= 0).map(g => g.id);
 }
+/* The four core values (office manual §38): the bigger buckets. A topic carries one (`value`) beside its tags, which are the
+   functional buckets inside it. Always these four, in this order; Dr. A can reword a name and give each its own words. */
+const CORE_VALUES = [['finish', 'Great Finish'], ['hospitality', 'Great Hospitality'], ['accountability', 'Great Accountability'], ['communication', 'Great Communication']];
+function valueList(cfg) {
+  const v = cfg && cfg.values && typeof cfg.values === 'object' && !Array.isArray(cfg.values) ? cfg.values : {};
+  return CORE_VALUES.map(([id, name], i) => { const o = v[id] && typeof v[id] === 'object' ? v[id] : {}; return { id, name: String(o.name || '').replace(/\s+/g, ' ').trim().slice(0, 40) || name, c: i, words: String(o.words || '').slice(0, 300) }; });
+}
+function valueOf(it, list) { const id = it && typeof it.value === 'string' ? it.value : ''; return list.find(v => v.id === id) || null; }
+/* suggested like a tag: a strong word (4) or two weaker ones (2 + 2), the value's own name, or Dr. A's words for it */
+const VALUE_RULES = [
+  ['finish', 4, /\b(finish(es|ed|ing)?|debond\w*|detailing|final (records|photos|wires?)|results?|outcomes?|quality|retention|treatment time|tx time|target (date|month)|refinements?|occlusion|relapse)\b/i],
+  ['finish', 2, /\b(wires?|brackets?|bond(ing)?|aligners?|ipr|elastics?|retainers?|clinical|protocols?|compliance|hygiene|bite)\b/i],
+  ['hospitality', 4, /\b(hospitality|guests?|welcom\w*|greet\w*|patient experience|waiting room|lobby|refreshments?|coffee bar|comfort\w*|kind(ness)?|first impressions?|thank[\s-]?you (cards?|notes?)|celebrat\w*|google reviews?|care calls?|wait(ing)? times?)\b/i],
+  ['hospitality', 2, /\b(patients?|parents?|famil(y|ies)|friendly|music|decor|atmosphere|experience|reviews?|gifts?|birthdays?)\b/i],
+  ['accountability', 4, /\b(accountab\w*|ownership|responsib\w*|follow[\s-]?through|checklists?|cadence|deadlines?|overdue|past[\s-]?due|(not|isn'?t|aren'?t) (getting|being) done|tardy|tardiness|attendance|kpis?|metrics|audit\w*|clean[\s-]?up|mistakes?|collections?|delinquen\w*|time clock|clock(ing)? (in|out)|sign[\s-]?offs?)\b/i],
+  ['accountability', 2, /\b(late|on time|missed|missing|errors?|goals?|numbers|due|assign\w*|duty|duties|tasks?|data|accura\w*|correct\w*)\b/i],
+  ['communication', 4, /\b(communicat\w*|listen\w*|huddles?|hand[\s-]?offs?|inform\w*|heads[\s-]?up|voice[\s-]?mails?|scripts?|verbiage|wording|explain\w*|clarity|misunderst\w*|confus\w*|feedback|announce\w*|chart notes?)\b/i],
+  ['communication', 2, /\b(phones?|calls?|texts?|emails?|messages?|told|tell(ing)?|ask(ed|ing)?|said|talk(ed|ing)?|discuss\w*|questions?|updates?|reminders?|meetings?|clear(ly)?)\b/i]
+];
+function guessValue(text, list) {
+  const raw = String(text || '').trim(); if (!raw) return '';
+  const t = ' ' + raw + ' '; let best = '', top = 0;
+  list.forEach(g => {
+    let s = 0;
+    const def = CORE_VALUES.find(d => d[0] === g.id);
+    if (def && def[1].toLowerCase() === g.name.toLowerCase()) VALUE_RULES.forEach(([id, w, re]) => { if (id === g.id && re.test(t)) s += w; });
+    const words = [g.name, g.name.replace(/^great\s+/i, '')].concat(g.words.split(',')).map(w => w.trim()).filter(w => w.length >= 3);
+    if (words.some(w => new RegExp('(^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s-]+') + '(s|es)?([^a-z0-9]|$)', 'i').test(t))) s += 4;
+    if (s >= 4 && s > top) { top = s; best = g.id; }
+  });
+  return best;
+}
 const tags = () => tagList(S.config);
+const values = () => valueList(S.config);
 function tagPill(t, attrs) { return '<span class="tg tk' + t.c + (t.retired ? ' off' : '') + '"' + (attrs || '') + '>' + esc(t.name) + '</span>'; }
 const tagPillsOf = it => tagsOf(it, tags()).map(t => tagPill(t)).join('');
-/* By section (as always) or by tag: one choice per device. It groups the agenda, the printed agenda and the order the next
-   meeting runs in (saved with that meeting when it starts, so every screen follows the same order). */
+function valuePill(v, attrs) { return '<span class="cv cv' + v.c + '"' + (attrs || '') + '>' + esc(v.name) + '</span>'; }
+const valuePillOf = it => { const v = valueOf(it, values()); return v ? valuePill(v) : ''; };
+/* a decision or a to-do shows the core value of the topic it came from */
+const valuePillOfTopic = id => (id && S.inbox[id]) ? valuePillOf(S.inbox[id]) : '';
+/* By core value (the big buckets, with the tags inside them), by tag or by section: one choice per device, By core value
+   until someone picks. It groups the agenda, the printed agenda and the order the next meeting runs in (saved with that
+   meeting when it starts, so every screen follows the same order). */
+const VIEWS = [['value', 'By core value'], ['tag', 'By tag'], ['section', 'By section']];
 function inboxView() {
   if (S.view) return S.view;
-  try { const v = localStorage.getItem('nloMtgView'); if (v === 'tag' || v === 'section') return (S.view = v); } catch (e) {}
-  return (S.view = 'section');
+  try { const v = localStorage.getItem('nloMtgView'); if (VIEWS.some(x => x[0] === v)) return (S.view = v); } catch (e) {}
+  return (S.view = 'value');
 }
-function setInboxView(v) { S.view = v === 'tag' ? 'tag' : 'section'; try { localStorage.setItem('nloMtgView', S.view); } catch (e) {} render('inbox', 'run'); }
+function setInboxView(v) { S.view = VIEWS.some(x => x[0] === v) ? v : 'value'; try { localStorage.setItem('nloMtgView', S.view); } catch (e) {} render('inbox', 'run'); }
 function viewSwitch() {
   const v = inboxView();
-  return '<span class="vseg" role="group" aria-label="Group the topics">' + [['section', 'By section'], ['tag', 'By tag']].map(([k, l]) => '<button type="button" class="' + (v === k ? 'on' : '') + '" data-act="ib-view" data-v="' + k + '" aria-pressed="' + (v === k) + '">' + l + '</button>').join('') + '</span>';
+  return '<span class="vseg" role="group" aria-label="Group the topics">' + VIEWS.map(([k, l]) => '<button type="button" class="' + (v === k ? 'on' : '') + '" data-act="ib-view" data-v="' + k + '" aria-pressed="' + (v === k) + '">' + l + '</button>').join('') + '</span>';
 }
-/* pick tags: the list as tappable chips (a retired tag shows only where it is already on) */
+/* pick a topic's buckets: its core value (one) and its tags (a retired tag shows only where it is already on) */
 function tagSheet(opts, cb) {
-  const list = tags(), sel = new Set((opts.selected || []).filter(id => list.some(t => t.id === id))), sug = (opts.suggested || []).filter(id => !sel.has(id));
+  const list = tags(), vl = values(), sel = new Set((opts.selected || []).filter(id => list.some(t => t.id === id))), sug = (opts.suggested || []).filter(id => !sel.has(id));
+  let val = vl.some(v => v.id === opts.value) ? opts.value : '';
+  const vsug = opts.valueSuggested && opts.valueSuggested !== val ? opts.valueSuggested : '';
   const shown = list.filter(t => !t.retired || sel.has(t.id));
-  openSheet('<h3 class="sheet-t">' + esc(opts.title || 'Tags') + '</h3>' + (opts.sub ? '<p class="hint">' + esc(opts.sub) + '</p>' : '') +
-    '<div class="dchips" id="tgPick" style="margin-top:12px">' + shown.map(t => '<button type="button" class="dchip tgc tk' + t.c + (sel.has(t.id) ? ' sel' : '') + '" data-tg="' + esc(t.id) + '" aria-pressed="' + sel.has(t.id) + '"><span class="dot"></span>' + esc(t.name) + (sug.indexOf(t.id) >= 0 ? ' ✦' : '') + '</button>').join('') + '</div>' +
-    '<p class="hint" style="margin-top:12px">' + (sug.length ? '✦ suggested by the wording. ' : '') + 'Up to ' + MAX_TAGS + ' tags on a topic. ' + (S.isOwner ? 'Add, rename or retire tags in Settings.' : 'Dr. A keeps the tag list.') + '</p>' +
-    '<div class="row end" style="margin-top:16px"><button class="btn ghost" id="tgNone">No tags</button><button class="btn mint" id="tgSave">Save</button></div>', card => {
-    const sync = () => $$('#tgPick .dchip', card).forEach(b => { const on = sel.has(b.dataset.tg); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
+  const small = t => ' <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:600">' + t + '</span>';
+  openSheet('<h3 class="sheet-t">' + esc(opts.title || 'Core value & tags') + '</h3>' + (opts.sub ? '<p class="hint">' + esc(opts.sub) + '</p>' : '') +
+    '<label class="lbl">Core value' + small('the big bucket: one') + '</label><div class="dchips" id="cvPick">' + vl.map(v => '<button type="button" class="dchip cvc cv' + v.c + (val === v.id ? ' sel' : '') + '" data-cv="' + v.id + '" aria-pressed="' + (val === v.id) + '">' + esc(v.name) + (vsug === v.id ? ' ✦' : '') + '</button>').join('') + '</div>' +
+    '<label class="lbl">Tags' + small('the area: up to ' + MAX_TAGS) + '</label><div class="dchips" id="tgPick">' + shown.map(t => '<button type="button" class="dchip tgc tk' + t.c + (sel.has(t.id) ? ' sel' : '') + '" data-tg="' + esc(t.id) + '" aria-pressed="' + sel.has(t.id) + '"><span class="dot"></span>' + esc(t.name) + (sug.indexOf(t.id) >= 0 ? ' ✦' : '') + '</button>').join('') + '</div>' +
+    '<p class="hint" style="margin-top:12px">' + (sug.length || vsug ? '✦ suggested by the wording. ' : '') + (S.isOwner ? 'Core values and tags are kept in Settings.' : 'Dr. A keeps the lists.') + '</p>' +
+    '<div class="row end" style="margin-top:16px"><button class="btn ghost" id="tgNone">Clear all</button><button class="btn mint" id="tgSave">Save</button></div>', card => {
+    const sync = () => {
+      $$('#tgPick .dchip', card).forEach(b => { const on = sel.has(b.dataset.tg); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
+      $$('#cvPick .dchip', card).forEach(b => { const on = val === b.dataset.cv; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
+    };
+    card.querySelector('#cvPick').addEventListener('click', e => { const b = e.target.closest('[data-cv]'); if (!b) return; val = val === b.dataset.cv ? '' : b.dataset.cv; sync(); });
     card.querySelector('#tgPick').addEventListener('click', e => {
       const b = e.target.closest('[data-tg]'); if (!b) return; const id = b.dataset.tg;
       if (sel.has(id)) sel.delete(id); else if (sel.size >= MAX_TAGS) { toast('Up to ' + MAX_TAGS + ' tags on a topic'); return; } else sel.add(id);
       sync();
     });
-    const done = ids => { closeSheet(); cb(list.filter(t => ids.has(t.id)).map(t => t.id)); };
-    card.querySelector('#tgSave').onclick = () => done(sel);
-    card.querySelector('#tgNone').onclick = () => done(new Set());
+    const done = (ids, v) => { closeSheet(); cb(list.filter(t => ids.has(t.id)).map(t => t.id), v); };
+    card.querySelector('#tgSave').onclick = () => done(sel, val);
+    card.querySelector('#tgNone').onclick = () => done(new Set(), '');
   });
 }
 function setItemTags(id, ids) {
@@ -900,16 +1008,25 @@ function setItemTags(id, ids) {
   const map = {}; map[P('inbox', id, 'tags')] = ids.length ? ids.slice(0, MAX_TAGS) : null;
   return up(map).catch(e => toast('Could not save: ' + e.message, 'bad'));
 }
+/* both buckets in one save: the core value (none = the field comes off) and the tags */
+function setItemBuckets(id, ids, val) {
+  if (!S.inbox[id]) return Promise.resolve();
+  const map = {}; map[P('inbox', id, 'tags')] = ids.length ? ids.slice(0, MAX_TAGS) : null; map[P('inbox', id, 'value')] = val || null;
+  return up(map).catch(e => toast('Could not save: ' + e.message, 'bad'));
+}
 function itemTagsSheet(id) {
   const it = S.inbox[id]; if (!it) return;
-  const list = tags(), cur = tagsOf(it, list).map(t => t.id);
-  tagSheet({ title: 'Tags', sub: clip(it.text, 140), selected: cur, suggested: cur.length ? [] : guessTags(it.text, list) }, ids => setItemTags(id, ids));
+  const list = tags(), cur = tagsOf(it, list).map(t => t.id), v = valueOf(it, values());
+  tagSheet({ sub: clip(it.text, 140), selected: cur, suggested: cur.length ? [] : guessTags(it.text, list), value: v ? v.id : '', valueSuggested: v ? '' : guessValue(it.text, values()) }, (ids, val) => setItemBuckets(id, ids, val));
 }
-/* the capture bar's tags: suggested from the wording until someone picks (then theirs, an empty pick included) */
+/* the capture bar's buckets: suggested from the wording until someone picks (then theirs, an empty pick included) */
 const capTagIds = txt => S.capTags || guessTags(txt, tags());
+const capValId = txt => S.capVal != null ? S.capVal : guessValue(txt, values());
 function capTagsInner(txt) {
-  const ids = capTagIds(txt), ts = tags().filter(t => ids.indexOf(t.id) >= 0);
-  return ts.length ? (S.capTags ? '' : '<span class="faint">Auto:</span>') + ts.map(t => tagPill(t)).join('') : '<span class="tgadd">＋ Tag</span>';
+  const vid = capValId(txt), v = values().find(x => x.id === vid), ids = capTagIds(txt), ts = tags().filter(t => ids.indexOf(t.id) >= 0);
+  if (!v && !ts.length) return '<span class="tgadd">＋ Core value · tag</span>';
+  const auto = (v && S.capVal == null) || (ts.length && !S.capTags);
+  return (auto ? '<span class="faint">Auto:</span>' : '') + (v ? valuePill(v) : '<span class="tgadd">＋ Core value</span>') + ts.map(t => tagPill(t)).join('');
 }
 /* Dr. A's tag list as the settings record keeps it */
 function tagsToMap(list) { const m = {}; list.forEach((t, i) => { m[t.id] = { name: t.name, order: i, c: t.c }; if (t.retired) m[t.id].retired = true; if (t.words) m[t.id].words = t.words; }); return m; }
@@ -957,6 +1074,36 @@ function tagSettingsMount(card) {
   };
   card.querySelector('#tAdd').onclick = add;
   card.querySelector('#tNew').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+}
+
+/* Settings → Core values: always the four; Dr. A can reword a name and give each its own words (only what differs from
+   the manual's wording is saved) */
+function valueSettingsHTML() {
+  const vl = values();
+  if (!S.isOwner) return '<label class="lbl">Core values</label><p class="hint">Every topic belongs under one of NLO’s four core values. Tags are the areas inside them.</p><div class="tgs" style="margin-top:8px">' + vl.map(v => valuePill(v)).join('') + '</div>';
+  return '<label class="lbl">Core values</label><p class="hint">The four big buckets every topic belongs under (office manual §38); tags are the areas inside them. The second box is optional: words that should suggest the value as a topic is typed, separated by commas.</p>' +
+    '<div id="cvRows">' + vl.map(v => '<div class="tgrow"><span class="swatch cvs cv' + v.c + '"></span>' +
+      '<input type="text" class="nm" maxlength="40" data-vname="' + v.id + '" value="' + esc(v.name) + '" aria-label="Core value name" style="flex:0 1 230px">' +
+      '<input type="text" class="wd" maxlength="300" data-vwords="' + v.id + '" value="' + esc(v.words) + '" placeholder="words that suggest it (optional)" aria-label="Words that suggest ' + esc(v.name) + '"></div>').join('') + '</div>';
+}
+function valueSettingsMount(card) {
+  if (!S.isOwner || !card.querySelector('#cvRows')) return;
+  const VL = values(), defOf = id => CORE_VALUES.find(d => d[0] === id)[1];
+  const norm = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const save = msg => {
+    const m = {}; VL.forEach(v => { const o = {}; if (v.name !== defOf(v.id)) o.name = v.name; if (v.words) o.words = v.words; if (Object.keys(o).length) m[v.id] = o; });
+    S.config = Object.assign({}, S.config, { values: m }); render('cap', 'inbox', 'run');
+    return db.ref(P('config', 'values')).set(Object.keys(m).length ? m : null).then(() => { if (msg) toast(msg, 'good'); }, e => toast('Could not save the core values: ' + e.message, 'bad'));
+  };
+  card.addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.vname) {
+      const g = VL.find(x => x.id === t.dataset.vname); if (!g) return; const v = norm(t.value, 40) || defOf(g.id);
+      if (VL.some(x => x !== g && x.name.toLowerCase() === v.toLowerCase())) { toast('Another core value has that name'); t.value = g.name; return; }
+      t.value = v; if (v === g.name) return; g.name = v; save('Renamed ✓');
+    }
+    if (t.dataset.vwords) { const g = VL.find(x => x.id === t.dataset.vwords); if (!g) return; g.words = norm(t.value.replace(/\s*,\s*/g, ', '), 300); t.value = g.words; save('Saved ✓'); }
+  });
 }
 
 /* ---------------------------------------------------------------- KPIs */
@@ -1086,7 +1233,7 @@ auth.onAuthStateChanged(user => {
   if (!oldWatchStart(go)) go();   /* (starts once the old database is known not to be moving or moved) */
 });
 }
-function showGate() { $('#gate').hidden = false; $('#app').hidden = true; }
+function showGate() { $('#gate').hidden = false; $('#app').hidden = true; presentClose(); }
 function signIn() { const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); $('#gateErr').textContent = ''; auth.signInWithPopup(p).catch(e => { $('#gateErr').textContent = e.message || 'Sign-in failed.'; }); }
 
 /* ---------------------------------------------------------------- the NLO Cases system (3.0) */
@@ -1162,7 +1309,7 @@ function idleStart() {
   idleAt = Date.now();
   idleT = setInterval(() => {
     if (!isFs() || !NLOM.me) return;
-    const base = NLOM.idleMin(), min = liveRun() ? Math.max(base, 120) : base, idle = Date.now() - idleAt;
+    const base = NLOM.idleMin(), min = liveRun() || S.present ? Math.max(base, 120) : base, idle = Date.now() - idleAt;   /* (a meeting running, or the agenda up on the big screen) */
     if (idle > min * 60000) { clearInterval(idleT); NLOM.lock('Locked after ' + plural(min, 'minute') + ' without activity.'); }
     else if (idle > min * 60000 - 60000) { if (!idleWarned) { idleWarned = true; toast('No activity for a while: the Hub locks in about a minute.'); } }
     else idleWarned = false;
@@ -1573,7 +1720,7 @@ RENDER.cap = () => {
   else who = '<span>You’ll tap your photo after Add</span>';
   $('#capMeta').innerHTML = who + '<span class="sep">·</span>' +
     '<span>Files under</span><select id="capCat" class="cat-select c-' + g + '" aria-label="Agenda section"><option value="">' + (txt ? 'Auto: ' + esc(CATS[g].label) : 'Auto-sort') + '</option>' + ['issue', 'action', 'suggestion', 'update', 'kpi', 'kudos'].map(k => '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + esc(CATS[k].label) + '</option>').join('') + '</select>' +
-    '<span class="sep">·</span><button type="button" class="tgs" id="capTags" data-act="cap-tags" title="Tags for this topic" aria-label="Tags for this topic">' + capTagsInner(txt) + '</button>' +
+    '<span class="sep">·</span><button type="button" class="tgs" id="capTags" data-act="cap-tags" title="Core value and tags for this topic" aria-label="Core value and tags for this topic">' + capTagsInner(txt) + '</button>' +
     '<span class="sep">·</span><span class="faint">No patient names</span>';
 };
 function capRefreshGuess() {
@@ -1583,10 +1730,11 @@ function capRefreshGuess() {
   sel.options[0].textContent = txt ? 'Auto: ' + CATS[g].label : 'Auto-sort';
   const tb = $('#capTags'); if (tb) tb.innerHTML = capTagsInner(txt);
 }
-async function addInbox(text, cat, author, auto, via, tg) {
+async function addInbox(text, cat, author, auto, via, tg, val) {
   const id = newKey(P('inbox'));
   const rec = { text: clip(text, 600), cat, auto: !!auto, personId: author ? author.id : '', name: author ? author.name : '', via: via || 'hub', status: 'open', star: false, parked: 0, createdAt: Date.now() };
   if (tg && tg.length) rec.tags = tg.slice(0, MAX_TAGS);
+  if (val) rec.value = val;
   await db.ref(P('inbox', id)).set(rec);
   return id;
 }
@@ -1594,9 +1742,9 @@ function capAdd() {
   const input = $('#capText'); const text = input.value.trim();
   if (!text) { input.focus(); return; }
   if (recog) { try { recog.stop(); } catch (e) {} }
-  const picked = S.capCat || ''; const cat = picked || guessCategory(text), tg = capTagIds(text);
+  const picked = S.capCat || ''; const cat = picked || guessCategory(text), tg = capTagIds(text), val = capValId(text);
   const go = async p => {
-    try { await addInbox(text, cat, p, !picked, 'hub', tg); input.value = ''; S.capCat = ''; S.capTags = null; render('cap'); toast((liveRun() ? 'Added to this meeting' : 'Added to the next meeting') + ' ✓', 'good'); }
+    try { await addInbox(text, cat, p, !picked, 'hub', tg, val); input.value = ''; S.capCat = ''; S.capTags = null; S.capVal = null; render('cap'); toast((liveRun() ? 'Added to this meeting' : 'Added to the next meeting') + ' ✓', 'good'); }
     catch (e) { toast('Could not save: ' + e.message, 'bad'); }
   };
   const a = currentAuthor();
@@ -1880,6 +2028,14 @@ function tagGroups(entries, only) {
   if (none.length) out.push([null, none.sort(byTagOrder)]);
   return out;
 }
+/* Topics by core value: the four big buckets in their order (the topics without one last), and inside each the tags */
+function valueGroups(entries, onlyTag) {
+  const vl = valueList(S.config), by = {}, none = [];
+  entries.forEach(e => { const v = valueOf(e[1], vl); if (v) (by[v.id] = by[v.id] || []).push(e); else none.push(e); });
+  const out = vl.filter(v => by[v.id]).map(v => [v, tagGroups(by[v.id], onlyTag)]);
+  if (none.length) out.push([null, tagGroups(none, onlyTag)]);
+  return out;
+}
 RENDER.inbox = () => {
   const root = $('#p-inbox');
   root.innerHTML = heroHTML() + inboxListHTML() + autoPanelHTML() + kpiCardHTML();
@@ -1897,6 +2053,7 @@ function heroHTML() {
   return '<div class="hero"><div><div class="eyebrow">' + (live ? 'Meeting in progress' : 'Next staff meeting') + '</div><div class="when">' + esc(fmtLong(d)) + '</div>' +
     '<div class="stats">' + stats.map(esc).join('<span style="opacity:.4">·</span>') + ' <button class="linkbtn" data-act="meeting-date">change date</button></div></div>' +
     '<div class="go">' + (live ? '<button class="btn mint lg" data-act="tab" data-tab="run">● Rejoin the meeting</button>' : '<button class="btn mint lg" data-act="tab" data-tab="run">Run the meeting ›</button>') +
+    '<button class="btn ghost lg" data-act="present" style="background:rgba(255,255,255,.12);color:#fff" title="Show the agenda on the big screen, by core value">▦ Present</button>' +
     '<button class="btn ghost lg" data-act="print-agenda" style="background:rgba(255,255,255,.12);color:#fff">Print agenda</button></div></div>' +
     (past ? '<div class="warnbar">' + esc(fmtLong(d)) + ' has passed. <button class="linkbtn" data-act="meeting-date">Set the next meeting date</button> — everything on the list stays.</div>' : '');
 }
@@ -1932,20 +2089,25 @@ function kpiCardHTML() {
 }
 function inboxListHTML() {
   const openAll = openInbox(), pushed = pushedInbox(), closed = closedInbox(), sh = S.inboxShow;
-  /* the tag filter: the tags on the open topics, each with its count; it only narrows what this card lists */
-  const tl = tags(), counts = {}; let untagged = 0;
-  openAll.forEach(([, it]) => { const ts = tagsOf(it, tl); if (!ts.length) untagged++; ts.forEach(t => { counts[t.id] = (counts[t.id] || 0) + 1; }); });
-  const used = tl.filter(t => counts[t.id]);
+  /* the filters: the core values and the tags on the open topics, each with its count; they only narrow what this card lists */
+  const tl = tags(), vl = values(), counts = {}, vcounts = {}; let untagged = 0, unvalued = 0;
+  openAll.forEach(([, it]) => { const ts = tagsOf(it, tl), v = valueOf(it, vl); if (!ts.length) untagged++; ts.forEach(t => { counts[t.id] = (counts[t.id] || 0) + 1; }); if (v) vcounts[v.id] = (vcounts[v.id] || 0) + 1; else unvalued++; });
+  const used = tl.filter(t => counts[t.id]), vused = vl.filter(v => vcounts[v.id]);
   if (S.tagFilter && (S.tagFilter === '_none' ? !(untagged && used.length) : !counts[S.tagFilter])) S.tagFilter = '';
-  const f = S.tagFilter || '';
-  const open = !f ? openAll : openAll.filter(([, it]) => { const ts = tagsOf(it, tl); return f === '_none' ? !ts.length : ts.some(t => t.id === f); });
-  const fchip = (k, label, n, c) => '<button type="button" class="fchip plain' + (c == null ? '' : ' tk' + c) + (f === k ? ' on' : '') + '" data-act="ib-tag" data-k="' + esc(k) + '" aria-pressed="' + (f === k) + '">' + (c == null ? '' : '<span class="dot"></span>') + esc(label) + ' <span class="n">' + n + '</span></button>';
-  const fbar = used.length ? '<div class="tgbar">' + fchip('', 'All', openAll.length) + used.map(t => fchip(t.id, t.name, counts[t.id], t.c)).join('') + (untagged ? fchip('_none', 'No tag', untagged) : '') + '</div>' : '';
-  const groups = inboxView() === 'tag'
-    ? tagGroups(open, f && f !== '_none' ? f : '').map(([t, items]) => [t ? tagPill(t) : '<span class="tg">No tag</span>', '', items])
-    : CAT_ORDER.map(c => [c, open.filter(([, it]) => catOf(it) === c).sort(byStarThenOld)]).filter(g => g[1].length).map(([c, items]) => [catPill(c), CATS[c].section, items]);
+  if (S.valFilter && (S.valFilter === '_none' ? !(unvalued && vused.length) : !vcounts[S.valFilter])) S.valFilter = '';
+  const f = S.tagFilter || '', vf = S.valFilter || '';
+  const open = openAll.filter(([, it]) => { const ts = tagsOf(it, tl), v = valueOf(it, vl); return (!f || (f === '_none' ? !ts.length : ts.some(t => t.id === f))) && (!vf || (vf === '_none' ? !v : !!v && v.id === vf)); });
+  const fchip = (act, cur, k, label, n, cls) => '<button type="button" class="fchip plain' + (cls ? ' ' + cls : '') + (cur === k ? ' on' : '') + '" data-act="' + act + '" data-k="' + esc(k) + '" aria-pressed="' + (cur === k) + '">' + (cls ? '<span class="dot"></span>' : '') + esc(label) + ' <span class="n">' + n + '</span></button>';
+  const vbar = vused.length ? '<div class="tgbar" id="cvBar"><span class="eyebrow">Core value</span>' + fchip('ib-val', vf, '', 'All', openAll.length) + vused.map(v => fchip('ib-val', vf, v.id, v.name, vcounts[v.id], 'cvd cv' + v.c)).join('') + (unvalued ? fchip('ib-val', vf, '_none', 'None yet', unvalued) : '') + '</div>' : '';
+  const fbar = vbar + (used.length ? '<div class="tgbar" id="tgBar"><span class="eyebrow">Tag</span>' + fchip('ib-tag', f, '', 'All', openAll.length) + used.map(t => fchip('ib-tag', f, t.id, t.name, counts[t.id], 'tk' + t.c)).join('') + (untagged ? fchip('ib-tag', f, '_none', 'No tag', untagged) : '') + '</div>' : '');
+  /* [heading pill, its label, [[sub-heading pill, topics]]] */
+  const view = inboxView(), ft = f && f !== '_none' ? f : '';
+  const groups = view === 'value' ? valueGroups(open, ft).map(([v, subs]) => [v ? valuePill(v) : '<span class="cv cvn">No core value yet</span>', '', subs.map(([t, items]) => [t || subs.length > 1 ? (t ? tagPill(t) : '<span class="tg">No tag</span>') : '', items])])
+    : view === 'tag' ? tagGroups(open, ft).map(([t, items]) => [t ? tagPill(t) : '<span class="tg">No tag</span>', '', [['', items]]])
+    : CAT_ORDER.map(c => [c, open.filter(([, it]) => catOf(it) === c).sort(byStarThenOld)]).filter(g => g[1].length).map(([c, items]) => [catPill(c), CATS[c].section, [['', items]]]);
   const acts = openActions();
-  const list = groups.length ? groups.map(([pill, label, items]) => '<div class="group"><div class="group-h">' + pill + (label ? '<span class="eyebrow">' + esc(label) + '</span>' : '') + '<span class="line"></span><span class="small muted">' + items.length + '</span></div>' + items.map(([id, it]) => itemRow(id, it)).join('') + '</div>').join('')
+  const list = groups.length ? groups.map(([pill, label, subs]) => '<div class="group"><div class="group-h">' + pill + (label ? '<span class="eyebrow">' + esc(label) + '</span>' : '') + '<span class="line"></span><span class="small muted">' + subs.reduce((n, x) => n + x[1].length, 0) + '</span></div>' +
+      subs.map(([sp, items]) => (sp ? '<div class="sub-h">' + sp + '<span class="n">' + items.length + '</span></div>' : '') + items.map(([id, it]) => itemRow(id, it)).join('')).join('') + '</div>').join('')
     : '<p class="empty">' + (pushed.length || closed.length ? 'Nothing open for this meeting.' : 'Nothing raised yet. Use the bar at the top — typed or by voice — any time something comes up.') + '</p>';
   const review = acts.length ? '<div class="group"><div class="group-h"><span class="cat c-action">To-dos</span><span class="eyebrow">Last time’s to-dos to review</span><span class="line"></span><button class="linkbtn small" data-act="tab" data-tab="follow">' + acts.length + ' open ›</button></div></div>' : '';
   const chips = pushed.length || closed.length ? '<div class="chips ifoot">' +
@@ -1955,12 +2117,12 @@ function inboxListHTML() {
   const shownClosed = sh.closedAll ? closed : closed.slice(0, 15);
   const cList = sh.closed && closed.length ? '<div class="group"><div class="group-h"><span class="eyebrow">Resolved &amp; closed</span><span class="line"></span><span class="small muted">newest first</span></div>' + shownClosed.map(([id, it]) => closedRow(id, it)).join('') +
     (closed.length > shownClosed.length ? '<div class="row" style="margin-top:8px"><button class="linkbtn small" data-act="ib-more">Show all ' + closed.length + '</button></div>' : '') + '</div>' : '';
-  return '<div class="card"><div class="card-h"><h2>On the agenda</h2><span class="muted small">' + plural(openAll.length, 'item') + (f ? ' · showing ' + open.length : '') + '</span>' + (openAll.length ? '<div class="r">' + viewSwitch() + '</div>' : '') + '</div>' + fbar + review + list + chips + pList + cList + '</div>';
+  return '<div class="card"><div class="card-h"><h2>On the agenda</h2><span class="muted small">' + plural(openAll.length, 'item') + (f || vf ? ' · showing ' + open.length : '') + '</span>' + (openAll.length ? '<div class="r">' + viewSwitch() + '</div>' : '') + '</div>' + fbar + review + list + chips + pList + cList + '</div>';
 }
-/* a topic's tags as pills, with the button that changes them */
+/* a topic's buckets as pills (its core value first, then its tags), with the button that changes them */
 function tagsCell(id, it) {
-  const pills = tagPillsOf(it);
-  return '<span class="tgs">' + pills + '<button type="button" class="tgadd" data-act="it-tags" data-id="' + esc(id) + '" title="' + (pills ? 'Change tags' : 'Add a tag') + '" aria-label="' + (pills ? 'Change tags' : 'Add a tag') + '">' + (pills ? '✎' : '＋ Tag') + '</button></span>';
+  const v = valuePillOf(it), pills = tagPillsOf(it), label = !v ? '＋ Core value' : !pills ? '＋ Tag' : '✎';
+  return '<span class="tgs">' + v + pills + '<button type="button" class="tgadd" data-act="it-tags" data-id="' + esc(id) + '" title="Core value and tags" aria-label="Core value and tags">' + label + '</button></span>';
 }
 const whoHTML = it => { const p = authorOf(it); return p ? '<span class="who">' + avatar(p, 18) + esc(shortName(p)) + '</span>' : (it.name ? esc(it.name) : ''); };
 /* label: [wide, narrow] — phones get the short one */
@@ -1988,7 +2150,7 @@ function pushedRow(id, it) {
 }
 function closedRow(id, it) {
   const info = outcomeInfo(id, it), hub = !!(it.outcome && it.outcome.via === 'hub');
-  const meta = [catPill(catOf(it)), whoHTML(it), '<span class="tag' + (info.tone ? ' ' + info.tone : '') + '">' + esc(info.label) + '</span>', tagPillsOf(it) ? '<span class="tgs">' + tagPillsOf(it) + '</span>' : ''].filter(Boolean).join(' · ');
+  const meta = [catPill(catOf(it)), whoHTML(it), '<span class="tag' + (info.tone ? ' ' + info.tone : '') + '">' + esc(info.label) + '</span>', valuePillOf(it) + tagPillsOf(it) ? '<span class="tgs">' + valuePillOf(it) + tagPillsOf(it) + '</span>' : ''].filter(Boolean).join(' · ');
   return '<div class="item closed has-o nostar"><div class="body"><div class="txt">' + esc(it.text) + '</div><div class="meta">' + meta + '</div>' + (info.text ? '<div class="subl">' + mentionHTML(info.text) + '</div>' : '') + '</div>' +
     '<div class="acts"><button class="xbtn" data-act="inbox-del" data-id="' + esc(id) + '" title="Delete for good" aria-label="Delete">×</button></div>' +
     '<div class="oacts">' + (hub ? '<button class="obtn" data-act="it-outcome" data-id="' + esc(id) + '">' + (it.outcome.text ? '✎ Edit outcome' : '+ Add the outcome') + '</button>' : '') + '<button class="obtn" data-act="it-reopen" data-id="' + esc(id) + '" title="Put it back on the agenda">↩ Reopen</button></div></div>';
@@ -2429,13 +2591,15 @@ const outcomeOf = key => (((S.meeting.run || {}).outcomes) || {})[okey(key)] || 
 function sortActions(list) { return list.sort((a, b) => { const ad = a[1].due || '9999', bd = b[1].due || '9999'; return ad < bd ? -1 : ad > bd ? 1 : (a[1].createdAt || 0) - (b[1].createdAt || 0); }); }
 function snapHasNumbers(s) { return !!(s && ((s.cadence && s.cadence.practice != null) || (s.spend && s.spend.total != null) || (s.kpis || []).some(k => k.value != null) || s.me)); }
 function snapHasTeam(s) { return !!(s && ((s.cadence && (s.cadence.top || []).length) || (s.out && (s.out.list || []).length) || (s.newHires && (s.newHires.list || []).length))); }
-/* order 'tag': the topics run tag by tag (tagGroups), so related ones come up together; shout-outs still close the meeting */
+/* order 'value': the topics run core value by core value, tag by tag inside each (valueGroups); 'tag': tag by tag
+   (tagGroups); so related ones come up together. Shout-outs still close the meeting. */
 function buildQueue(snap, order) {
   const q = sortActions(openActions()).map(([id]) => 'r:' + id);
   const open = openInbox();
   const cat = c => open.filter(([, it]) => catOf(it) === c).sort(byStarThenOld).map(([id]) => 'i:' + id);
   if (snapHasNumbers(snap)) q.push('numbers');
-  if (order === 'tag') tagGroups(open.filter(([, it]) => catOf(it) !== 'kudos')).forEach(([, items]) => q.push(...items.map(([id]) => 'i:' + id)));
+  if (order === 'value') valueGroups(open.filter(([, it]) => catOf(it) !== 'kudos')).forEach(([, subs]) => subs.forEach(([, items]) => q.push(...items.map(([id]) => 'i:' + id))));
+  else if (order === 'tag') tagGroups(open.filter(([, it]) => catOf(it) !== 'kudos')).forEach(([, items]) => q.push(...items.map(([id]) => 'i:' + id)));
   else q.push(...cat('kpi'), ...cat('issue'), ...cat('action'), ...cat('suggestion'), ...cat('update'));
   if (snapHasTeam(snap)) q.push('team');
   q.push(...cat('kudos'), 'wrap');
@@ -2593,7 +2757,9 @@ function runStartHTML() {
   const d = meetingDate(), att = S.attDraft || {};
   const order = inboxView(), snap = snapshotNow(), q = buildQueue(snap, order);
   const n = k => q.filter(x => x.startsWith('i:') && catOf(S.inbox[x.slice(2)]) === k).length;
-  const mid = order === 'tag' ? tagGroups(q.filter(x => x.startsWith('i:')).map(x => [x.slice(2), S.inbox[x.slice(2)]]).filter(e => e[1] && catOf(e[1]) !== 'kudos')).map(([t, items]) => [items.length, t ? t.name : 'no tag'])
+  const qi = q.filter(x => x.startsWith('i:')).map(x => [x.slice(2), S.inbox[x.slice(2)]]).filter(e => e[1] && catOf(e[1]) !== 'kudos');
+  const mid = order === 'value' ? valueGroups(qi).map(([v, subs]) => [subs.reduce((k, x) => k + x[1].length, 0), v ? v.name : 'no core value yet'])
+    : order === 'tag' ? tagGroups(qi).map(([t, items]) => [items.length, t ? t.name : 'no tag'])
     : [[n('issue') + n('action'), 'issues & requests'], [n('suggestion'), 'ideas'], [n('update'), 'updates']];
   const glance = [[q.filter(x => x.startsWith('r:')).length, 'to-dos to review'], [snapHasNumbers(snap) ? 1 : 0, 'numbers']].concat(mid, [[n('kudos') + (snapHasTeam(snap) ? 1 : 0), 'team & shout-outs']]).filter(x => x[0]);
   const done = meetingDone();
@@ -2601,15 +2767,17 @@ function runStartHTML() {
     (done ? '<div class="warnbar">This meeting already ended. Pick the next date to start a new one.</div>' : '') +
     '<label class="lbl" style="margin-top:4px">Who’s here? <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:600">tap anyone who’s out</span></label><div class="att">' +
     activePeople().map(p => '<button class="ptile' + (att[p.id] === false ? ' off' : '') + '" data-act="att" data-pid="' + esc(p.id) + '">' + avatar(p, 50) + '<span>' + esc(shortName(p)) + '</span></button>').join('') + '</div>' +
-    '<label class="lbl">Go through the topics</label><div class="row">' + viewSwitch() + '<span class="hint" style="margin:0">' + (order === 'tag' ? 'Tag by tag, so related topics come up together.' : 'Section by section, as always.') + '</span></div>' +
+    '<label class="lbl">Go through the topics</label><div class="row">' + viewSwitch() + '<span class="hint" style="margin:0">' + (order === 'value' ? 'Core value by core value, the tags inside each together.' : order === 'tag' ? 'Tag by tag, so related topics come up together.' : 'Section by section, as before.') + '</span></div>' +
     '<label class="lbl">Agenda at a glance</label><div class="glance">' + (glance.length ? glance.map(([c, l]) => '<span class="tag blue">' + (l === 'numbers' ? '' : c + ' ') + esc(l) + '</span>').join('') : '<span class="muted small">Nothing on the agenda yet.</span>') + '</div>' +
-    '<div class="row" style="margin-top:20px"><button class="btn coral lg" id="runStart" data-act="run-start"' + (done ? ' disabled' : '') + '>Start the meeting</button><button class="btn ghost lg" data-act="print-agenda">Print agenda</button></div>' +
+    '<div class="row" style="margin-top:20px"><button class="btn coral lg" id="runStart" data-act="run-start"' + (done ? ' disabled' : '') + '>Start the meeting</button><button class="btn ghost lg" data-act="present">▦ Present</button><button class="btn ghost lg" data-act="print-agenda">Print agenda</button></div>' +
     '<p class="hint" style="margin-top:14px">Open this page on the TV too — every screen follows along live. Anything added during the meeting joins the end of the list.</p></div>';
 }
-/* the heading a topic runs under: its section, or (in a meeting run by tag) its first tag */
+/* the heading a topic runs under: its section, or in a meeting run by core value or by tag, that bucket */
 function runGroup(id) {
   const it = S.inbox[id]; if (!it) return '';
-  const c = catOf(it); if ((S.meeting.run || {}).order !== 'tag' || c === 'kudos') return CATS[c].section;
+  const c = catOf(it), ord = (S.meeting.run || {}).order;
+  if (c === 'kudos' || (ord !== 'tag' && ord !== 'value')) return CATS[c].section;
+  if (ord === 'value') { const v = valueOf(it, valueList(S.config)); return v ? v.name : 'No core value yet'; }
   const ts = tagsOf(it, tagList(S.config)); return ts.length ? ts[0].name : 'No tag';
 }
 function stageItemHTML(key) {
@@ -2627,10 +2795,11 @@ function stageItemHTML(key) {
   }
   const it = S.inbox[key.slice(2)]; if (!it) return '<div class="big">(removed)</div>';
   const c = catOf(it), p = authorOf(it);
-  const tl = tagsOf(it, tagList(S.config)), byTag = (S.meeting.run || {}).order === 'tag' && c !== 'kudos', grp = runGroup(key.slice(2));
+  const ord = (S.meeting.run || {}).order, byTag = (ord === 'tag' || ord === 'value') && c !== 'kudos', grp = runGroup(key.slice(2));
+  const tl = tagsOf(it, tagList(S.config)), vp = byTag && ord === 'value' ? '' : valuePillOf(it);
   const mates = byTag ? runQueue().filter(k => k.startsWith('i:') && S.inbox[k.slice(2)] && catOf(S.inbox[k.slice(2)]) !== 'kudos' && runGroup(k.slice(2)) === grp) : [];
   const lp = o && o.type === 'pushed' ? null : lastPush(it);
-  const meta = [p ? '<span class="who" style="color:#fff">' + avatar(p, 24) + esc(shortName(p)) + '</span>' : (it.name ? esc(it.name) : ''), it.star ? '<span class="tag amber">★ priority</span>' : '', it.parked ? '<span class="tag amber">parked ' + it.parked + '×</span>' : '', lp ? '<span class="tag amber">⏭ pushed ' + esc(fmtShort(lp.date)) + (lp.text ? ': ' + esc(clip(stripMentions(lp.text), 90)) : '') + '</span>' : '', it.createdAt ? '<span>raised ' + esc(fmtWhen(it.createdAt)) + '</span>' : '', byTag ? '<span class="tag">' + esc(CATS[c].section) + '</span>' : '', tl.slice(byTag ? 1 : 0).map(t => tagPill(t)).join('')].filter(Boolean).join('');
+  const meta = [p ? '<span class="who" style="color:#fff">' + avatar(p, 24) + esc(shortName(p)) + '</span>' : (it.name ? esc(it.name) : ''), it.star ? '<span class="tag amber">★ priority</span>' : '', it.parked ? '<span class="tag amber">parked ' + it.parked + '×</span>' : '', lp ? '<span class="tag amber">⏭ pushed ' + esc(fmtShort(lp.date)) + (lp.text ? ': ' + esc(clip(stripMentions(lp.text), 90)) : '') + '</span>' : '', it.createdAt ? '<span>raised ' + esc(fmtWhen(it.createdAt)) + '</span>' : '', byTag ? '<span class="tag">' + esc(CATS[c].section) + '</span>' : '', vp, tl.slice(byTag && ord === 'tag' ? 1 : 0).map(t => tagPill(t)).join('')].filter(Boolean).join('');
   return '<div class="sec">' + esc(grp + (byTag && mates.length > 1 ? ' · ' + (mates.indexOf(key) + 1) + ' of ' + mates.length : '')) + '</div><div class="big">' + esc(it.text) + '</div><div class="smeta">' + meta + '</div>' + outcomeHTML(key, o) +
     (o && o.type !== 'decided' && o.type !== 'action' ? '' : '<div class="obtns">' + (o ? '' : '') +
       '<button class="ob decided" data-act="out" data-type="decided" data-key="' + esc(key) + '">' + (o ? '+ Decision' : '✓ Decided') + '<small>D</small></button>' +
@@ -2777,6 +2946,10 @@ function buildMinutes(mid) {
   if (pushedM.length) { L.push('', '## Pushed to a later meeting'); pushedM.forEach(t => L.push('- ' + t)); }
   if (missed.length) { L.push('', '## Not reached (still on the list)'); missed.forEach(t => L.push('- ' + t)); }
   if (dropped.length) { L.push('', '## Dropped'); dropped.forEach(t => L.push('- ' + t)); }
+  { /* which core values the meeting's topics came under */
+    const vl = valueList(S.config), cnt = {}; keys.forEach(k => { const v = valueOf(S.inbox[k.slice(2)], vl); if (v) cnt[v.id] = (cnt[v.id] || 0) + 1; });
+    if (Object.keys(cnt).length) { L.push('', '## Topics by core value'); vl.forEach(v => L.push('- ' + v.name + ': ' + (cnt[v.id] || 0))); }
+  }
   const nums = [];
   if (snap.cadence && snap.cadence.practice != null) nums.push('- Cadence checklists on time (30 days): ' + snap.cadence.practice + '%' + ((snap.cadence.top || []).length ? ' · top: ' + snap.cadence.top.map(p => shortName(person(p.id) || matchPerson(p.name) || { name: p.name }) + ' ' + p.onTime + '%').join(', ') : ''));
   { const sp = normSpend(snap.spend); if (sp) nums.push(spendLine(sp)); }
@@ -2825,14 +2998,15 @@ function agendaMarkdown() {
   (snap.kpis || []).filter(k => k.value != null).forEach(k => nums.push('- ' + k.label + ': ' + fmtNum(k.value, k.unit) + ' / goal ' + (k.goal || '—') + (k.met === false ? ' — off goal' : k.met ? ' ✓' : '')));
   const open = openInbox();
   const pushedNote = it => { const lp = lastPush(it); return lp ? ' — pushed ' + fmtShort(lp.date) + (lp.text ? ': ' + stripMentions(lp.text) : '') : ''; };
-  const tl = tags(), byTag = (liveRun() ? (S.meeting.run || {}).order : inboxView()) === 'tag';
-  const tagNote = (it, skip) => { const nm = tagsOf(it, tl).filter(t => t.id !== skip).map(t => t.name); return nm.length ? ' [' + nm.join(', ') + ']' : ''; };
+  const tl = tags(), vl = values(), ord = liveRun() ? (S.meeting.run || {}).order : inboxView(), byVal = ord === 'value', byTag = ord === 'tag' || byVal;
+  const tagNote = (it, skip) => { const v = byVal ? null : valueOf(it, vl), nm = tagsOf(it, tl).filter(t => t.id !== skip).map(t => t.name), x = (v ? [v.name] : []).concat(nm.length ? [nm.join(', ')] : []); return x.length ? ' [' + x.join(' · ') + ']' : ''; };
   const lineOf = (it, skip) => '- ' + (it.star ? '★ ' : '') + it.text + tagNote(it, skip) + (it.name ? ' _(' + whoLabel(authorOf(it), it.name) + ')_' : '') + (it.parked ? ' — parked ' + it.parked + '×' : '') + pushedNote(it);
   const cat = c => open.filter(([, it]) => catOf(it) === c).sort(byStarThenOld).map(([, it]) => lineOf(it));
   const kpiItems = byTag ? [] : cat('kpi');
   if (nums.length || kpiItems.length) { L.push('', '## 2. Numbers'); nums.concat(kpiItems).forEach(x => L.push(x)); }
   let n = 3;
-  if (byTag) tagGroups(open.filter(([, it]) => catOf(it) !== 'kudos')).forEach(([t, items]) => { L.push('', '## ' + (n++) + '. ' + (t ? t.name : 'No tag')); items.forEach(([, it]) => L.push(lineOf(it, t ? t.id : ''))); });
+  if (byVal) valueGroups(open.filter(([, it]) => catOf(it) !== 'kudos')).forEach(([v, subs]) => { L.push('', '## ' + (n++) + '. ' + (v ? v.name : 'No core value yet')); subs.forEach(([, items]) => items.forEach(([, it]) => L.push(lineOf(it, '')))); });
+  else if (byTag) tagGroups(open.filter(([, it]) => catOf(it) !== 'kudos')).forEach(([t, items]) => { L.push('', '## ' + (n++) + '. ' + (t ? t.name : 'No tag')); items.forEach(([, it]) => L.push(lineOf(it, t ? t.id : ''))); });
   else [['issue', 'Issues & decisions'], ['action', 'Requests & to-dos'], ['suggestion', 'Ideas'], ['update', 'Updates']].forEach(([c, t]) => { const x = cat(c); if (x.length) { L.push('', '## ' + (n++) + '. ' + t); x.forEach(y => L.push(y)); } });
   const team = [];
   if (snap.cadence && (snap.cadence.top || []).length) team.push('- Shout-outs (Cadence on time): ' + snap.cadence.top.map(p => shortName(person(p.id) || matchPerson(p.name) || { name: p.name }) + ' ' + p.onTime + '%').join(', '));
@@ -2842,6 +3016,56 @@ function agendaMarkdown() {
   if (team.length) { L.push('', '## ' + (n++) + '. Team'); team.forEach(y => L.push(y)); }
   L.push('', '## ' + n + '. Wrap-up', '- Anything else? · Next meeting date');
   return L.join('\n');
+}
+
+/* ---------------------------------------------------------------- presentation (3.2, 27 Dec 2026)
+   Amir: "turn this into a presentation mode so it can be shown to the group". The agenda on the big screen, read only:
+   a board with the four core values side by side (everything we do is guided by them), the tags inside each, and any
+   topic opened large, one at a time (← →). It follows the list live; during a running meeting it shows that meeting's
+   topics, ticks the handled ones and marks the one on the Run screen. Nothing is saved from here: outcomes stay in Run. */
+function presentEntries() {
+  if (liveRun()) return runQueue().filter(k => k.startsWith('i:') && S.inbox[k.slice(2)]).map(k => [k.slice(2), S.inbox[k.slice(2)]]);
+  return openInbox();
+}
+function presentOrder() { const out = []; valueGroups(presentEntries()).forEach(([, subs]) => subs.forEach(([, items]) => items.forEach(e => out.push(e[0])))); return out; }
+function presentOpen() {
+  const el = $('#present'); if (!el) return;
+  S.present = { focus: '' }; el.classList.add('on'); document.body.classList.add('noscroll'); renderPresent(); el.scrollTop = 0;
+  try { if (el.requestFullscreen && !document.fullscreenElement) { const p = el.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } } catch (e) {}
+}
+function presentClose() {
+  const el = $('#present'); if (!S.present || !el) return;
+  S.present = null; el.classList.remove('on'); el.innerHTML = ''; if (!sheetOpen()) document.body.classList.remove('noscroll');
+  try { if (document.fullscreenElement === el) document.exitFullscreen(); } catch (e) {}
+}
+function presentStep(dir) {
+  if (!S.present) return; const order = presentOrder(); if (!order.length) return;
+  const i = order.indexOf(S.present.focus);
+  S.present.focus = i < 0 ? order[dir > 0 ? 0 : order.length - 1] : order[Math.max(0, Math.min(order.length - 1, i + dir))];
+  renderPresent(); $('#present').scrollTop = 0;
+}
+function renderPresent() {
+  const el = $('#present'); if (!S.present || !el) return;
+  const entries = presentEntries(), vl = values(), live = liveRun(), order = presentOrder();
+  if (S.present.focus && order.indexOf(S.present.focus) < 0) S.present.focus = '';
+  const id = S.present.focus, doneOf = k => !!(live && outcomeOf('i:' + k));
+  const top = '<div class="pz-top"><div class="pz-t"><b>Staff meeting</b><span>' + esc(fmtLong(meetingDate())) + ' · ' + plural(entries.length, 'topic') + (live ? ' · <span class="pz-live">● live</span>' : '') + '</span></div><div class="r">' +
+    (id ? '<button class="sbtn" data-act="pz-board">▦ All topics</button>' : '') + '<button class="sbtn" data-act="pz-full">⤢ Full screen</button><button class="sbtn" data-act="pz-close">✕ Close</button></div></div>';
+  if (id) {
+    const it = S.inbox[id], i = order.indexOf(id), v = valueOf(it, vl), ts = tagsOf(it, tags()), p = authorOf(it);
+    el.innerHTML = top + '<div class="pz-focus ' + (v ? 'cv' + v.c : 'cvn') + '"><div class="pz-kicker"><span class="pz-val">' + esc(v ? v.name : 'No core value yet') + '</span>' + ts.map(t => tagPill(t)).join('') + '</div>' +
+      '<div class="pz-big">' + esc(it.text) + '</div><div class="pz-meta">' + [p ? '<span class="who" style="color:#fff">' + avatar(p, 26) + esc(shortName(p)) + '</span>' : (it.name ? esc(it.name) : ''), it.star ? '<span class="tag amber">★ priority</span>' : '', '<span class="tag">' + esc(CATS[catOf(it)].section) + '</span>', doneOf(id) ? '<span class="tag green">✓ handled</span>' : ''].filter(Boolean).join('') + '</div></div>' +
+      '<div class="nav"><button class="btn" data-act="pz-prev"' + (i <= 0 ? ' disabled' : '') + '>‹ Back</button><span class="pz-count">' + (i + 1) + ' of ' + order.length + '</span><button class="btn next" data-act="pz-next"' + (i >= order.length - 1 ? ' disabled' : '') + '>Next ›</button></div>' +
+      '<div class="kb">Keys: ← → move · Esc all topics</div>';
+    return;
+  }
+  const by = {}; valueGroups(entries).forEach(([v, subs]) => { by[v ? v.id : '_none'] = subs; });
+  const card = ([k, it]) => { const p = authorOf(it); return '<button type="button" class="pz-card' + (doneOf(k) ? ' done' : '') + (live && live.cur === 'i:' + k ? ' cur' : '') + '" data-act="pz-go" data-id="' + esc(k) + '"><span class="t">' + (doneOf(k) ? '✓ ' : it.star ? '★ ' : '') + esc(it.text) + '</span><span class="m">' + esc(p ? shortName(p) : (it.name || '')) + '</span></button>'; };
+  const col = (v, subs) => { const n = subs.reduce((s, x) => s + x[1].length, 0);
+    return '<section class="pz-col ' + (v ? 'cv' + v.c : 'cvn') + '"><h3><span>' + esc(v ? v.name : 'No core value yet') + '</span><span class="n">' + n + '</span></h3>' +
+      (n ? subs.map(([t, items]) => '<div class="pz-grp">' + (t || subs.length > 1 ? '<div class="pz-sub">' + (t ? tagPill(t) : '<span class="tg">No tag</span>') + '</div>' : '') + items.map(card).join('') + '</div>').join('') : '<p class="pz-empty">Nothing under this one this time.</p>') + '</section>'; };
+  el.innerHTML = top + '<div class="pz-board">' + vl.map(v => col(v, by[v.id] || [])).join('') + '</div>' + (by._none ? '<div class="pz-rest">' + col(null, by._none) + '</div>' : '') +
+    (entries.length ? '<div class="kb">Tap a topic to open it large · → starts with the first</div>' : '<p class="pz-empty" style="text-align:center;margin-top:30px">Nothing on the agenda yet.</p>');
 }
 
 /* ---------------------------------------------------------------- follow-ups */
@@ -2868,7 +3092,7 @@ function actionRow(id, a) {
   const meta = [p ? '<span class="who">' + avatar(p, 18) + esc(shortName(p)) + '</span>' : (a.owner ? esc(a.owner) : '<span class="tag">No owner</span>'),
     a.due ? '<span class="tag' + (isOverdue(a) ? ' red' : '') + '">' + (isOverdue(a) ? 'overdue · ' : 'due ') + esc(fmtShort(a.due)) + '</span>' : '',
     (a.carried || 0) >= 1 ? '<span class="tag ' + ((a.carried || 0) >= 2 ? 'red' : 'amber') + '">carried ' + a.carried + '×</span>' : '',
-    from ? 'from ' + esc(fmtShort(from)) : '', a.status === 'dropped' ? 'dropped' : done && a.completedAt ? 'done ' + esc(fmtWhen(a.completedAt)) + (a.doneVia === 'cadence' ? ' in Cadence' : '') : ''].filter(Boolean).join(' · ');
+    from ? 'from ' + esc(fmtShort(from)) : '', valuePillOfTopic(a.source && a.source.inboxId), a.status === 'dropped' ? 'dropped' : done && a.completedAt ? 'done ' + esc(fmtWhen(a.completedAt)) + (a.doneVia === 'cadence' ? ' in Cadence' : '') : ''].filter(Boolean).join(' · ');
   return '<div class="item' + (done ? ' done' : '') + '"><button class="chk' + (a.status === 'done' ? ' on' : '') + '" data-act="fu-check" data-id="' + esc(id) + '" aria-label="Done">' + (a.status === 'done' ? '✓' : '') + '</button><div class="body"><div class="txt">' + esc(a.text) + '</div><div class="meta">' + meta + '</div></div><div class="acts"><button class="xbtn" data-act="fu-edit" data-id="' + esc(id) + '" title="Edit" aria-label="Edit">✎</button></div></div>';
 }
 function editActionSheet(id) {
@@ -2886,7 +3110,7 @@ function decisionsCardHTML() {
   const aisaLine = aisaKey() ? (ai.lastSentAt ? 'AISA last updated ' + fmtWhen(ai.lastSentAt) + ' · ' + plural(ai.count || 0, 'decision') : 'Not sent to AISA yet') : 'Sending to AISA needs the AISA admin key (Settings → AISA)';
   return '<div class="card"><div class="card-h"><h2>Decisions log</h2><span class="muted small">' + esc(aisaLine) + '</span><div class="r"><button class="btn ghost sm" data-act="dec-download">Download .txt</button><button class="btn blue sm" data-act="dec-aisa">Send to AISA</button></div></div>' +
     '<input class="field" type="search" placeholder="Search decisions…" data-change="dec-search" value="' + esc(S.follow.q) + '" style="max-width:340px;margin-bottom:6px">' +
-    (list.length ? Object.keys(groups).sort().reverse().map(k => '<div class="dgroup"><div class="eyebrow" style="margin:8px 0 2px">' + esc(k ? fmtLong(k) : 'Undated') + '</div>' + groups[k].map(([id, d]) => '<div class="dec"><span style="color:var(--mint-7);font-weight:800">✓</span><span class="txt">' + esc(d.text) + (d.name ? ' <span class="muted small">— raised by ' + esc(whoLabel(person(d.personId) || matchPerson(d.name), d.name)) + '</span>' : '') + (d.topic ? '<span class="dtopic">re: ' + esc(d.topic) + '</span>' : '') + '</span><button class="xbtn" data-act="dec-edit" data-id="' + esc(id) + '" aria-label="Edit">✎</button></div>').join('') + '</div>').join('')
+    (list.length ? Object.keys(groups).sort().reverse().map(k => '<div class="dgroup"><div class="eyebrow" style="margin:8px 0 2px">' + esc(k ? fmtLong(k) : 'Undated') + '</div>' + groups[k].map(([id, d]) => '<div class="dec"><span style="color:var(--mint-7);font-weight:800">✓</span><span class="txt">' + esc(d.text) + (d.name ? ' <span class="muted small">— raised by ' + esc(whoLabel(person(d.personId) || matchPerson(d.name), d.name)) + '</span>' : '') + (d.topic ? '<span class="dtopic">re: ' + esc(d.topic) + '</span>' : '') + (valuePillOfTopic(d.inboxId) ? ' ' + valuePillOfTopic(d.inboxId) : '') + '</span><button class="xbtn" data-act="dec-edit" data-id="' + esc(id) + '" aria-label="Edit">✎</button></div>').join('') + '</div>').join('')
       : '<p class="empty">' + (q ? 'No decision matches “' + esc(S.follow.q) + '”.' : 'Decisions you record in a meeting land here — and in AISA, so staff can ask “what did we decide about…?”') + '</p>') + '</div>';
 }
 function editDecisionSheet(id) {
@@ -3079,7 +3303,7 @@ function settingsSheet() {
   const cat = ROLES.concat(['Other']).filter(r => byRole[r]).map(r => '<div class="eyebrow" style="margin-top:12px">' + esc(r) + '</div>' + byRole[r].map(([id, d]) => '<div class="catrow"><input type="checkbox" data-kon="' + esc(id) + '"' + (d.enabled !== false ? ' checked' : '') + '><span class="l">' + esc(d.label) + (meFn(d) ? ' <span class="src">Month-End</span>' : '') + (d.core ? ' <span class="tag amber">bonus</span>' : '') + '</span><input type="text" data-kgoal="' + esc(id) + '" value="' + esc(d.goal || '') + '" placeholder="goal"><button class="xbtn" data-kdel="' + esc(id) + '" aria-label="Remove">×</button></div>').join('')).join('');
   openSheet('<h3 class="sheet-t">Settings</h3>' +
     '<label class="lbl">From your apps</label>' + [['cadence', 'Cadence on-time, shout-outs and most-missed lists'], ['spend', 'Supply spending vs budget (Inventory → Budget)'], ['out', 'Who’s out (Cadence out-of-office board)'], ['newhires', 'New-hire training (Onboarding)']].map(([k, l]) => '<label class="toggle"><input type="checkbox" data-src="' + k + '"' + (src[k] ? ' checked' : '') + '>' + esc(l) + '</label>').join('') +
-    tagSettingsHTML() +
+    valueSettingsHTML() + tagSettingsHTML() +
     '<label class="lbl">KPIs</label><p class="hint">Tick the KPIs the meeting reviews. <span class="src">Month-End</span> ones fill in from the Month-End app; the rest are typed in the Inbox.</p>' + (cat || '<p class="empty">No KPIs yet.</p>') +
     '<div class="row" style="margin-top:10px"><input class="field" id="kLabel" placeholder="New KPI name" style="flex:2;min-width:160px"><select class="field" id="kRole" style="flex:1;min-width:140px">' + ROLES.concat(['Other']).map(r => '<option>' + esc(r) + '</option>').join('') + '</select><input class="field" id="kGoal" placeholder="Goal (90%)" style="flex:0 0 120px"><select class="field" id="kDir" style="flex:0 0 150px"><option value="up">Higher is better</option><option value="down">Lower is better</option><option value="target">No pass/fail</option></select><button class="btn sm" id="kAdd">Add KPI</button></div>' +
     '<div class="row" style="margin-top:8px"><button class="btn ghost sm" id="kSeed">Restore the NLO catalog</button></div>' +
@@ -3097,7 +3321,7 @@ function settingsSheet() {
     card.addEventListener('click', e => { const b = e.target.closest('[data-kdel]'); if (b && confirm('Remove this KPI?')) { db.ref(P('kpiDefs', b.dataset.kdel)).remove(); b.closest('.catrow').remove(); } });
     card.querySelector('#kAdd').onclick = () => { const l = card.querySelector('#kLabel').value.trim(); if (!l) return; const g = card.querySelector('#kGoal').value.trim(); const m = g.match(/-?\d[\d,.]*/); db.ref(P('kpiDefs')).push({ label: l, role: card.querySelector('#kRole').value, goal: g, goalNum: m ? Number(m[0].replace(/,/g, '')) : null, unit: g.indexOf('%') >= 0 ? '%' : g.indexOf('$') >= 0 ? '$' : 'count', dir: card.querySelector('#kDir').value, core: false, enabled: true, order: Object.keys(S.kpiDefs || {}).length }).then(() => { closeSheet(); settingsSheet(); }); };
     card.querySelector('#kSeed').onclick = () => seedCatalog(true);
-    tagSettingsMount(card);
+    valueSettingsMount(card); tagSettingsMount(card);
     card.querySelector('#aKey').onclick = () => { closeSheet(); aisaKeySheet(); };
     const sh = card.querySelector('#aShare'); if (sh) sh.onclick = async () => { sh.disabled = true; try { await shareAisaKey(localAisaKey()); toast('AISA is set up for all office computers ✓', 'good'); closeSheet(); settingsSheet(); } catch (e) { sh.disabled = false; toast(shareErr(e), 'bad'); } };
     const us = card.querySelector('#aUnshare'); if (us) us.onclick = async () => { if (!confirm('Stop sharing the AISA key? Only computers that have it saved will send decisions.')) return; try { await db.ref(AISA_SHARED).remove(); S.sharedAisa = ''; closeSheet(); settingsSheet(); } catch (e) { toast(shareErr(e), 'bad'); } };
@@ -3127,9 +3351,17 @@ document.addEventListener('click', e => {
     case 'inbox-star': if (S.inbox[id]) db.ref(P('inbox', id, 'star')).set(!S.inbox[id].star); break;
     case 'inbox-edit': editInbox(id); break;
     case 'it-tags': itemTagsSheet(id); break;
-    case 'cap-tags': { const txt = $('#capText').value.trim(); tagSheet({ title: 'Tags for this topic', sub: txt ? clip(txt, 140) : 'Pick now, then type the topic.', selected: capTagIds(txt), suggested: S.capTags ? guessTags(txt, tags()) : [] }, ids => { S.capTags = ids; render('cap'); $('#capText').focus(); }); break; }
+    case 'cap-tags': { const txt = $('#capText').value.trim(); tagSheet({ sub: txt ? clip(txt, 140) : 'Pick now, then type the topic.', selected: capTagIds(txt), suggested: S.capTags ? guessTags(txt, tags()) : [], value: capValId(txt), valueSuggested: S.capVal != null ? guessValue(txt, values()) : '' }, (ids, val) => { S.capTags = ids; S.capVal = val; render('cap'); $('#capText').focus(); }); break; }
     case 'ib-view': setInboxView(el.dataset.v); break;
     case 'ib-tag': S.tagFilter = el.dataset.k || ''; render('inbox'); break;
+    case 'ib-val': S.valFilter = el.dataset.k || ''; render('inbox'); break;
+    case 'present': presentOpen(); break;
+    case 'pz-close': presentClose(); break;
+    case 'pz-board': if (S.present) { S.present.focus = ''; renderPresent(); } break;
+    case 'pz-go': if (S.present) { S.present.focus = id; renderPresent(); $('#present').scrollTop = 0; } break;
+    case 'pz-prev': presentStep(-1); break;
+    case 'pz-next': presentStep(1); break;
+    case 'pz-full': { const pz = $('#present'); if (document.fullscreenElement) document.exitFullscreen(); else if (pz && pz.requestFullscreen) pz.requestFullscreen().catch(() => {}); break; }
     case 'inbox-del': if (S.inbox[id] && confirm('Delete “' + clip(S.inbox[id].text, 60) + '”?')) db.ref(P('inbox', id)).remove(); break;
     case 'it-resolve': if (!liveJump(id)) quickResolve(id); break;
     case 'it-outcome': if (!liveJump(id)) itemSheet(id, 'outcome'); break;
@@ -3192,6 +3424,12 @@ document.addEventListener('input', e => {
 $('#capText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); capAdd(); } });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && sheetOpen()) { if (!MOVING) closeSheet(); return; }   /* (not while moving: its result must be seen) */
+  if (S.present && !sheetOpen() && !e.metaKey && !e.ctrlKey && !e.altKey) {   /* the presentation has the keys while it is up */
+    if (e.key === 'Escape') { if (S.present.focus) { S.present.focus = ''; renderPresent(); } else presentClose(); }
+    else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); presentStep(1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); presentStep(-1); }
+    return;
+  }
   if (S.tab !== 'run' || sheetOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
   const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
   const r = liveRun(); if (!r) return;
@@ -3211,7 +3449,7 @@ window.addEventListener('beforeprint', () => { if (!$('#printArea').innerHTML) $
 window.addEventListener('afterprint', () => { $('#printArea').innerHTML = ''; });
 
 /* test hooks (harmless in production) */
-window.SMH = { S, parseMentions, stripMentions, mentionToken, todoText, calFrom, isPushed, openInbox, pushedInbox, closedInbox, laterChoices, lastMeetingDate, defaultOutcomeDate, outcomeInfo, backText, calPrevMeeting, quickResolve, saveOutcome, pushItem, reopenItem, calNextMeeting, calOccursOn, syncMeetingDateFromCalendar, nextMeetingDefault, guessCategory, guessTags, tagList, tagsOf, tagGroups, buildQueue, inboxView, setInboxView, setItemTags, buildMinutes, agendaMarkdown, decisionsText, computeCadence, computeSpending, spendSummary, computeOut, matchPerson, runQueue, setRoster, ME_KPI, kpiMonth, version: APP_VERSION };
+window.SMH = { S, parseMentions, stripMentions, mentionToken, todoText, calFrom, isPushed, openInbox, pushedInbox, closedInbox, laterChoices, lastMeetingDate, defaultOutcomeDate, outcomeInfo, backText, calPrevMeeting, quickResolve, saveOutcome, pushItem, reopenItem, calNextMeeting, calOccursOn, syncMeetingDateFromCalendar, nextMeetingDefault, guessCategory, guessTags, tagList, tagsOf, tagGroups, guessValue, valueList, valueOf, valueGroups, buildQueue, inboxView, setInboxView, setItemTags, setItemBuckets, presentOpen, presentClose, presentStep, presentOrder, buildMinutes, agendaMarkdown, decisionsText, computeCadence, computeSpending, spendSummary, computeOut, matchPerson, runQueue, setRoster, ME_KPI, kpiMonth, version: APP_VERSION };
 start();
 </script>
 <script src="nlo-home.js" defer></script>
