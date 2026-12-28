@@ -43,6 +43,15 @@ Cadence's "Staff meeting" button (`../../cadence.html`, `<script id="nlo-meeting
   real move (31 Oct: the first try failed on a browser that was open before Publish): new rules not yet everywhere — the
   move page waits and tries again by itself, on a fresh connection. 98 checks (`--quick`: 96). Screenshots in `shots/`.
 
+- `test_tags.mjs` — tags on agenda topics (Hub 3.1, 27 Dec 2026; Amir: tag topics by area "so related topics can be
+  pulled together and discussed as a group"). The real page on the old database (tags save there too) and then on the NLO
+  Cases system under the real rules, Dr. A on one computer and Gwen on another: tagging a topic from its row (only `tags`
+  changes; up to four; the picker marks the tag the wording suggests), the capture bar (suggested, picked, none), the
+  filter row and the By section / By tag views, the printed agenda, Settings → Tags (Dr. A only: rename, add with its own
+  words, color, retire; another setting changed by staff leaves the list alone), a meeting run by tag on both screens
+  (order saved with the meeting, headings, "All items", Covered, a topic added mid-meeting, End), and a 390 px phone.
+  71 checks, ~1 min. Screenshots `shots/t0*.png`. The connector side is in `../../nlo-connect/test/run.mjs`.
+
 Run (Java and Node 20+):
 
     npm install
@@ -50,6 +59,7 @@ Run (Java and Node 20+):
     (cd ../.. && python3 -m http.server 8766 --bind 127.0.0.1)                          # the repo, served
     NO_PROXY=localhost,127.0.0.1 node adapter.test.mjs
     NO_PROXY=localhost,127.0.0.1 node test_hub.mjs            # ~4 min; --quick ~2.5 min
+    NO_PROXY=localhost,127.0.0.1 node test_tags.mjs           # ~1 min
 
 The pages' Firebase SDK (gstatic 10.12.x) is served from `node_modules/firebase` and every app a page makes is pointed at
 the emulators by an init script (`wire.mjs`); other outside requests are refused. The NLO Cases office (logins, keys) comes
