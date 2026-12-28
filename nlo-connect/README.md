@@ -62,10 +62,17 @@ delivery for this patient … you're not gonna do anything that is like irrevers
   had; `undo_change` puts those back unless its tags were changed since.
   To turn it on: the Hub page is live from main; redeploy NLO Connect (`./deploy.sh` in Cloud Shell), then reconnect it
   in Claude. No rules change (the Hub's rules don't restrict a record's fields).
+- **Staff Meeting Hub: core values, the bigger buckets** (Amir, 27 Dec 2026: "the four core values are the bigger buckets,
+  the small ones are more functional buckets, so I want both" ... "We literally say everything we do is guided by them").
+  Hub 3.2: every topic belongs under one of the four (Great Finish, Great Hospitality, Great Accountability, Great
+  Communication; `value`, one id), with its tags as the areas inside it. `meeting_topic_add` takes `core_value` (left out,
+  the Hub's own rules suggest one when the wording is clear); `meetings` returns `coreValues`, each topic's core value and
+  `waitingByCoreValue`; `meeting_topic_tags` sets or takes off a topic's core value together with its tags: the same
+  write (only `value` and `tags`), sealed log and undo. The four are fixed; Dr. A can reword a name in the Hub's Settings.
 - **No deletes.** Its Google role can read, add and update Firestore documents, with no delete permission at all, and
   there are no delete tools. (Google can't limit the update permission to one collection, so the code does: the only
   updates it makes are to an Office Calendar entry, NLO Inventory's cart and orders as below, a
-  Month-End month, and an agenda topic being taken off or put back or having its tags set.)
+  Month-End month, and an agenda topic being taken off or put back or having its core value and tags set.)
 - **Staff Hub: a sealed copy only Dr. A's connection can open.** `staff_list` reads the roster (`hubRoster/live`: names and
   roles). `staff_details` reads the one copy an unlocked Staff Hub writes (`hubRpt/digest`), sealed in his browser to NLO
   Connect's own key: the rules let only his login write it and no login read it, not even his; the key that opens it is in
@@ -129,10 +136,10 @@ delivery for this patient … you're not gonna do anything that is like irrevers
 | `staff_list` | Staff names and roles (Staff Hub) |
 | `staff_details` | Staff Hub (read): phone, email, work record, color, certifications, topics to discuss and Dr. A's notes; with a name and `reviews: true`, that person's performance reviews and incident write-ups |
 | `staff_add_note` | Staff Hub: add one new note about someone, after Dr. A's yes (append only) |
-| `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub (read); `meetings` also gives the Hub's tag list, each topic's tags and the waiting topics grouped by tag |
+| `meeting_actions`, `meeting_decisions`, `meetings` | Staff Meeting Hub (read); `meetings` also gives the four core values and the Hub's tag list, each topic's core value and tags, and the waiting topics under each |
 | `meeting_topic_add` | Staff Meeting Hub: put a topic on the coming meeting's agenda when Dr. A asks (`undo_change` and `recent_changes` cover it too) |
 | `meeting_topic_off` | Staff Meeting Hub: take a topic off the coming meeting's agenda when Dr. A asks, kept under "Resolved & closed" (`undo_change` puts it back) |
-| `meeting_topic_tags` | Staff Meeting Hub: put tags on one agenda topic or take them off when Dr. A asks, from the Hub's own tag list (`undo_change` puts back the tags it had) |
+| `meeting_topic_tags` | Staff Meeting Hub: set one agenda topic's buckets when Dr. A asks: its core value (one of the four) and its tags, from the Hub's own lists (`undo_change` puts back what it had) |
 | `month_end`, `month_end_fill` | Month-End Numbers: a month (or a year) with its totals, the boxes still empty and where each is in Edge, and the Staff Meeting Hub tiles it fills; fill boxes with Dr. A's yes |
 | `ar_overview`, `ar_accounts`, `ar_trends`, `ar_account_history`, `ar_activity`, `ar_activity_detail` | NLO A/R, read only, from the sealed copy an open A/R page writes (`arRpt/digest`, `../nlo-ar-src/src/rpt.js`): totals and goals, accounts, trends, each account's last 20 steps, who did the work, and (`ar_activity_detail`, A/R copy v3) every step of the last 90 days with its account and note |
 | `calendar_list`, `calendar_add`, `calendar_change` | Office Calendar (`undo_change` and `recent_changes` cover these too); `calendar_list` also lists birthdays, holidays, who is out and admin days (read only) |

@@ -43,14 +43,19 @@ Cadence's "Staff meeting" button (`../../cadence.html`, `<script id="nlo-meeting
   real move (31 Oct: the first try failed on a browser that was open before Publish): new rules not yet everywhere — the
   move page waits and tries again by itself, on a fresh connection. 98 checks (`--quick`: 96). Screenshots in `shots/`.
 
-- `test_tags.mjs` — tags on agenda topics (Hub 3.1, 27 Dec 2026; Amir: tag topics by area "so related topics can be
-  pulled together and discussed as a group"). The real page on the old database (tags save there too) and then on the NLO
+- `test_tags.mjs` — core values, tags and the presentation view (Hub 3.1 and 3.2, 27 Dec 2026; Amir: tag topics by area
+  "so related topics can be pulled together and discussed as a group"; "the four core values are the bigger buckets, the
+  small ones are more functional buckets, so I want both"; "a presentation mode so it can be shown to the group"). The real page on the old database (tags save there too) and then on the NLO
   Cases system under the real rules, Dr. A on one computer and Gwen on another: tagging a topic from its row (only `tags`
   changes; up to four; the picker marks the tag the wording suggests), the capture bar (suggested, picked, none), the
   filter row and the By section / By tag views, the printed agenda, Settings → Tags (Dr. A only: rename, add with its own
   words, color, retire; another setting changed by staff leaves the list alone), a meeting run by tag on both screens
   (order saved with the meeting, headings, "All items", Covered, a topic added mid-meeting, End), and a 390 px phone.
-  71 checks, ~1 min. Screenshots `shots/t0*.png`. The connector side is in `../../nlo-connect/test/run.mjs`.
+  Core values: the picker (one of four, above the tags), the bar's suggestion and a pick, the filter row, the By core
+  value view (the default) with the tags inside each value, the printed agenda, Settings (reword, words; never removed),
+  a meeting run by core value, the minutes' count. Presentation: the board (four columns, the rest below), live updates,
+  a topic opened large, the keys, read only, the board during a running meeting, a phone.
+  111 checks, ~1.5 min. Screenshots `shots/t*.png`. The connector side is in `../../nlo-connect/test/run.mjs`.
 
 Run (Java and Node 20+):
 
