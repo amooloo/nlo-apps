@@ -882,14 +882,21 @@ var PC_DOCS = [
     "options": [
      "1 swing / day",
      "2 swings / day",
-     "3 swings / day"
+     "3 swings / day",
+     "1 swing every other day",
+     "2 swings / week (very slow)"
     ],
     "role": "turns",
     "values": [
      1,
      2,
-     3
-    ]
+     3,
+     "eod",
+     "2wk"
+    ],
+    "printAs": {
+     "4": "2 swings / week"
+    }
    },
    {
     "label": {
@@ -938,7 +945,19 @@ var PC_DOCS = [
     "<strong>Punto final:</strong> El máximo del fabricante es 6 mm (36 giros de expansión). El Dr. Akhavan le dirá cuándo parar basado en su caso específico — los hilos de advertencia visibles en el tornillo son el límite físico absoluto.",
     "<strong>Cadencia de seguimiento:</strong> Los seguimientos están progresivamente espaciados — 1 semana después de empezar, luego 2 semanas, luego 3 semanas, luego cadencia estándar. La supervisión cercana temprana es intencional; no salte las visitas tempranas."
    ]
-  }
+  },
+  "slowSchedule": {
+   "item": 0,
+   "eod": {
+    "en": "<strong>Schedule:</strong> 1 swing every other day at home. Each swing = 1/12 mm. 12 swings = 1 mm. 6 swings = 0.5 mm.",
+    "es": "<strong>Cronograma:</strong> 1 giro cada dos días en casa. Cada giro = 1/12 mm. 12 giros = 1 mm. 6 giros = 0.5 mm."
+   },
+   "2wk": {
+    "en": "<strong>Schedule:</strong> 2 swings per week at home. Each swing = 1/12 mm. 12 swings = 1 mm. 6 swings = 0.5 mm.",
+    "es": "<strong>Cronograma:</strong> 2 giros por semana en casa. Cada giro = 1/12 mm. 12 giros = 1 mm. 6 giros = 0.5 mm."
+   }
+  },
+  "trackerTip": "Once the suture has released or the gap has opened, switch to 1 swing every other day. 2 swings a week is the very slow pace."
  },
  {
   "id": "postop-gingivectomy",
