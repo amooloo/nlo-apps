@@ -945,3 +945,50 @@ body.gated .askFab{display:none}
 .ptsHow{display:flex;gap:6px;align-items:flex-start;margin-top:10px;font-size:12px;color:var(--grey-500);font-weight:600;line-height:1.4}
 .ptsHow svg{flex:none;margin-top:2px}
 @media (max-width:860px){ .irow .act .ptsAfter{text-align:left} }
+
+/* ---------- 5.4: questions on a cart line, and what Dr. A turned down (src/sayno.js) ---------- */
+.stat.ans,.stat.askd{background:var(--blue-100);color:var(--blue-700)}
+.btn.sayNo{color:var(--coral-700);border-color:var(--coral-200)}
+.btn.sayNo:hover{background:var(--coral-100);border-color:var(--coral-600)}
+.sayLink{font-size:12px;background:none;border:none;padding:2px 3px;cursor:pointer}
+.sayLink.no{color:var(--coral-700)}
+.qa{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.qaMsg,.noWhy{display:flex;gap:8px;align-items:flex-start;border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.4;max-width:560px}
+.qaMsg .b,.noWhy .b{min-width:0}
+.qaMsg.q{background:var(--blue-100)}
+.qaMsg.a{background:var(--grey-100);margin-left:22px}
+.qaMsg .w,.noWhy .w{font-size:11.5px;color:var(--grey-500)}
+.qaMsg .w b,.noWhy .w b{color:var(--navy)}
+.qaMsg .x,.noWhy .x{overflow-wrap:anywhere;font-weight:600;color:var(--navy-900)}
+.noWhy{background:var(--coral-100);margin-top:8px;border-left:3px solid var(--coral-600);border-radius:4px 12px 12px 4px}
+.okBar.ask{background:var(--blue-100);color:var(--blue-700)}
+.noCard{margin-top:22px}
+.noCard .cardHd{gap:10px}
+.noIco{width:28px;height:28px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;background:var(--coral-100);color:var(--coral-700)}
+.noLine{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:start;padding:12px 20px;border-top:1px solid var(--grey-100)}
+.noLine .nm{font-weight:700;color:var(--navy);font-size:13.5px;line-height:1.3}
+.noLine .nm small{font-weight:600;color:var(--grey-500);font-size:11.5px}
+.noLine .meta{font-size:12.5px;color:var(--grey-600);margin-top:1px}
+.noLine .note{font-size:12px;color:var(--grey-600);margin-top:4px}
+.noLine .okRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.sayBox{border-radius:14px;padding:12px 16px;margin:-6px 0 16px}
+.sayBox.ask{background:var(--blue-100)}
+.sayBox.no{background:var(--coral-100)}
+.sayBox .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13.5px;color:var(--navy)}
+.sayBox.ask .hd svg{color:var(--blue)} .sayBox.no .hd svg{color:var(--coral-700)}
+.sayBox .linkBtn{display:inline-block;margin-top:8px;font-size:12.5px;background:none;border:none;padding:0;cursor:pointer}
+.sayRow{display:flex;gap:12px;align-items:center;padding-top:8px;margin-top:8px;border-top:1px solid rgba(17,32,58,.08)}
+.sayRow .grow{flex:1;min-width:0}
+.sayRow .pt{font-weight:700;color:var(--navy);font-size:13.5px;line-height:1.3}
+.sayRow .x{font-size:13px;color:var(--grey-700);overflow-wrap:anywhere}
+.sayPicks{margin:-6px 0 4px}
+.note.sayNote{font-size:12.5px;color:var(--grey-600);margin:-4px 0 10px}
+.modal .qa{margin:0 0 14px}
+.tbl .qa{margin-top:6px}
+.tbl .qaMsg{font-size:12px;padding:6px 10px}
+@media (max-width:860px){
+  .noLine{grid-template-columns:56px minmax(0,1fr);padding:10px 14px}
+  .noLine .thumb.md{width:56px;height:56px}
+  .qaMsg.a{margin-left:10px}
+  .sayRow{flex-wrap:wrap}
+}

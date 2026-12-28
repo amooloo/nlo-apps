@@ -188,6 +188,38 @@ $16.99/pack) → asked, he picked **per piece**: the price of one brush, glove o
   by one (each) show no piece price. Display only — never a quantity, stock or dollars.
 - Under 10¢ shows three places ("$0.017 each" for o-ties at $16.99/1000).
 
+## No (and why), and questions on a cart line (5.4)
+Amir, 27 Dec 2026: "there is no way for me to reject something someone put in the cart or ask follow up questions. I don't want
+to delete it because I want a record of it and that it was rejected and WHY". (5.3 is the sizes-and-types branch, not live yet.)
+- **No**: beside his OK, Dr. A has **No** on every cart line. He has to say why (ready-made reasons, or his own words). The line
+  comes out of the cart and the whole of it — what, how many, the vendor and price, who asked for it and when, its note, the
+  questions and answers on it — goes into **his own activity-log record** with his reason, in the same save (`B.cart`'s
+  `also.log`). The log only grows and the database checks whose record an entry is in, so nobody (he included) can change or
+  remove it. Log entry: `{ type: 'cart', action: 'rejected', note: <why>, askedBy/askedById/askedAt, itemId, itemName, sku, qty,
+  unit, vendor, price, lineId, line: <the cart line as it was> }`.
+- **Where it shows**: under the cart, for everyone, "You said no" / "Dr. A said no" (the last 30 days; Show all); on the Home of
+  whoever asked for it, for a week, with the reason; in the add-to-cart box of that supply for 60 days ("Dr. A said no to this
+  3 days ago …: “why”"); in Activity ("said no to 2 boxes of … (asked for by …)" with the reason). Only entries in Dr. A's own
+  log record count (`saidNo()`): a made-up one in someone else's record is ignored.
+- **Put it back** (only he): the line returns as it was, with a new line id, OK'd; the no stays on record, marked "Put back in
+  the cart" (log entry `action: 'restored', ref: <the no's id>`). Refused if that supply is in the cart again already.
+- **Ask**: beside OK and No. His question goes on the line (`qa: [{ t: 'q' | 'a', by, byId, at, x }]`, at most 30, 500
+  characters each) and an OK the line had comes off, so it can't be ordered until he's heard back and OK'd it. Everyone else
+  sees the question on the line, a blue bar on the cart, a red Cart in the menu and a box on Home with **Answer**; anyone can
+  answer (their name goes on it). He hears of the answer through the alert script as he does of a changed line (`t: 'cart',
+  note: 'changed'`, the line's name carrying "— answered: “…”"; the script itself is unchanged), sees "… answered — needs your
+  OK" on the line and "1 answered your question" on Home, and then OKs it, says no, or asks again. His OK closes a question.
+- **The questions go with the line**: onto the order's line when it's placed (the order's drawer shows them), into the no's
+  record when it's turned down, into the "taken out" log entry when someone takes it out. Activity lists each once.
+- **No rules change, no alert-script change.** Not checked by the database (as the "added by" on a cart line isn't): the names
+  on the questions and answers while they sit on a cart line — the cart is one shared record. The no itself, and every order,
+  is in the saver's own record.
+- An Inventory page from before 5.4 that's still open shows a no as "took … out of the cart" (with the reason) and doesn't show
+  the questions; an order placed from it doesn't keep them. Reload.
+- Code: `src/sayno.js` (all of it), hooks in `src/cart.js` (okRowHTML, the line, the view), `src/home.js`, `src/activity.js`,
+  `src/orders.js`, `src/supplies.js` (openAddToCart), `src/ui.js` (the `ask` icon, the red Cart), `src/ops.js`
+  (orderLineFromCart, cartRemove), `src/backend.js` + `src/demo.js` (`also.log`). e2e `t_sayno` (44 checks), `t_demo` (+4).
+
 ## The data (Firestore `nlo-cases`; rules: `../nlo-cases-src/firestore.rules`, block "NLO Inventory")
 - `invItems/{id}`, `invOrders/{id}`, `invVendors/{id}` — one record each, under the old app's ids, same fields as before;
   since 5.2 a supply may carry `aoPts` and the AO vendor `pts` (AO Partner Dollars, above).

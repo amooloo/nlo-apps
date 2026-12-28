@@ -66,7 +66,8 @@ const DEMO = {
         store.cart = clone(listOf(next));
         const live = new Set(store.cart.map(c => c && c.lineId)); Object.keys(ok).forEach(k => { if (!live.has(k)) delete ok[k]; });
         store.cartOk = ok; (also.orders || []).forEach(o => { store.orders[o.id] = clone(o); });
-        M.emit('cartOk'); M.emit('cart'); if (also.orders) M.emit('orders');
+        (also.log || []).filter(Boolean).forEach(e => { store.log[e.id] = clone(Object.assign({}, e, { byId: M.me.staffId })); });
+        M.emit('cartOk'); M.emit('cart'); if (also.orders) M.emit('orders'); if (also.log) M.emit('log');
         return next;
       },
       async addLog(entries) { (entries || []).filter(Boolean).forEach(e => { store.log[e.id] = clone(e); }); M.emit('log'); },
@@ -209,6 +210,11 @@ function demoStore() {
   const g0 = orders['d-o1'].items[0]; g0.price = round2(g0.price * 1.09); g0.lineTotal = round2(g0.price * g0.qty);
   const alt = Object.values(items).find(i => !/Gloves/i.test(i.name) && (i.sources[0].price || 0) > 5 && i.sources[0].vendor !== 'American Orthodontics');
   if (alt) alt.sources.push({ vendor: 'Benco Dental', sku: 'BD-' + String(alt.sources[0].sku || '1001').replace(/\D/g, '').slice(0, 6), price: round2(alt.sources[0].price * 0.86), src: '' });
+  /* 5.4 (made-up): Dr. A asked about the line still waiting, and turned an assistant's request down a few days ago */
+  cart[2].qa = [{ t: 'q', by: 'Dr. A', byId: 'amir', at: iso(at(1, 16, 5)), x: 'How many do we have left?' }];
+  const noLn = line(pick(23), 6, 's_gwen', 4, 9);
+  log.no1 = { id: 'no1', type: 'cart', action: 'rejected', lineId: noLn.lineId, itemId: noLn.itemId, itemName: noLn.name, sku: noLn.sku, qty: noLn.qty, unit: noLn.unit, vendor: noLn.vendor, price: noLn.price,
+    note: 'We still have two unopened boxes in the lab cabinet. Ask again when we open the last one.', askedBy: noLn.addedBy, askedById: 's_gwen', askedAt: noLn.addedAt, line: noLn, date: iso(at(3, 12, 10)), by: 'Dr. A', byId: 'amir' };
   /* a few stock steps */
   [[pick(5), -1, 's_kaylee', 0, 8], [pick(8), -2, 's_gwen', 1, 16], [glove, -1, 's_angelika', 1, 7]].forEach(([it, dlt, who, d, h], k) => {
     const e = { id: 'u' + k, itemId: it.id, itemName: it.name, delta: dlt, type: 'use', note: 'Used', date: iso(at(d, h, 30)), by: DEMO_PEOPLE[who].short, byId: who }; log[e.id] = e;

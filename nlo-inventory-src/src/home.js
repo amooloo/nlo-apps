@@ -19,9 +19,10 @@ VIEWS.home = {
   render() {
     const D = S.D, w = whoNow(), cart = D.cart, open = D.orders.filter(o => o.status === 'open').sort((a, b) => msOf(a.orderedAt || a.dateOrdered) - msOf(b.orderedAt || b.dateOrdered));
     const back = D.orders.filter(o => o.status === 'backordered'), late = open.filter(orderLate);
-    const mk = monthKey(Date.now()), boss = isAdmin(), sp = boss ? monthSpend(mk, D) : null, budget = boss ? budgetMonthly() : 0, wait = cart.filter(c => !okOf(c)).length;
+    const mk = monthKey(Date.now()), boss = isAdmin(), sp = boss ? monthSpend(mk, D) : null, budget = boss ? budgetMonthly() : 0, wait = cart.filter(c => !okOf(c)).length, answered = cart.filter(lineAnswered).length;
     let h = '<div class="hello">' + greeting() + (w ? ', <b>' + esc(firstName(w.name)) + '</b>' : '') + ' · ' + esc(fmtDay(Date.now())) + '</div>';
-    if (boss && wait) h += '<div class="okBar">' + ic('check', 16) + '<span class="grow"><b>' + plural(wait, 'cart line') + '</b> ' + (wait === 1 ? 'needs' : 'need') + ' your OK.</span><button class="btn btn-act btn-sm" data-act="nav" data-v="cart">Look at the cart</button></div>';
+    if (boss && wait) h += '<div class="okBar">' + ic('check', 16) + '<span class="grow"><b>' + plural(wait, 'cart line') + '</b> ' + (wait === 1 ? 'needs' : 'need') + ' your OK.' + (answered ? ' <b>' + answered + '</b> answered your question.' : '') + '</span><button class="btn btn-act btn-sm" data-act="nav" data-v="cart">Look at the cart</button></div>';
+    h += saySayHomeHTML();
     h += '<div class="tiles">' +
       '<button class="tile mint" data-act="nav" data-v="cart"><span class="n">' + cart.length + '</span><span class="l">In the cart</span><span class="s">' + (cart.length ? (wait ? '<span style="color:var(--amber-700)">' + wait + (boss ? ' need your OK' : ' wait for Dr. A') + '</span>' : 'about ' + money(cartValue(), { whole: true }) + ' · ' + vendorsIn(cart).length + ' vendor' + (vendorsIn(cart).length === 1 ? '' : 's')) : 'nothing waiting') + '</span></button>' +
       '<button class="tile blue" data-act="nav" data-v="orders"><span class="n">' + open.length + '</span><span class="l">On the way</span><span class="s">' + (late.length ? '<span style="color:var(--coral-700)">' + late.length + ' late</span>' : open.length ? 'none late' : 'no open orders') + '</span></button>' +
@@ -33,7 +34,7 @@ VIEWS.home = {
     else vendorsIn(cart).forEach(v => {
       const ls = cart.filter(c => (c.vendor || '') === v);
       left += '<div class="grpHead" style="padding:8px 0 2px;display:flex;align-items:center;gap:8px">' + vlogoHTML({ name: v }) + esc(v || 'No vendor yet') + '<span class="muted" style="margin-left:auto;font-weight:600">' + money(cartValue(ls)) + '</span></div>';
-      ls.slice(0, 6).forEach(c => { left += '<div class="row" data-act="nav" data-v="cart" style="cursor:pointer"><div class="grow"><span class="pt">' + esc(c.name) + '</span><span class="meta">' + esc(lineQtyLabel(c)) + ' · added by ' + esc(c.addedBy || '—') + (c.addedAt ? ', ' + esc(fmtWhen(c.addedAt)) : '') + (okOf(c) ? '' : ' · <span style="color:var(--amber-700)">' + (boss ? 'needs your OK' : 'waiting for Dr. A’s OK') + '</span>') + '</span></div>' + avatarHTML(c.addedBy, 'sm', c.addedById) + '</div>'; });
+      ls.slice(0, 6).forEach(c => { left += '<div class="row" data-act="nav" data-v="cart" style="cursor:pointer"><div class="grow"><span class="pt">' + esc(c.name) + '</span><span class="meta">' + esc(lineQtyLabel(c)) + ' · added by ' + esc(c.addedBy || '—') + (c.addedAt ? ', ' + esc(fmtWhen(c.addedAt)) : '') + (okOf(c) ? '' : lineAsk(c) ? ' · <span style="color:var(--blue-700)">' + (boss ? 'you asked — waiting for an answer' : 'Dr. A has a question') + '</span>' : ' · <span style="color:var(--amber-700)">' + (boss ? (lineAnswered(c) ? 'answered — needs your OK' : 'needs your OK') : 'waiting for Dr. A’s OK') + '</span>') + '</span></div>' + avatarHTML(c.addedBy, 'sm', c.addedById) + '</div>'; });
       if (ls.length > 6) left += '<div class="muted small" style="padding:6px 8px">and ' + (ls.length - 6) + ' more</div>';
     });
     left += '</div></div>';

@@ -21,6 +21,7 @@ const IC = {
   plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
   next: '<path d="M9 6l6 6-6 6"/>', back: '<path d="M15 6l-6 6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  ask: '<path d="M4.5 5.5h15a1 1 0 011 1v9a1 1 0 01-1 1h-8l-4.5 3.5v-3.5h-2.5a1 1 0 01-1-1v-9a1 1 0 011-1z"/><path d="M10 9.6a2 2 0 113 1.7c-.6.4-1 .8-1 1.5M12 14.6v.2"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   trash: '<path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.5h9l1-12.5"/>',
   edit: '<path d="M4 20h4l10.5-10.5-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
@@ -275,13 +276,13 @@ function renderShell() {
 }
 function counts() {
   const open = S.D.orders.filter(o => o.status === 'open'), late = open.filter(orderLate);
-  return { cart: S.D.cart.length, needOk: S.D.cart.filter(c => !okOf(c)).length, open: open.length, late: late.length, back: S.D.orders.filter(o => o.status === 'backordered').length };
+  return { cart: S.D.cart.length, needOk: S.D.cart.filter(c => !okOf(c)).length, asked: S.D.cart.filter(lineAsk).length, open: open.length, late: late.length, back: S.D.orders.filter(o => o.status === 'backordered').length };
 }
 function renderNav() {
   const c = counts();
   const set = (k, n, red) => ['nav-', 'mnav-'].forEach(p => { const el = $('#' + p + k + ' .cnt'); if (!el) return; el.textContent = n; el.classList.toggle('hidden', !n); el.classList.toggle('red', !!red); });
-  /* (red on Dr. A's cart: lines wait for his OK) */
-  set('cart', c.cart, isAdmin() && c.needOk > 0); set('orders', c.open + c.back, c.late > 0);
+  /* (red on Dr. A's cart: lines wait for his OK; on everyone else's: he asked about a line) */
+  set('cart', c.cart, isAdmin() ? c.needOk > 0 : c.asked > 0); set('orders', c.open + c.back, c.late > 0);
   $$('.navBtn[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
   document.title = (c.cart ? '(' + c.cart + ') ' : '') + 'NLO Inventory';
 }

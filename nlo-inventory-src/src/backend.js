@@ -304,7 +304,8 @@ const FB = {
   patchVendor(id, patch) { return FB.save(b => FB.setPatch(b, FB.vendorRef(id), patch, { id })); },
   /* the cart is one list everyone shares: every change is made to the latest copy. fn(lines, ok, also) gets the lines and
      Dr. A's OKs (by line id) and returns the lines; only he adds to or changes ok (the rules hold everyone else to that), and an
-     OK whose line is gone (ordered, taken out) comes off with it. also.orders: orders saved in the same step (placing one) */
+     OK whose line is gone (ordered, taken out) comes off with it. also.orders: orders saved in the same step (placing one);
+     also.log: log entries saved in the same step, in the signed-in person's record (saying no to a line) */
   cart(fn) {
     return FB.txn(async t => {
       const ref = FB.db.doc('invState/cart'), s = await t.get(ref), d = s.exists ? s.data() : {};
@@ -315,6 +316,10 @@ const FB = {
       Object.keys(ok).forEach(k => { if (!live.has(k)) delete ok[k]; });
       t.set(ref, Object.assign({ lines: FB.clean(list) || [], ok: FB.clean(ok) || {} }, FB.st()));
       (also.orders || []).forEach(o => t.set(FB.orderRef(o.id), Object.assign(FB.clean(o), FB.st())));
+      /* also.log: entries for the signed-in person's log record, in the same step (a line Dr. A said no to: out of the cart and on record together) */
+      const who = FB.me.staffId, months = {};
+      (also.log || []).filter(Boolean).forEach(e => { const m = FB.logMonth(e); (months[m] = months[m] || {})[e.id] = FB.clean(Object.assign({}, e, { byId: who })); });
+      Object.keys(months).forEach(m => t.set(FB.logRef(m, who), Object.assign({ e: months[m], mon: m, who }, FB.st()), { merge: true }));
       return next;
     });
   },

@@ -16,17 +16,20 @@ function feedEvents(opt) {
   const add = (o) => { if (!o.at) return; if (o.whoId) o.who = stampName(o.who, o.whoId); ev.push(o); };
   const vname = n => esc(n || 'a vendor');
   const lineTxt = l => '<b>' + esc(lineQtyLabel(l)) + '</b> of ' + esc(l.name || 'a supply');
+  const said = {};   /* (a line's questions and answers follow it — into an order, into the log: each is listed once) */
   /* the cart */
   D.cart.forEach(c => {
     add({ at: msOf(c.addedAt), who: c.addedBy, whoId: c.addedById, kind: 'cart', icon: 'cart', html: 'added ' + lineTxt(Object.assign({}, c, { qty: firstQty(c) })) + ' to the cart', ref: { item: c.itemId }, where: 'In the cart' });
-    listOf(c.trail).forEach(t => add(cartTrailEvent(c, t)));
+    listOf(c.trail).filter(t => t && t.t !== 'back').forEach(t => add(cartTrailEvent(c, t)));
+    qaEvents(c, { item: c.itemId }, said).forEach(add);
   });
   /* orders */
   D.orders.forEach(o => {
     const sum = o.items.length + ' line' + (o.items.length === 1 ? '' : 's') + ' · ' + money(orderTotal(o));
     o.items.forEach(l => {
       if (l.addedAt) add({ at: msOf(l.addedAt), who: l.addedBy, whoId: l.addedById, kind: 'cart', icon: 'cart', html: 'added ' + lineTxt(Object.assign({}, l, { qty: firstQty(l) })) + ' to the cart', ref: { order: o.id }, where: 'Ordered from ' + (o.vendor || '—') });
-      listOf(l.trail).forEach(t => add(Object.assign(cartTrailEvent(l, t), { ref: { order: o.id } })));
+      listOf(l.trail).filter(t => t && t.t !== 'back').forEach(t => add(Object.assign(cartTrailEvent(l, t), { ref: { order: o.id } })));
+      qaEvents(l, { order: o.id }, said).forEach(add);
     });
     const tr = listOf(o.trail);
     if (tr.length) tr.forEach(t => {
@@ -44,7 +47,8 @@ function feedEvents(opt) {
   /* the log: stock steps, cart removals, receipts that didn't come through an order */
   D.log.forEach(e => {
     if (!e) return; const at = logTime(e), it = itemById(e.itemId), name = esc(e.itemName || (it && it.name) || 'a supply'), unit = (it && countUnit(it)) || e.unit || '';
-    if (e.type === 'cart') add({ at, who: e.by, whoId: e.byId, kind: 'bad', icon: 'trash', html: 'took <b>' + esc(qtyUnit(e.qty || 0, e.unit || 'ea')) + '</b> of ' + name + ' out of the cart', sub: e.note ? plainText(e.note.replace(/^Taken out of the cart /, ''), 90) : '', ref: { item: e.itemId } });
+    if (e.type === 'cart' && (e.action === 'rejected' || e.action === 'restored')) { add(noLogEvent(e, at, name)); if (e.line) qaEvents(e.line, { item: e.itemId }, said).forEach(add); }
+    else if (e.type === 'cart') { if (e.qa) qaEvents({ qa: e.qa, name: e.itemName }, { item: e.itemId }, said).forEach(add); add({ at, who: e.by, whoId: e.byId, kind: 'bad', icon: 'trash', html: 'took <b>' + esc(qtyUnit(e.qty || 0, e.unit || 'ea')) + '</b> of ' + name + ' out of the cart', sub: e.note ? plainText(e.note.replace(/^Taken out of the cart /, ''), 90) : '', ref: { item: e.itemId } }); }
     else if (e.type === 'receive' && !e.orderId) add({ at, who: e.by, whoId: e.byId, kind: 'recv', icon: 'receive', html: (Number(e.delta) < 0 ? 'took back ' : 'received ') + '<b>' + esc(qtyUnit(Math.abs(e.delta || 0), unit)) + '</b> of ' + name + (e.note ? ' <span class="muted">(' + esc(plainText(e.note, 60)) + ')</span>' : ''), amount: e.amount != null ? Number(e.amount) : null, ref: { item: e.itemId } });
     else if (e.type === 'use') add({ at, who: e.by, whoId: e.byId, kind: 'stock', icon: 'minus', html: 'used <b>' + esc(qtyUnit(Math.abs(e.delta || 0), unit)) + '</b> of ' + name, ref: { item: e.itemId } });
     else if (e.type === 'count') { const d = Number(e.delta) || 0; add({ at, who: e.by, whoId: e.byId, kind: 'stock', icon: 'count', html: 'counted ' + name + ' <span class="muted">(' + (d > 0 ? '+' : d < 0 ? '−' : '±') + esc(qtyUnit(Math.abs(d), unit)) + ')</span>', ref: { item: e.itemId } }); }
@@ -84,7 +88,7 @@ VIEWS.activity = {
     const opt = (v, l, cur) => '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(l) + '</option>';
     let h = '<div class="filters">' +
       '<select data-chg="actWho" aria-label="Person">' + opt('', 'Everyone', u.who) + Array.from(people).sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => opt(id, n, u.who)).join('') + '</select>' +
-      '<select data-chg="actKind" aria-label="What">' + opt('', 'Everything', u.kind) + opt('cart', 'Cart', u.kind) + opt('order', 'Orders', u.kind) + opt('recv', 'Receiving', u.kind) + opt('stock', 'Stock counts and use', u.kind) + opt('bad', 'Taken out / voided', u.kind) + '</select>' +
+      '<select data-chg="actKind" aria-label="What">' + opt('', 'Everything', u.kind) + opt('cart', 'Cart', u.kind) + opt('order', 'Orders', u.kind) + opt('recv', 'Receiving', u.kind) + opt('stock', 'Stock counts and use', u.kind) + opt('bad', 'Said no / taken out / voided', u.kind) + '</select>' +
       '<select data-chg="actDays" aria-label="When">' + opt('7', 'Last 7 days', String(u.days)) + opt('30', 'Last 30 days', String(u.days)) + opt('90', 'Last 90 days', String(u.days)) + opt('0', 'All time', String(u.days)) + '</select>' +
       '<span class="muted small">' + ev.length + ' step' + (ev.length === 1 ? '' : 's') + '</span></div>';
     if (!ev.length) return h + '<div class="card"><div class="empty">Nothing here for those choices.</div></div>';

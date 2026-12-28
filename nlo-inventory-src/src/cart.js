@@ -16,18 +16,19 @@ const HOW = [
 function cartLinesFor(vendor) { return S.D.cart.filter(c => (c.vendor || '') === (vendor || '')); }
 /* where a line stands with Dr. A: his OK, or waiting for it (and what he OK'd, when it changed after) */
 function okRowHTML(c) {
-  const o = okOf(c), why = okWhy(c), had = why ? ' (' + why + ')' : '';
-  if (o) return '<div class="okRow"><span class="stat ok" title="' + esc(fmtWhen(o.at)) + '">' + ic('check', 12) + (isAdmin() ? 'OK’d' : 'OK’d by Dr. A') + '</span></div>';
-  if (isAdmin()) return '<div class="okRow"><span class="stat wait">Needs your OK' + esc(had) + '</span><button class="btn btn-act btn-sm" data-act="cartOk" data-line="' + esc(c.lineId) + '">' + ic('check', 14) + 'OK</button></div>';
-  return '<div class="okRow"><span class="stat wait">Waiting for Dr. A’s OK' + esc(had) + '</span></div>';
+  const o = okOf(c), why = okWhy(c), had = why ? ' (' + why + ')' : '', ask = lineAsk(c), ans = lineAnswered(c);
+  if (o) return '<div class="okRow"><span class="stat ok" title="' + esc(fmtWhen(o.at)) + '">' + ic('check', 12) + (isAdmin() ? 'OK’d' : 'OK’d by Dr. A') + '</span>' + (isAdmin() ? sayBtnsHTML(c, true) : '') + '</div>';
+  /* (5.4: he can also ask about a line, or say no and why — src/sayno.js) */
+  if (isAdmin()) return '<div class="okRow"><span class="stat ' + (ans ? 'ans' : 'wait') + '">' + (ans ? esc(stampName(ans.by, ans.byId) || 'Someone') + ' answered — needs your OK' : ask ? 'You asked — waiting for an answer' : 'Needs your OK' + esc(had)) + '</span><button class="btn btn-act btn-sm" data-act="cartOk" data-line="' + esc(c.lineId) + '">' + ic('check', 14) + 'OK</button>' + sayBtnsHTML(c) + '</div>';
+  return '<div class="okRow"><span class="stat ' + (ask ? 'askd' : 'wait') + '">' + (ask ? ic('ask', 12) + 'Dr. A has a question' : ans ? 'Answered — waiting for Dr. A’s OK' : 'Waiting for Dr. A’s OK' + esc(had)) + '</span>' + sayBtnsHTML(c) + '</div>';
 }
 function cartLineHTML(c) {
   const it = itemById(c.itemId), tr = listOf(c.trail);
   return '<div class="cline">' + (it ? thumbHTML(it, 'md', true) : '<span class="thumb md">' + ic('bolt', 20) + '</span>') +
     '<div style="min-width:0"><div class="nm">' + (it ? '<a href="#" data-act="openItem" data-id="' + esc(it.id) + '" style="color:inherit;text-decoration:none">' + esc(c.name) + '</a>' : esc(c.name)) + (c.sku ? ' <small>#' + esc(c.sku) + '</small>' : '') + '</div>' +
     '<div class="stamps"><span class="stamp">' + avatarHTML(c.addedBy, 'xs', c.addedById) + '<span>Added by <b>' + esc(c.addedBy || 'someone') + '</b>' + (c.addedAt ? ' · ' + esc(fmtWhen(c.addedAt)) : '') + '</span></span>' +
-    tr.slice(-2).map(t => '<span class="stamp">' + avatarHTML(t.by, 'xs', t.byId) + '<span>' + esc(t.t === 'more' ? '+' + qtyFmt(t.qty) + ' by ' : t.t === 'qty' ? qtyFmt(t.from) + ' → ' + qtyFmt(t.to) + ' by ' : t.t === 'note' ? 'note by ' : t.t === 'ok' ? 'OK’d by ' : 'changed by ') + '<b>' + esc(t.by || '') + '</b> · ' + esc(fmtWhen(t.at)) + '</span></span>').join('') + '</div>' +
-    okRowHTML(c) +
+    tr.slice(-2).map(t => '<span class="stamp">' + avatarHTML(t.by, 'xs', t.byId) + '<span>' + esc(t.t === 'more' ? '+' + qtyFmt(t.qty) + ' by ' : t.t === 'qty' ? qtyFmt(t.from) + ' → ' + qtyFmt(t.to) + ' by ' : t.t === 'note' ? 'note by ' : t.t === 'ok' ? 'OK’d by ' : t.t === 'back' ? 'put back by ' : 'changed by ') + '<b>' + esc(t.by || '') + '</b> · ' + esc(fmtWhen(t.at)) + '</span></span>').join('') + '</div>' +
+    qaHTML(c.qa) + okRowHTML(c) +
     (c.note ? '<div class="note">' + ic('text', 12) + ' ' + esc(c.note) + '</div>' : '') + mlCartLineHTML(c) +
     (linePer(c) > 1 ? '<div class="note">' + esc(qtyUnit(c.qty, c.unit)) + ' = ' + esc(qtyUnit(c.qty * linePer(c), c.countUnit || '')) + '</div>' : '') +
     (lineInOldUnit(c, it) ? '<div class="oldUnit">' + ic('warn', 13) + '<span>Added as ' + esc(qtyUnit(c.qty, c.unit)) + ', but it’s bought by the ' + esc(buyUnit(it)) + ' now (' + esc(qtyUnit(perBuy(it), countUnit(it))) + ').</span><button class="linkBtn" data-act="cartToCases" data-id="' + esc(c.itemId) + '">Change to ' + esc(unitWord(buyUnit(it), 2)) + '</button></div>' : '') + '</div>' +
@@ -39,11 +40,12 @@ VIEWS.cart = {
   actions() { return '<button class="btn btn-teal" data-act="nav" data-v="supplies">' + ic('plus', 16) + 'Add supplies</button>'; },
   render() {
     const cart = S.D.cart;
-    if (!cart.length) return '<div class="card"><div class="empty"><div class="big">🛒</div>The cart is empty.<br>Find what’s running low under <b>Supplies</b> (or <b>Quick order</b> for brackets and elastics) and tap <b>Add</b>.<br><br><button class="btn btn-teal" data-act="nav" data-v="supplies">' + ic('box', 16) + 'Find supplies</button></div></div>';
+    if (!cart.length) return '<div class="card"><div class="empty"><div class="big">🛒</div>The cart is empty.<br>Find what’s running low under <b>Supplies</b> (or <b>Quick order</b> for brackets and elastics) and tap <b>Add</b>.<br><br><button class="btn btn-teal" data-act="nav" data-v="supplies">' + ic('box', 16) + 'Find supplies</button></div></div>' + saidNoCardHTML();
     const boss = isAdmin(), wait = cart.filter(c => !okOf(c));
     let h = '<div class="hello">' + cart.length + ' line' + (cart.length === 1 ? '' : 's') + ' from ' + vendorsIn(cart).length + ' vendor' + (vendorsIn(cart).length === 1 ? '' : 's') + ' · about <b>' + money(cartValue()) + '</b>. Order one vendor at a time.</div>';
     if (wait.length) h += boss ? '<div class="okBar">' + ic('check', 16) + '<span class="grow"><b>' + plural(wait.length, 'line') + '</b> ' + (wait.length === 1 ? 'needs' : 'need') + ' your OK before anyone else can order ' + (wait.length === 1 ? 'it' : 'them') + '.</span><button class="btn btn-act btn-sm" data-act="cartOkAll">OK ' + (wait.length === 1 ? 'it' : 'all ' + wait.length) + '</button></div>'
       : '<div class="okBar wait">' + ic('clock', 16) + '<span class="grow"><b>' + plural(wait.length, 'line') + '</b> ' + (wait.length === 1 ? 'waits' : 'wait') + ' for Dr. A’s OK.' + (wait.length < cart.length ? ' The OK’d ones can be ordered now.' : '') + '</span></div>';
+    h += askBarHTML();
     vendorsIn(cart).forEach(vn => {
       const ls = cartLinesFor(vn), v = vendorByName(vn), lsOk = ls.filter(c => okOf(c)), lsWait = ls.length - lsOk.length;
       h += '<div class="card vcard"><div class="cardHd">' + (vn ? vlogoHTML(v || { name: vn }, 'lg') : '<span class="vlogo lg none">' + ic('warn', 16) + '</span>') + '<div class="grow"><h3>' + esc(vn || 'No vendor yet') + '</h3>' +
@@ -55,7 +57,7 @@ VIEWS.cart = {
           : lsOk.length ? '<span class="muted small">' + lsWait + ' wait' + (lsWait === 1 ? 's' : '') + ' for Dr. A’s OK</span><button class="btn btn-pri" data-act="placeOrder" data-v="' + esc(vn) + '">' + ic('truck', 16) + 'Order the ' + (lsOk.length === 1 ? 'OK’d line' : lsOk.length + ' OK’d lines') + '</button>'
           : '<button class="btn btn-pri" disabled title="Dr. A OKs these first">' + ic('clock', 16) + 'Waiting for Dr. A’s OK</button>') + '</div></div>';
     });
-    return h;
+    return h + saidNoCardHTML();
   }
 };
 function confirmOut(c) { return confirmBox('Take it out of the cart?', c.name + ' (' + lineQtyLabel(c) + ', added by ' + (c.addedBy || '—') + '). Your name goes on the activity list.', 'Take it out', true); }

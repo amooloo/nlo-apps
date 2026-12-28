@@ -122,7 +122,7 @@ async function cartToBuyUnit(itemId, qty) {
 async function cartRemove(itemId) {
   const s = stamp(); let gone = null;
   await B.cart(list => { const i = list.findIndex(x => x && x.itemId === itemId); if (i >= 0) gone = list.splice(i, 1)[0]; return list; });
-  if (gone) await B.addLog([logEntry({ type: 'cart', action: 'removed', itemId: gone.itemId, itemName: gone.name, qty: gone.qty, unit: gone.unit, vendor: gone.vendor || '', note: 'Taken out of the cart (added by ' + (gone.addedBy || 'someone') + (gone.addedAt ? ', ' + fmtWhen(gone.addedAt) : '') + ')' }, s)]);
+  if (gone) await B.addLog([logEntry({ type: 'cart', action: 'removed', itemId: gone.itemId, itemName: gone.name, qty: gone.qty, unit: gone.unit, vendor: gone.vendor || '', qa: lineQa(gone).length ? lineQa(gone) : null, note: 'Taken out of the cart (added by ' + (gone.addedBy || 'someone') + (gone.addedAt ? ', ' + fmtWhen(gone.addedAt) : '') + ')' }, s)]);
   return gone;
 }
 
@@ -132,6 +132,7 @@ function orderLineFromCart(c, ok) {
   if (linePer(c) > 1) { l.per = linePer(c); l.countUnit = c.countUnit || 'ea'; }
   l.lineTotal = round2(l.qty * l.price);
   ['addedBy', 'addedById', 'addedAt', 'note', 'cat'].forEach(k => { if (c[k] != null && c[k] !== '') l[k] = c[k]; });
+  if (lineQa(c).length) l.qa = lineQa(c);   /* (what Dr. A asked about it, and the answers) */
   const tr = listOf(c.trail); if (tr.length) l.trail = tr;
   if (ok) l.ok = { by: ok.by || '', byId: ok.byId || '', at: ok.at || '' };
   return l;
