@@ -345,7 +345,7 @@
       var list = DOCS.filter(function (d) { return d.kind === sh[0] && matches(d); });
       if (!list.length) return;
       any = true;
-      nav.appendChild(el('h2', '', sh[1]));
+      nav.appendChild(el('h2', sh[0], '<span>' + sh[1] + '</span>'));
       list.forEach(function (d) {
         var b = el('button', 'nav-item ' + d.kind, pcIcon(PC_ICON_FOR[d.id]) + '<span>' + esc(d.name.en) + '</span>');
         b.type = 'button';
