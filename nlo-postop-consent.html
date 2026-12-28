@@ -178,6 +178,10 @@ button{cursor:pointer;border:0;background:none}
 .p-day div{display:flex;justify-content:center;gap:6px}
 .p-day span{display:inline-flex;align-items:center;gap:2.5px;font-size:8px;font-weight:600;color:#5B5B60}
 .p-day .p-box{border-radius:2px}
+.p-day div{min-height:11px}
+.p-day.rest{border-style:dashed;border-color:#AEAEB2}
+.p-day.rest b{font-weight:450;color:#8E8E93}
+.p-day.rest i{color:#8E8E93}
 .p-chart-sum{padding-top:1px;font-size:10.5px;color:#48484C;text-align:right}
 .p-end{padding-top:13px}
 /* tighter spacing, used only when it saves a sheet */
@@ -1173,14 +1177,21 @@ var PC_DOCS = [
     "options": [
      "1 swing / day",
      "2 swings / day",
-     "3 swings / day"
+     "3 swings / day",
+     "1 swing every other day",
+     "2 swings / week (very slow)"
     ],
     "role": "turns",
     "values": [
      1,
      2,
-     3
-    ]
+     3,
+     "eod",
+     "2wk"
+    ],
+    "printAs": {
+     "4": "2 swings / week"
+    }
    },
    {
     "label": {
@@ -1229,7 +1240,19 @@ var PC_DOCS = [
     "<strong>Punto final:</strong> El máximo del fabricante es 6 mm (36 giros de expansión). El Dr. Akhavan le dirá cuándo parar basado en su caso específico — los hilos de advertencia visibles en el tornillo son el límite físico absoluto.",
     "<strong>Cadencia de seguimiento:</strong> Los seguimientos están progresivamente espaciados — 1 semana después de empezar, luego 2 semanas, luego 3 semanas, luego cadencia estándar. La supervisión cercana temprana es intencional; no salte las visitas tempranas."
    ]
-  }
+  },
+  "slowSchedule": {
+   "item": 0,
+   "eod": {
+    "en": "<strong>Schedule:</strong> 1 swing every other day at home. Each swing = 1/12 mm. 12 swings = 1 mm. 6 swings = 0.5 mm.",
+    "es": "<strong>Cronograma:</strong> 1 giro cada dos días en casa. Cada giro = 1/12 mm. 12 giros = 1 mm. 6 giros = 0.5 mm."
+   },
+   "2wk": {
+    "en": "<strong>Schedule:</strong> 2 swings per week at home. Each swing = 1/12 mm. 12 swings = 1 mm. 6 swings = 0.5 mm.",
+    "es": "<strong>Cronograma:</strong> 2 giros por semana en casa. Cada giro = 1/12 mm. 12 giros = 1 mm. 6 giros = 0.5 mm."
+   }
+  },
+  "trackerTip": "Once the suture has released or the gap has opened, switch to 1 swing every other day. 2 swings a week is the very slow pace."
  },
  {
   "id": "postop-gingivectomy",
@@ -2973,17 +2996,25 @@ function pcIcon(name) {
     for (var i = 0; i < doc.fields.length; i++) if (doc.fields[i].role === name) return i;
     return -1;
   }
+  // How many turns fall on a day (0 = the first day) at a pace: a number per day, 'eod' = one every other day,
+  // '2wk' = two a week (the 1st and 4th day of each week, counted from the start date).
+  function swingsOn(pace, i) {
+    if (pace === 'eod') return i % 2 === 0 ? 1 : 0;
+    if (pace === '2wk') return (i % 7 === 0 || i % 7 === 3) ? 1 : 0;
+    return pace || 0;
+  }
   function chartNumbers(doc) {
     var v = vals(doc), di = role(doc, 'days'), ti = role(doc, 'turns');
     if (di < 0 || ti < 0) return null;
     var days = parseInt(v[di], 10) || 0;
-    var turns = doc.fields[ti].values[v[ti]] || 0;
-    return { days: days, turns: turns, total: days > 0 && turns > 0 ? days * turns : 0 };
+    var pace = doc.fields[ti].values[v[ti]] || 0, total = 0;
+    if (pace) for (var i = 0; i < Math.min(days, 5000); i++) total += swingsOn(pace, i);
+    return { days: days, turns: pace, total: total };
   }
   function shown(doc, i) {
     var f = doc.fields[i], v = vals(doc)[i];
     if (f.role === 'total') { var n = chartNumbers(doc); return n && n.total ? String(n.total) : ''; }
-    if (f.type === 'select') return f.options[v] || '';
+    if (f.type === 'select') return (f.printAs && f.printAs[v]) || f.options[v] || '';
     if (f.type === 'date') return fmtDate(v);
     return v || '';
   }
@@ -3032,8 +3063,11 @@ function pcIcon(name) {
     if (doc.items) {
       var en = doc.items.en, es = doc.items.es || [];
       add(el('div', 'p-h', esc(tr(doc.kind === 'consent' ? T.sectionConsent : T.sectionPostop))), true);
+      // A slower pace picked in the details (MARPE: every other day, twice a week) replaces the schedule line.
+      var slow = doc.slowSchedule, pace = slow ? (chartNumbers(doc) || {}).turns : null;
       en.forEach(function (item, i) {
         var text = (lang === 'es' && es[i]) ? es[i] : item;
+        if (slow && slow[pace] && i === slow.item) text = slow[pace][lang] || slow[pace].en;
         add(el('div', 'p-item', '<span class="n">' + (i + 1) + '</span><div>' + text + '</div>'));
       });
     }
@@ -3071,14 +3105,18 @@ function pcIcon(name) {
       var row = '';
       for (var i = w; i < Math.min(w + 7, n.days); i++) {
         var d = new Date(first); d.setDate(d.getDate() + i);
-        row += '<div class="p-day"><i>' + T.day[lang] + ' ' + (i + 1) + '</i><b>' + names[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate() + '</b><div>' +
-          marks.map(function (m) { return '<span>' + m + '<em class="p-box"></em></span>'; }).join('') + '</div></div>';
+        var on = swingsOn(n.turns, i);
+        row += '<div class="p-day' + (on ? '' : ' rest') + '"><i>' + T.day[lang] + ' ' + (i + 1) + '</i><b>' + names[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate() + '</b><div>' +
+          (on ? marks.map(function (m) { return '<span>' + m + '<em class="p-box"></em></span>'; }).join('') : '') + '</div></div>';
       }
       out.push({ el: el('div', 'p-week', row), keep: false });
     }
+    var rate = n.turns === 'eod' ? (lang === 'es' ? '1 cada dos días' : '1 every other day')
+      : n.turns === '2wk' ? (lang === 'es' ? '2/semana' : '2/week')
+      : n.turns + (lang === 'es' ? '/día' : '/day');
     var sum = lang === 'es'
-      ? 'Total de ' + n.total + ' giros sobre ' + n.days + ' días (' + n.turns + '/día)'
-      : 'Total of ' + n.total + ' ' + (doc.chart === 'marpe' ? 'swings' : 'turns') + ' over ' + n.days + ' days (' + n.turns + '/day)';
+      ? 'Total de ' + n.total + ' giros sobre ' + n.days + ' días (' + rate + ')'
+      : 'Total of ' + n.total + ' ' + (doc.chart === 'marpe' ? 'swings' : 'turns') + ' over ' + n.days + ' days (' + rate + ')';
     out.push({ el: el('div', 'p-chart-sum', esc(sum)), keep: false });
     return out;
   }
@@ -3164,7 +3202,7 @@ function pcIcon(name) {
       var grp = el('div', 'group');
       g.rows.forEach(function (r) { grp.appendChild(r); });
       wrap.appendChild(grp);
-      if (g.name === 'Activation tracker') wrap.appendChild(el('p', 'foot', 'Enter the number of days to add a day-by-day checklist to the page. It starts on the date above.'));
+      if (g.name === 'Activation tracker') wrap.appendChild(el('p', 'foot', 'Enter the number of days to add a day-by-day checklist to the page. It starts on the date above.' + (doc.trackerTip ? ' ' + esc(doc.trackerTip) : '')));
       box.appendChild(wrap);
     });
     if (doc.source) box.appendChild(el('p', 'source', esc(doc.source)));

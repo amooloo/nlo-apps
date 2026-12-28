@@ -54,17 +54,25 @@
     for (var i = 0; i < doc.fields.length; i++) if (doc.fields[i].role === name) return i;
     return -1;
   }
+  // How many turns fall on a day (0 = the first day) at a pace: a number per day, 'eod' = one every other day,
+  // '2wk' = two a week (the 1st and 4th day of each week, counted from the start date).
+  function swingsOn(pace, i) {
+    if (pace === 'eod') return i % 2 === 0 ? 1 : 0;
+    if (pace === '2wk') return (i % 7 === 0 || i % 7 === 3) ? 1 : 0;
+    return pace || 0;
+  }
   function chartNumbers(doc) {
     var v = vals(doc), di = role(doc, 'days'), ti = role(doc, 'turns');
     if (di < 0 || ti < 0) return null;
     var days = parseInt(v[di], 10) || 0;
-    var turns = doc.fields[ti].values[v[ti]] || 0;
-    return { days: days, turns: turns, total: days > 0 && turns > 0 ? days * turns : 0 };
+    var pace = doc.fields[ti].values[v[ti]] || 0, total = 0;
+    if (pace) for (var i = 0; i < Math.min(days, 5000); i++) total += swingsOn(pace, i);
+    return { days: days, turns: pace, total: total };
   }
   function shown(doc, i) {
     var f = doc.fields[i], v = vals(doc)[i];
     if (f.role === 'total') { var n = chartNumbers(doc); return n && n.total ? String(n.total) : ''; }
-    if (f.type === 'select') return f.options[v] || '';
+    if (f.type === 'select') return (f.printAs && f.printAs[v]) || f.options[v] || '';
     if (f.type === 'date') return fmtDate(v);
     return v || '';
   }
@@ -113,8 +121,11 @@
     if (doc.items) {
       var en = doc.items.en, es = doc.items.es || [];
       add(el('div', 'p-h', esc(tr(doc.kind === 'consent' ? T.sectionConsent : T.sectionPostop))), true);
+      // A slower pace picked in the details (MARPE: every other day, twice a week) replaces the schedule line.
+      var slow = doc.slowSchedule, pace = slow ? (chartNumbers(doc) || {}).turns : null;
       en.forEach(function (item, i) {
         var text = (lang === 'es' && es[i]) ? es[i] : item;
+        if (slow && slow[pace] && i === slow.item) text = slow[pace][lang] || slow[pace].en;
         add(el('div', 'p-item', '<span class="n">' + (i + 1) + '</span><div>' + text + '</div>'));
       });
     }
@@ -152,14 +163,18 @@
       var row = '';
       for (var i = w; i < Math.min(w + 7, n.days); i++) {
         var d = new Date(first); d.setDate(d.getDate() + i);
-        row += '<div class="p-day"><i>' + T.day[lang] + ' ' + (i + 1) + '</i><b>' + names[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate() + '</b><div>' +
-          marks.map(function (m) { return '<span>' + m + '<em class="p-box"></em></span>'; }).join('') + '</div></div>';
+        var on = swingsOn(n.turns, i);
+        row += '<div class="p-day' + (on ? '' : ' rest') + '"><i>' + T.day[lang] + ' ' + (i + 1) + '</i><b>' + names[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate() + '</b><div>' +
+          (on ? marks.map(function (m) { return '<span>' + m + '<em class="p-box"></em></span>'; }).join('') : '') + '</div></div>';
       }
       out.push({ el: el('div', 'p-week', row), keep: false });
     }
+    var rate = n.turns === 'eod' ? (lang === 'es' ? '1 cada dos días' : '1 every other day')
+      : n.turns === '2wk' ? (lang === 'es' ? '2/semana' : '2/week')
+      : n.turns + (lang === 'es' ? '/día' : '/day');
     var sum = lang === 'es'
-      ? 'Total de ' + n.total + ' giros sobre ' + n.days + ' días (' + n.turns + '/día)'
-      : 'Total of ' + n.total + ' ' + (doc.chart === 'marpe' ? 'swings' : 'turns') + ' over ' + n.days + ' days (' + n.turns + '/day)';
+      ? 'Total de ' + n.total + ' giros sobre ' + n.days + ' días (' + rate + ')'
+      : 'Total of ' + n.total + ' ' + (doc.chart === 'marpe' ? 'swings' : 'turns') + ' over ' + n.days + ' days (' + rate + ')';
     out.push({ el: el('div', 'p-chart-sum', esc(sum)), keep: false });
     return out;
   }
@@ -245,7 +260,7 @@
       var grp = el('div', 'group');
       g.rows.forEach(function (r) { grp.appendChild(r); });
       wrap.appendChild(grp);
-      if (g.name === 'Activation tracker') wrap.appendChild(el('p', 'foot', 'Enter the number of days to add a day-by-day checklist to the page. It starts on the date above.'));
+      if (g.name === 'Activation tracker') wrap.appendChild(el('p', 'foot', 'Enter the number of days to add a day-by-day checklist to the page. It starts on the date above.' + (doc.trackerTip ? ' ' + esc(doc.trackerTip) : '')));
       box.appendChild(wrap);
     });
     if (doc.source) box.appendChild(el('p', 'source', esc(doc.source)));

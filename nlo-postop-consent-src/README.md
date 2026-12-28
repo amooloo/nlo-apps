@@ -44,6 +44,15 @@ match in the same change**, so the check keeps guarding everything else.
 - Footer website is thenextlevelorthodontics.com (was nextlevelortho.com).
 - Saving as PDF from the print window names the file "Document - Patient - date".
 
+## MARPE paces (28 Dec 2026, asked for by Dr. Akhavan)
+The MARPE Activation sheet's "Swings per Day" has two slower paces besides 1, 2 and 3 a day:
+- **1 swing every other day** (for after the suture releases or the gap opens): the tracker gives a box on the 1st, 3rd,
+  5th... day and shows the days between as rest days.
+- **2 swings / week (very slow)**: a box on the 1st and 4th day of each week counted from the visit date; the patient's
+  page says "2 swings / week" (`printAs` in `content.js`).
+With either one picked, the first instruction ("1-2 swings per day ... Do NOT skip days") is replaced by the matching
+line in `slowSchedule` in `content.js` (English and Spanish), so the page does not contradict itself.
+
 ## Known wording gaps (not changed here; they need Dr. Akhavan's wording)
 - Spanish MARPE / MSE consent: the Spanish list is an older version (8 items) than the English one (9), so the
   Spanish page mixes items and ends with one English line.

@@ -169,6 +169,10 @@ button{cursor:pointer;border:0;background:none}
 .p-day div{display:flex;justify-content:center;gap:6px}
 .p-day span{display:inline-flex;align-items:center;gap:2.5px;font-size:8px;font-weight:600;color:#5B5B60}
 .p-day .p-box{border-radius:2px}
+.p-day div{min-height:11px}
+.p-day.rest{border-style:dashed;border-color:#AEAEB2}
+.p-day.rest b{font-weight:450;color:#8E8E93}
+.p-day.rest i{color:#8E8E93}
 .p-chart-sum{padding-top:1px;font-size:10.5px;color:#48484C;text-align:right}
 .p-end{padding-top:13px}
 /* tighter spacing, used only when it saves a sheet */
