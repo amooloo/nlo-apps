@@ -1,0 +1,42 @@
+<div class="app" id="app">
+  <nav class="side" id="side" aria-label="Documents">
+    <div class="side-head">
+      <div class="brand"><img id="brandLogo" alt="Next Level Orthodontics"><div>Post-Op &amp; Consents<span>Clinical forms</span></div></div>
+      <div class="search">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
+        <label class="sr" for="q">Search documents</label>
+        <input id="q" type="search" placeholder="Search" autocomplete="off" spellcheck="false">
+        <button type="button" id="qClear" aria-label="Clear search" hidden>&times;</button>
+      </div>
+    </div>
+    <div class="nav" id="nav"></div>
+    <div class="side-foot">Nothing you type here is saved. It stays on this screen until you clear it or close the page.</div>
+  </nav>
+
+  <div class="main">
+    <header class="bar" id="bar">
+      <button type="button" class="icon-btn" id="sideBtn" aria-label="Show documents">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3"/><path d="M7.5 3.5v13"/></svg>
+      </button>
+      <div class="bar-title"><h1 id="barTitle">Library</h1><span id="barMeta"></span></div>
+      <div class="seg" id="langSeg" role="radiogroup" aria-label="Language of the printed page" hidden>
+        <button type="button" role="radio" data-lang="en" data-short="EN" aria-checked="true">English</button>
+        <button type="button" role="radio" data-lang="es" data-short="ES" aria-checked="false">Español</button>
+      </div>
+      <button type="button" class="btn btn-plain" id="clearBtn" hidden>Clear</button>
+      <button type="button" class="btn btn-fill" id="printBtn" hidden>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7V3.5h8V7M6 14H4.5A1.5 1.5 0 013 12.500V9a2 2 0 012-2h10a2 2 0 012 2v3.5a1.5 1.5 0 01-1.5 1.5H14"/><rect x="6" y="11.500" width="8" height="5" rx="1"/></svg>
+        <span>Print</span>
+      </button>
+    </header>
+
+    <main class="library" id="library"><div class="library-in" id="libraryIn"></div></main>
+
+    <div class="work" id="work" hidden>
+      <section class="canvas" id="canvas" aria-label="The page as it will print">
+        <div class="pages-fit" id="pagesFit"><div class="pages" id="pages"></div></div>
+      </section>
+      <aside class="insp" id="insp" aria-label="Details"><div class="insp-in" id="inspIn"></div></aside>
+    </div>
+  </div>
+</div>
