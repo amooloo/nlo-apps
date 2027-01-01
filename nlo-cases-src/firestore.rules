@@ -1964,6 +1964,26 @@ service cloud.firestore {
       allow get: if isMember();
     }
 
+    // ---------- pictures on a Staff Meeting Hub topic (Hub 3.3, 1 Jan 2027) ----------
+    // A topic (mtgInbox) keeps a small thumbnail of each of its pictures; the picture itself is its own record here, read
+    // one at a time when someone opens it (so the agenda list stays light). topic: the mtgInbox id it belongs to; d: the
+    // picture as a data: URL the Hub made (JPEG, PNG or WebP, under the 1 MB a record may hold); w, h: its size. Written
+    // once, never changed; any Hub member may remove one, as with the topics themselves.
+    match /mtgPics/{id} {
+      allow get: if mtgMember();
+      allow create: if mtgOk(request.resource.data) && mtgId(id)
+        && request.resource.data.keys().hasOnly(['topic', 'd', 'w', 'h', '_up', '_by'])
+        && request.resource.data.get('topic', null) is string && mtgId(request.resource.data.topic)
+        && request.resource.data.get('d', null) is string && request.resource.data.d.size() <= 950000
+        && request.resource.data.d.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+')
+        && request.resource.data.get('w', 0) is int && request.resource.data.get('h', 0) is int;
+      allow delete: if mtgMember();
+    }
+    // the rules with the pictures' part are live (the Hub reads this before offering pictures; older rules refuse it)
+    match /meta/rules_mtg_pics_1 {
+      allow get: if isMember();
+    }
+
     // =====================================================================
     // ---------- Staff Hub's office roster on the NLO Cases system (31 Oct 2026) ----------
     // Amir, 31 Oct 2026: "make the staff hub information as one source of truth for all the other apps in terms of the

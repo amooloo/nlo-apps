@@ -111,6 +111,33 @@ main{max-width:1080px;margin:0 auto;padding:12px 14px 80px}
 .btn.block{width:100%}
 .xbtn{width:30px;height:30px;border-radius:8px;color:var(--faint);font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
 .xbtn:hover{background:var(--coral-1);color:var(--coral-7)}
+.xbtn.pb:hover{background:var(--blue-1);color:var(--blue)}
+/* ---------- pictures on a topic (3.3) ---------- */
+.pics{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.pic{display:inline-flex;padding:0;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#fff;cursor:zoom-in;flex:none;max-width:100%}
+.pic img{display:block;height:72px;width:auto;max-width:170px;object-fit:cover}
+button.pic:hover{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue-1)}
+span.pic{cursor:default}
+.pic-w{position:relative;display:inline-flex}
+.pic-x{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;background:var(--navy);color:#fff;font-size:15px;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.pic-x:hover{background:var(--coral)}
+.pics.big{gap:14px;margin:16px 0 18px}
+.pics.big .pic{border:none;border-radius:12px;box-shadow:0 8px 26px rgba(0,0,0,.28)}
+.pics.big .pic img{height:min(48vh,560px);width:auto;max-width:100%;object-fit:contain;background:#fff}
+.pics.big.n2 .pic img{height:min(38vh,440px)}.pics.big.n3 .pic img{height:min(30vh,340px)}
+.cap-pics{display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:10px 2px 2px;font-size:12px;font-weight:600}
+.cap-pics .pic img{height:54px}
+.pic-drop{outline:2px dashed var(--blue);outline-offset:2px;border-radius:12px}
+#lightbox{position:fixed;inset:0;z-index:110;background:rgba(9,16,32,.94);display:flex;align-items:center;justify-content:center;padding:clamp(12px,3vw,48px);cursor:zoom-out}
+#lightbox img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;background:#fff;border-radius:10px;cursor:default;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#lightbox img[data-full]{width:min(100%,1600px)}
+.lb-b{position:absolute;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:24px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.lb-b:hover{background:rgba(255,255,255,.28)}
+.lb-x{top:14px;right:14px}.lb-p{left:14px;top:50%;margin-top:-23px}.lb-n{right:14px;top:50%;margin-top:-23px}
+.lb-c{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);color:#fff;font-weight:700;font-size:13px;background:rgba(255,255,255,.14);padding:5px 12px;border-radius:999px}
+@media print{#lightbox{display:none!important}}
+/* a phone's rows are narrow: there a topic's pictures are added from its Edit (✎), or with the topic from the bar */
+@media (max-width:640px){.item .acts .xbtn.pb{display:none}}
 .star{width:30px;height:30px;border-radius:8px;color:var(--line-2);display:inline-flex;align-items:center;justify-content:center;font-size:17px}
 .star.on{color:var(--amber)}
 .star:hover{background:var(--amber-1)}
@@ -499,9 +526,11 @@ html.nlo-home-on .top .brand{margin-left:calc(var(--nlo-home-space) - 18px)}
         <div class="cap-field">
           <input id="capText" type="text" maxlength="600" autocomplete="off" enterkeyhint="send" placeholder="Raise something for the next meeting…" data-ph="Raise something for the next meeting…">
           <button class="mic" id="capMic" data-act="cap-mic" title="Talk instead of typing" aria-label="Voice typing"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/></svg></button>
+          <button class="mic" id="capPic" data-act="cap-pic" title="Add a picture: a graph, a screenshot or a photo" aria-label="Add a picture"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg></button>
         </div>
         <button class="btn coral" data-act="cap-add">Add</button>
       </div>
+      <div class="cap-pics" id="capPics" hidden></div>
       <div class="cap-meta" id="capMeta"></div>
     </div>
   </div>
@@ -518,6 +547,7 @@ html.nlo-home-on .top .brand{margin-left:calc(var(--nlo-home-space) - 18px)}
 <div id="present"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="printArea"></div>
+<input type="file" id="picFile" accept="image/*" multiple hidden>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -567,11 +597,14 @@ html.nlo-home-on .top .brand{margin-left:calc(var(--nlo-home-space) - 18px)}
      the areas inside them. "By core value" is the agenda's first view and the order a meeting runs in unless changed.
    - PRESENT (3.2): the agenda on the big screen, read only: the four core values side by side with their topics, any
      topic opened large (← →). Outcomes are still recorded in Run.
+   - PICTURES (3.3): a topic can carry up to three pictures (a graph, a screenshot, a photo): picked, pasted or dragged
+     in. Thumbnails on the agenda; large in the presentation and in Run; any of them opens full screen. See "pictures
+     on a topic" below for where they are kept.
    Data: Firebase RTDB (project nlo-inventory) under nlo/staffMeeting.
    Cadence shows each person's action items and has a "raise for the
    staff meeting" button (see the add-on block at the end of cadence.html).
    ===================================================================== */
-const APP_VERSION = '3.2.0';
+const APP_VERSION = '3.3.0';
 const FB_CONFIG = {
   apiKey: "AIzaSyBFCmDgAKkdfZ4Cb81nK0KCKXtONiwMJy4",
   authDomain: "nlo-inventory.firebaseapp.com",
@@ -710,6 +743,7 @@ function flush() {
     try { (RENDER[p] || (() => {}))(); } catch (e) { console.error('render ' + p, e); }
   });
   if (S.present && parts.some(p => p === 'inbox' || p === 'run')) { try { renderPresent(); } catch (e) { console.error('render present', e); } }
+  try { picsAfterRender(); } catch (e) { console.error('render pictures', e); }
 }
 function editingIn(root) {
   const a = document.activeElement;
@@ -1296,6 +1330,7 @@ function fsSignedIn(me) {
   db = NLOM.db(NLOM.fs, () => (NLOM.me && NLOM.me.sid) || '', rtExtra);
   NLOM.watch(() => NLOM.lock('Your access changed. Sign in again.'));
   idleStart();
+  picsCheck();
   const box = $('#gate .box'); if (box) box.innerHTML = '';   /* nothing typed stays in the page */
   $('#gate').hidden = true; $('#app').hidden = false;
   if (!S.booted) { S.booted = true; boot(); }
@@ -1536,7 +1571,7 @@ function boot() {
   setTab(S.tab, true);
   db.ref(ROSTER_PATH).on('value', s => { setRoster(s.val()); rosterLoaded(); render('all'); }, () => { setRoster(null); rosterLoaded(); render('all'); });
   db.ref(P('roster')).on('value', s => { S.legacyRoster = s.val() || {}; if (!S.rosterOk) { setRoster(null); render('all'); } }, () => {});
-  db.ref(P('inbox')).on('value', s => { S.inbox = s.val() || {}; S.loaded.inbox = true; render('tabs', 'inbox', 'run'); maybeMigrate(); S.rosterReady.then(fillMissingCats); });
+  db.ref(P('inbox')).on('value', s => { S.inbox = s.val() || {}; S.loaded.inbox = true; render('tabs', 'inbox', 'run'); picsSync(); maybeMigrate(); S.rosterReady.then(fillMissingCats); });
   db.ref(P('actionItems')).on('value', s => { S.actions = s.val() || {}; render('tabs', 'inbox', 'run', 'follow'); });
   db.ref(P('decisions')).on('value', s => { S.decisions = s.val() || {}; render('run', 'follow', 'history'); });
   db.ref(P('kpiDefs')).on('value', s => { S.kpiDefs = s.val() || {}; if (!s.val() && !S.seeded) { S.seeded = true; seedCatalog(false); } render('inbox', 'run'); });
@@ -1711,6 +1746,7 @@ function toggleMic(input, btn) {
 }
 RENDER.cap = () => {
   if (!SpeechRec) $('#capMic').hidden = true;
+  renderCapPics();
   const a = currentAuthor(); const remembered = rememberedAuthor();
   const txt = $('#capText').value.trim(); const sel = S.capCat || '';
   const g = sel || guessCategory(txt);
@@ -1740,17 +1776,263 @@ async function addInbox(text, cat, author, auto, via, tg, val) {
 }
 function capAdd() {
   const input = $('#capText'); const text = input.value.trim();
-  if (!text) { input.focus(); return; }
+  if (!text) { if (S.capPics.length) toast('Type a line about the picture first.'); input.focus(); return; }
   if (recog) { try { recog.stop(); } catch (e) {} }
   const picked = S.capCat || ''; const cat = picked || guessCategory(text), tg = capTagIds(text), val = capValId(text);
   const go = async p => {
-    try { await addInbox(text, cat, p, !picked, 'hub', tg, val); input.value = ''; S.capCat = ''; S.capTags = null; S.capVal = null; render('cap'); toast((liveRun() ? 'Added to this meeting' : 'Added to the next meeting') + ' ✓', 'good'); }
+    try { const nid = await addInbox(text, cat, p, !picked, 'hub', tg, val); capPicsSave(nid); input.value = ''; S.capCat = ''; S.capTags = null; S.capVal = null; render('cap'); toast((liveRun() ? 'Added to this meeting' : 'Added to the next meeting') + ' ✓', 'good'); }
     catch (e) { toast('Could not save: ' + e.message, 'bad'); }
   };
   const a = currentAuthor();
   if (a) { go(a); return; }
   pickPerson({ title: 'Who’s raising this?', sub: 'Tap your photo. This computer remembers you for 3 minutes.' }, p => { if (!p) return; rememberAuthor(p.id); go(p); });
 }
+
+/* ---------------------------------------------------------------- pictures on a topic (3.3, 1 Jan 2027)
+   Amir: "for the staff meetings, can you make it so graphs and photos can be added". A topic can carry up to three
+   pictures (a graph, a screenshot, a photo): chosen from the computer or phone, pasted, or dragged onto the topic or onto
+   the bar at the top. Each one is made smaller in the browser first (long edge 1600 px at most, well under the
+   database's 1 MB a record).
+   Data: the topic keeps only a small thumbnail, nlo/staffMeeting/inbox/{id}/pics/{pid} {t: data URL, w, h, at, by}, so the
+   agenda list stays light. The picture itself is its own record on the NLO Cases system, mtgPics/{pid} {topic, d: data
+   URL, w, h}, read one at a time when it is opened or shown large (presentation, Run). mtgPics has its own database
+   rules (nlo-cases-src/firestore.rules, marker meta/rules_mtg_pics_1): until Dr. A publishes them the buttons say so and
+   nothing else changes. Not on the old database. Removing a topic or a picture removes its record. */
+const MAX_PICS = 3, PIC_COL = 'mtgPics', PIC_MARK = 'meta/rules_mtg_pics_1', PIC_EDGE = 1600, PIC_LIMIT = 700000, PIC_PNG = 450000;
+const PIC_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const PIC_DATA = {}, PIC_WAIT = {};
+const PIC_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>';
+let LB = null;
+S.capPics = []; S.picsLive = null; S.picTarget = '';
+const picOk = s => typeof s === 'string' && s.length < 1000000 && PIC_RE.test(s);
+const picsOf = it => entriesOf(it && it.pics).filter(([, p]) => picOk(p.t)).sort((a, b) => (a[1].at || 0) - (b[1].at || 0));
+const picFilesOf = list => Array.from(list || []).filter(f => f && /^image\//i.test(f.type || ''));
+const picRefused = e => /permission/i.test(String((e && e.code) || '') + ' ' + String((e && e.message) || ''));
+const picRatio = p => (+p.w > 0 && +p.h > 0 ? ' style="aspect-ratio:' + (+p.w) + '/' + (+p.h) + '"' : '');
+/* a topic's pictures: thumbnails in the lists; large (the picture itself, fetched when needed) in the presentation and Run */
+function picsHTML(id, it, big) {
+  const list = picsOf(it); if (!list.length) return '';
+  return '<div class="pics' + (big ? ' big n' + list.length : '') + '">' + list.map(([pid, p], i) => {
+    const full = big ? PIC_DATA[pid] : '';
+    return '<button type="button" class="pic" data-act="pic-open" data-id="' + esc(id) + '" data-pid="' + esc(pid) + '" title="Open picture ' + (i + 1) + '" aria-label="Open picture ' + (i + 1) + '"><img alt="" src="' + esc(full || p.t) + '"' + (big ? picRatio(p) : '') + (big && !full ? ' data-full="' + esc(pid) + '"' : '') + '></button>';
+  }).join('') + '</div>';
+}
+function picFull(pid) {
+  if (PIC_DATA[pid]) return Promise.resolve(PIC_DATA[pid]);
+  if (!isFs() || !NLOM.fs) return Promise.resolve('');
+  if (!PIC_WAIT[pid]) PIC_WAIT[pid] = NLOM.fs.doc(PIC_COL + '/' + pid).get().then(s => { delete PIC_WAIT[pid]; const d = s.exists ? s.data().d : ''; if (!picOk(d)) return ''; PIC_DATA[pid] = d; return d; }, e => { delete PIC_WAIT[pid]; throw e; });
+  return PIC_WAIT[pid];
+}
+function hydratePics(root) {
+  $$('img[data-full]', root || document).forEach(img => {
+    const pid = img.dataset.full;
+    picFull(pid).then(d => { if (d && img.isConnected && img.dataset.full === pid) { img.src = d; img.removeAttribute('data-full'); } }).catch(() => {});
+  });
+}
+function picsAfterRender() {
+  hydratePics(document);
+  if (LB) { const el = $('#lightbox'); if (!el || !el.isConnected) picShow(); }
+}
+/* the inbox changed: the Edit sheet's pictures and an open picture follow it */
+function picsSync() {
+  const box = $('#edPics'); if (box && S.inbox[box.dataset.id]) box.innerHTML = edPicsInner(box.dataset.id);
+  if (LB) picShow();
+}
+
+/* can pictures be saved here? '' when yes, else why not */
+function picsWhy() {
+  if (!isFs() || !window.NLOM || !NLOM.fs) return 'Pictures work once the Hub is on the NLO Cases system.';
+  if (NLOM.paused) return 'The Hub is being moved right now. Try again in a minute.';
+  if (S.picsLive === false) return 'Pictures aren’t switched on yet.';
+  return '';
+}
+async function picsCheck() {
+  if (!isFs() || !window.NLOM || !NLOM.fs) { S.picsLive = false; return false; }
+  try { await NLOM.fs.doc(PIC_MARK).get({ source: 'server' }); S.picsLive = true; }
+  catch (e) { S.picsLive = picRefused(e) ? false : null; }
+  return S.picsLive;
+}
+function picsOffSheet() {
+  openSheet('<h3 class="sheet-t">Pictures aren’t switched on yet</h3>' + (S.isOwner
+    ? '<p class="hint">Pictures are kept in their own records on the NLO Cases system, and those need the newer database rules. One step, as for the move in October:</p><ol class="steps"><li>Open Google Cloud Shell and go to the nlo-apps folder.</li><li>Run <b>./nlo-connect/publish-rules.sh</b></li><li>Wait a minute, then add the picture again.</li></ol><p class="hint" style="margin-top:10px">Nothing else in the Hub changes, and it can be undone: the script prints the earlier rules’ name.</p>'
+    : '<p class="hint">Dr. A has one step to do first (publishing the database rules). Everything else in the Hub works as before. Your topic is saved; the picture can be added to it afterwards.</p>') +
+    '<div class="row end" style="margin-top:16px"><button class="btn ghost" data-act="sheet-close">OK</button></div>');
+}
+/* a save was refused, or the buttons were pressed while pictures are off: say why (and look again, in case the rules are
+   live by now) */
+function picsSayOff() {
+  const why = picsWhy();
+  if (S.picsLive === false && isFs() && !NLOM.paused) {
+    picsOffSheet();
+    picsCheck().then(on => { const t = $('#sheet .sheet-t'); if (on && t && /^Pictures aren/.test(t.textContent)) { closeSheet(); toast('Pictures are on now. Press the button again.', 'good'); } });
+  } else toast(why || 'Pictures can’t be added right now.', 'bad');
+}
+
+/* a picture file → { full, t, w, h }: the picture at 1600 px at most (PNG when that stays small, as a graph or a
+   screenshot does; else JPEG on white) and its thumbnail */
+function picBitmap(file) {
+  const viaImg = () => new Promise((res, rej) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(u); const e = new Error('That picture can’t be read here'); e.pic = 'read'; rej(e); };
+    im.src = u;
+  });
+  if (window.createImageBitmap && !/svg/i.test(file.type || '')) return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(viaImg);
+  return viaImg();
+}
+function picDraw(src, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h);
+  return c;
+}
+async function makePic(file) {
+  const src = await picBitmap(file), sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+  if (!sw || !sh) { const e = new Error('That picture can’t be read here'); e.pic = 'read'; throw e; }
+  let k = Math.min(1, PIC_EDGE / Math.max(sw, sh)), full = '', w = 0, h = 0, c = null;
+  for (let round = 0; round < 7 && !full; round++) {
+    w = Math.max(1, Math.round(sw * k)); h = Math.max(1, Math.round(sh * k)); c = picDraw(src, w, h);
+    if (/png|svg|gif/i.test(file.type || '')) { const p = c.toDataURL('image/png'); if (p.length <= PIC_PNG) full = p; }
+    for (let q = 0.86; !full && q > 0.5; q -= 0.12) { const j = c.toDataURL('image/jpeg', q); if (j.length <= PIC_LIMIT) full = j; }
+    k *= 0.8;
+  }
+  if (!picOk(full)) { const e = new Error('That picture is too big to keep'); e.pic = 'big'; throw e; }
+  const tk = Math.min(1, 360 / w, 200 / h), t = picDraw(c, Math.max(1, Math.round(w * tk)), Math.max(1, Math.round(h * tk))).toDataURL('image/jpeg', 0.72);
+  try { if (src.close) src.close(); } catch (e) {}
+  return { full, t, w, h };
+}
+async function savePic(id, made) {
+  const pid = NLOM.pushKey(), ref = NLOM.fs.doc(PIC_COL + '/' + pid);
+  await ref.set({ topic: id, d: made.full, w: made.w, h: made.h, _up: firebase.firestore.FieldValue.serverTimestamp(), _by: String((NLOM.me && NLOM.me.sid) || '') });
+  S.picsLive = true; PIC_DATA[pid] = made.full;
+  if (!S.inbox[id]) { ref.delete().catch(() => {}); return ''; }
+  const map = {}; map[P('inbox', id, 'pics', pid)] = { t: made.t, w: made.w, h: made.h, at: Date.now(), by: byWho() };
+  try { await up(map); } catch (e) { ref.delete().catch(() => {}); throw e; }
+  return pid;
+}
+function picsDrop(pids) { if (isFs() && window.NLOM && NLOM.fs) (pids || []).forEach(pid => { delete PIC_DATA[pid]; NLOM.fs.doc(PIC_COL + '/' + pid).delete().catch(() => {}); }); }
+/* pictures already made (the bar's) or files → onto a topic; says what happened */
+async function picsOnto(id, things, quiet) {
+  if (!S.inbox[id]) return 0;
+  const room = MAX_PICS - picsOf(S.inbox[id]).length;
+  if (room <= 0) { toast('A topic holds up to ' + MAX_PICS + ' pictures. Remove one first.', 'bad'); return 0; }
+  let n = 0, bad = '';
+  if (!quiet) toast('Adding the picture…');
+  for (const x of things.slice(0, room)) {
+    try { const made = x && x.full ? x : await makePic(x); if (await savePic(id, made)) n++; }
+    catch (e) {
+      if (picRefused(e)) { S.picsLive = false; picsSayOff(); return n; }
+      bad = e && e.pic ? e.message + '. Try a JPG, a PNG or a screenshot.' : 'Could not save the picture: ' + ((e && e.message) || e);
+      console.warn('picture', e);
+    }
+  }
+  if (bad) toast(bad, 'bad');
+  else if (n) toast((n === 1 ? 'Picture added' : n + ' pictures added') + (things.length > room ? ' (a topic holds up to ' + MAX_PICS + ')' : '') + ' ✓', 'good');
+  return n;
+}
+async function addPics(id, files) {
+  const list = picFilesOf(files);
+  if (!list.length) { if (Array.from(files || []).length) toast('That isn’t a picture. Use a JPG, a PNG or a screenshot.', 'bad'); return 0; }
+  if (S.picsLive === false) await picsCheck();
+  if (picsWhy()) { picsSayOff(); return 0; }
+  return picsOnto(id, list);
+}
+function picDelete(id, pid) {
+  const it = S.inbox[id]; if (!it || !(it.pics || {})[pid] || !confirm('Remove this picture?')) return;
+  const map = {}; map[P('inbox', id, 'pics', pid)] = null;
+  up(map).then(() => { picsDrop([pid]); toast('Picture removed'); }, e => toast('Could not remove it: ' + e.message, 'bad'));
+}
+/* the file chooser, for a topic or for the bar ('cap'). Opened straight from the tap (a browser only opens it then), so
+   whether pictures are on is what the last look said */
+function picPick(target) {
+  if (picsWhy()) { picsSayOff(); return; }
+  const have = target === 'cap' ? S.capPics.length : picsOf(S.inbox[target]).length;
+  if (have >= MAX_PICS) { toast('A topic holds up to ' + MAX_PICS + ' pictures. Remove one first.', 'bad'); return; }
+  S.picTarget = target;
+  const inp = $('#picFile'); inp.value = ''; inp.click();
+}
+
+/* the bar at the top: pictures picked before the topic exists wait here, and go onto the topic on Add */
+function renderCapPics() {
+  const box = $('#capPics'); if (!box) return;
+  box.innerHTML = S.capPics.map((m, i) => '<span class="pic-w"><span class="pic"><img alt="Picture ' + (i + 1) + '" src="' + esc(m.t) + '"></span><button type="button" class="pic-x" data-act="cap-pic-x" data-i="' + i + '" title="Take this picture off" aria-label="Take this picture off">×</button></span>').join('') +
+    (S.capPics.length ? '<span class="faint">Goes on with the topic when you press Add · nothing that identifies a patient</span>' : '');
+  box.hidden = !S.capPics.length;
+}
+async function capPicsAdd(files) {
+  const list = picFilesOf(files);
+  if (!list.length) { if (Array.from(files || []).length) toast('That isn’t a picture. Use a JPG, a PNG or a screenshot.', 'bad'); return; }
+  if (S.picsLive === false) await picsCheck();
+  if (picsWhy()) { picsSayOff(); return; }
+  for (const f of list) {
+    if (S.capPics.length >= MAX_PICS) { toast('A topic holds up to ' + MAX_PICS + ' pictures.', 'bad'); break; }
+    try { S.capPics.push(await makePic(f)); renderCapPics(); }
+    catch (e) { toast(e && e.pic ? e.message + '. Try a JPG, a PNG or a screenshot.' : 'That picture can’t be used: ' + ((e && e.message) || e), 'bad'); }
+  }
+  const inp = $('#capText'); if (inp && !sheetOpen()) inp.focus();
+}
+function capPicsSave(id) {
+  const list = S.capPics.splice(0); renderCapPics();
+  if (!list.length || !id) return;
+  const go = (left) => { if (S.inbox[id]) picsOnto(id, list, true); else if (left > 0) setTimeout(() => go(left - 1), 150); };
+  go(40);
+}
+
+/* a picture opened large: over everything, also inside whatever is full screen (the presentation, the Run stage) */
+function picOpen(id, pid) { if (!picsOf(S.inbox[id]).some(x => x[0] === pid)) return; LB = { id, pid }; picShow(); }
+function picClose() { LB = null; const el = $('#lightbox'); if (el) el.remove(); }
+function picStep(dir) {
+  if (!LB) return; const list = picsOf(S.inbox[LB.id]), i = list.findIndex(x => x[0] === LB.pid);
+  if (i < 0 || list.length < 2) return;
+  LB.pid = list[(i + dir + list.length) % list.length][0]; picShow();
+}
+function picShow() {
+  if (!LB) return;
+  const list = picsOf(S.inbox[LB.id]), i = list.findIndex(x => x[0] === LB.pid);
+  if (i < 0) { picClose(); return; }
+  const host = document.fullscreenElement || document.body; let el = $('#lightbox');
+  if (!el) { el = document.createElement('div'); el.id = 'lightbox'; el.setAttribute('data-act', 'lb-close'); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Picture'); }
+  if (el.parentNode !== host) host.appendChild(el);
+  const p = list[i][1], full = PIC_DATA[LB.pid], many = list.length > 1;
+  el.innerHTML = '<button type="button" class="lb-b lb-x" data-act="lb-close" aria-label="Close">✕</button>' +
+    (many ? '<button type="button" class="lb-b lb-p" data-act="lb-prev" aria-label="Previous picture">‹</button><button type="button" class="lb-b lb-n" data-act="lb-next" aria-label="Next picture">›</button><span class="lb-c">' + (i + 1) + ' of ' + list.length + '</span>' : '') +
+    '<img data-act="lb-keep" alt="Picture ' + (i + 1) + '" src="' + esc(full || p.t) + '"' + picRatio(p) + (full ? '' : ' data-full="' + esc(LB.pid) + '"') + '>';
+  hydratePics(el);
+}
+
+/* the Edit sheet's pictures */
+function edPicsInner(id) {
+  const it = S.inbox[id], list = picsOf(it);
+  return '<div class="pics">' + list.map(([pid], i) => '<span class="pic-w"><button type="button" class="pic" data-act="pic-open" data-id="' + esc(id) + '" data-pid="' + esc(pid) + '" aria-label="Open picture ' + (i + 1) + '"><img alt="" src="' + esc(list[i][1].t) + '"></button><button type="button" class="pic-x" data-act="pic-del" data-id="' + esc(id) + '" data-pid="' + esc(pid) + '" title="Remove this picture" aria-label="Remove picture ' + (i + 1) + '">×</button></span>').join('') +
+    (list.length < MAX_PICS ? '<button type="button" class="btn ghost sm" data-act="inbox-pic" data-id="' + esc(id) + '">' + PIC_ICON + ' Add a picture</button>' : '') + '</div>' +
+    '<p class="hint" style="margin-top:6px">A graph, a screenshot or a photo, up to ' + MAX_PICS + '. Pasting works too. Everyone sees the agenda: nothing that identifies a patient.</p>';
+}
+
+document.addEventListener('paste', e => {
+  const cd = e.clipboardData, files = picFilesOf(cd && cd.files); if (!files.length) return;
+  if ((cd.getData('text/plain') || '').trim()) return;
+  const box = $('#edPics'), t = e.target;
+  if (sheetOpen()) { if (box) { e.preventDefault(); addPics(box.dataset.id, files); } return; }
+  if (t && t.id === 'capText') { e.preventDefault(); capPicsAdd(files); }
+});
+/* dragging a picture file onto the bar, a topic, or the Edit sheet */
+let picDropEl = null;
+const picDropMark = el => { if (picDropEl === el) return; if (picDropEl) picDropEl.classList.remove('pic-drop'); picDropEl = el; if (el) el.classList.add('pic-drop'); };
+function picDropSpot(e) {
+  const dt = e.dataTransfer; if (!dt || Array.from(dt.types || []).indexOf('Files') < 0) return null;
+  const t = e.target instanceof Element ? e.target : null; if (!t) return null;
+  if (sheetOpen()) { const box = $('#edPics'), card = t.closest('.sheet-card'); return box && card ? { el: card, id: box.dataset.id } : null; }
+  if (S.present) return null;
+  const cap = t.closest('#cap'); if (cap) return { el: cap.querySelector('.cap-field') || cap, id: 'cap' };
+  const row = t.closest('.item'), b = row && row.querySelector('[data-act="inbox-pic"]');
+  return b ? { el: row, id: b.dataset.id } : null;
+}
+document.addEventListener('dragover', e => { const s = picDropSpot(e); picDropMark(s ? s.el : null); if (s) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) picDropMark(null); });
+document.addEventListener('drop', e => {
+  const s = picDropSpot(e); picDropMark(null); if (!s) return;
+  e.preventDefault(); const files = Array.from(e.dataTransfer.files || []);
+  if (s.id === 'cap') capPicsAdd(files); else addPics(s.id, files);
+});
 
 /* ---------------------------------------------------------------- from your apps */
 function sources() { const s = (S.config && S.config.sources) || {}; return { cadence: s.cadence !== false, spend: s.spend !== false, out: s.out !== false, newhires: s.newhires !== false }; }
@@ -2138,20 +2420,20 @@ function itemRow(id, it) {
   const c = catOf(it), lp = lastPush(it);
   const meta = [whoHTML(it), esc(fmtWhen(it.createdAt)), it.via === 'cadence' ? 'via Cadence' : it.via === 'transcript' ? 'from a transcript' : '', it.parked ? '<span class="tag amber">parked ' + it.parked + '×</span>' : '', lp ? '<span class="tag amber">⏭ pushed ' + esc(fmtShort(lp.date)) + '</span>' : '', tagsCell(id, it)].filter(Boolean).join(' · ');
   return '<div class="item has-o"><button class="star' + (it.star ? ' on' : '') + '" data-act="inbox-star" data-id="' + esc(id) + '" title="' + (it.star ? 'Priority — goes first' : 'Mark as priority') + '" aria-label="Priority">★</button>' +
-    '<div class="body"><div class="txt">' + esc(it.text) + '</div><div class="meta">' + meta + '</div>' + (lp && lp.text ? '<div class="subl">' + mentionHTML(lp.text) + '</div>' : '') + '</div>' +
+    '<div class="body"><div class="txt">' + esc(it.text) + '</div>' + picsHTML(id, it) + '<div class="meta">' + meta + '</div>' + (lp && lp.text ? '<div class="subl">' + mentionHTML(lp.text) + '</div>' : '') + '</div>' +
     '<div class="acts">' + catSelect(c, 'data-change="inbox-cat" data-id="' + esc(id) + '" aria-label="Section"') +
-    '<button class="xbtn" data-act="inbox-edit" data-id="' + esc(id) + '" title="Edit" aria-label="Edit">✎</button><button class="xbtn" data-act="inbox-del" data-id="' + esc(id) + '" title="Delete" aria-label="Delete">×</button></div>' + itemBtns(id, false) + '</div>';
+    '<button class="xbtn pb" data-act="inbox-pic" data-id="' + esc(id) + '" title="Add a picture: a graph, a screenshot or a photo" aria-label="Add a picture">' + PIC_ICON + '</button><button class="xbtn" data-act="inbox-edit" data-id="' + esc(id) + '" title="Edit" aria-label="Edit">✎</button><button class="xbtn" data-act="inbox-del" data-id="' + esc(id) + '" title="Delete" aria-label="Delete">×</button></div>' + itemBtns(id, false) + '</div>';
 }
 function pushedRow(id, it) {
   const lp = lastPush(it);
   const meta = [catPill(catOf(it)), whoHTML(it), '<span class="tag amber">⏭ ' + esc(backText(it.pushUntil, pushLabel(it))) + '</span>', lp && lp.date ? 'pushed ' + esc(fmtShort(lp.date)) : '', tagsCell(id, it)].filter(Boolean).join(' · ');
-  return '<div class="item has-o nostar"><div class="body"><div class="txt">' + esc(it.text) + '</div><div class="meta">' + meta + '</div>' + (lp && lp.text ? '<div class="subl">' + mentionHTML(lp.text) + '</div>' : '') + '</div>' +
-    '<div class="acts"><button class="xbtn" data-act="inbox-edit" data-id="' + esc(id) + '" title="Edit" aria-label="Edit">✎</button><button class="xbtn" data-act="inbox-del" data-id="' + esc(id) + '" title="Delete" aria-label="Delete">×</button></div>' + itemBtns(id, true) + '</div>';
+  return '<div class="item has-o nostar"><div class="body"><div class="txt">' + esc(it.text) + '</div>' + picsHTML(id, it) + '<div class="meta">' + meta + '</div>' + (lp && lp.text ? '<div class="subl">' + mentionHTML(lp.text) + '</div>' : '') + '</div>' +
+    '<div class="acts"><button class="xbtn pb" data-act="inbox-pic" data-id="' + esc(id) + '" title="Add a picture: a graph, a screenshot or a photo" aria-label="Add a picture">' + PIC_ICON + '</button><button class="xbtn" data-act="inbox-edit" data-id="' + esc(id) + '" title="Edit" aria-label="Edit">✎</button><button class="xbtn" data-act="inbox-del" data-id="' + esc(id) + '" title="Delete" aria-label="Delete">×</button></div>' + itemBtns(id, true) + '</div>';
 }
 function closedRow(id, it) {
   const info = outcomeInfo(id, it), hub = !!(it.outcome && it.outcome.via === 'hub');
   const meta = [catPill(catOf(it)), whoHTML(it), '<span class="tag' + (info.tone ? ' ' + info.tone : '') + '">' + esc(info.label) + '</span>', valuePillOf(it) + tagPillsOf(it) ? '<span class="tgs">' + valuePillOf(it) + tagPillsOf(it) + '</span>' : ''].filter(Boolean).join(' · ');
-  return '<div class="item closed has-o nostar"><div class="body"><div class="txt">' + esc(it.text) + '</div><div class="meta">' + meta + '</div>' + (info.text ? '<div class="subl">' + mentionHTML(info.text) + '</div>' : '') + '</div>' +
+  return '<div class="item closed has-o nostar"><div class="body"><div class="txt">' + esc(it.text) + '</div>' + picsHTML(id, it) + '<div class="meta">' + meta + '</div>' + (info.text ? '<div class="subl">' + mentionHTML(info.text) + '</div>' : '') + '</div>' +
     '<div class="acts"><button class="xbtn" data-act="inbox-del" data-id="' + esc(id) + '" title="Delete for good" aria-label="Delete">×</button></div>' +
     '<div class="oacts">' + (hub ? '<button class="obtn" data-act="it-outcome" data-id="' + esc(id) + '">' + (it.outcome.text ? '✎ Edit outcome' : '+ Add the outcome') + '</button>' : '') + '<button class="obtn" data-act="it-reopen" data-id="' + esc(id) + '" title="Put it back on the agenda">↩ Reopen</button></div></div>';
 }
@@ -2159,6 +2441,7 @@ function editInbox(id) {
   const it = S.inbox[id]; if (!it) return;
   openSheet('<h3 class="sheet-t">Edit item</h3><textarea class="field" id="edText" rows="3" autofocus>' + esc(it.text) + '</textarea>' +
     '<label class="lbl">Raised by</label><div class="row"><span class="who">' + avatar(authorOf(it), 24) + esc(whoLabel(authorOf(it), it.name || 'Unknown')) + '</span><button class="linkbtn small" id="edWho">change</button></div>' +
+    '<label class="lbl">Pictures</label><div id="edPics" data-id="' + esc(id) + '">' + edPicsInner(id) + '</div>' +
     '<div class="row end" style="margin-top:16px"><button class="btn mint" id="edSave">Save</button></div>', card => {
     let who = authorOf(it);
     card.querySelector('#edWho').onclick = () => { const txt = card.querySelector('#edText').value; pickPerson({ title: 'Who raised it?', selected: who && who.id }, p => { who = p; editInboxWith(id, txt, who); }); };
@@ -2800,7 +3083,7 @@ function stageItemHTML(key) {
   const mates = byTag ? runQueue().filter(k => k.startsWith('i:') && S.inbox[k.slice(2)] && catOf(S.inbox[k.slice(2)]) !== 'kudos' && runGroup(k.slice(2)) === grp) : [];
   const lp = o && o.type === 'pushed' ? null : lastPush(it);
   const meta = [p ? '<span class="who" style="color:#fff">' + avatar(p, 24) + esc(shortName(p)) + '</span>' : (it.name ? esc(it.name) : ''), it.star ? '<span class="tag amber">★ priority</span>' : '', it.parked ? '<span class="tag amber">parked ' + it.parked + '×</span>' : '', lp ? '<span class="tag amber">⏭ pushed ' + esc(fmtShort(lp.date)) + (lp.text ? ': ' + esc(clip(stripMentions(lp.text), 90)) : '') + '</span>' : '', it.createdAt ? '<span>raised ' + esc(fmtWhen(it.createdAt)) + '</span>' : '', byTag ? '<span class="tag">' + esc(CATS[c].section) + '</span>' : '', vp, tl.slice(byTag && ord === 'tag' ? 1 : 0).map(t => tagPill(t)).join('')].filter(Boolean).join('');
-  return '<div class="sec">' + esc(grp + (byTag && mates.length > 1 ? ' · ' + (mates.indexOf(key) + 1) + ' of ' + mates.length : '')) + '</div><div class="big">' + esc(it.text) + '</div><div class="smeta">' + meta + '</div>' + outcomeHTML(key, o) +
+  return '<div class="sec">' + esc(grp + (byTag && mates.length > 1 ? ' · ' + (mates.indexOf(key) + 1) + ' of ' + mates.length : '')) + '</div><div class="big">' + esc(it.text) + '</div><div class="smeta">' + meta + '</div>' + picsHTML(key.slice(2), it, true) + outcomeHTML(key, o) +
     (o && o.type !== 'decided' && o.type !== 'action' ? '' : '<div class="obtns">' + (o ? '' : '') +
       '<button class="ob decided" data-act="out" data-type="decided" data-key="' + esc(key) + '">' + (o ? '+ Decision' : '✓ Decided') + '<small>D</small></button>' +
       '<button class="ob action" data-act="out" data-type="action" data-key="' + esc(key) + '">' + (o ? '+ Action' : '→ Action') + '<small>A</small></button>' +
@@ -3000,7 +3283,7 @@ function agendaMarkdown() {
   const pushedNote = it => { const lp = lastPush(it); return lp ? ' — pushed ' + fmtShort(lp.date) + (lp.text ? ': ' + stripMentions(lp.text) : '') : ''; };
   const tl = tags(), vl = values(), ord = liveRun() ? (S.meeting.run || {}).order : inboxView(), byVal = ord === 'value', byTag = ord === 'tag' || byVal;
   const tagNote = (it, skip) => { const v = byVal ? null : valueOf(it, vl), nm = tagsOf(it, tl).filter(t => t.id !== skip).map(t => t.name), x = (v ? [v.name] : []).concat(nm.length ? [nm.join(', ')] : []); return x.length ? ' [' + x.join(' · ') + ']' : ''; };
-  const lineOf = (it, skip) => '- ' + (it.star ? '★ ' : '') + it.text + tagNote(it, skip) + (it.name ? ' _(' + whoLabel(authorOf(it), it.name) + ')_' : '') + (it.parked ? ' — parked ' + it.parked + '×' : '') + pushedNote(it);
+  const lineOf = (it, skip) => '- ' + (it.star ? '★ ' : '') + it.text + tagNote(it, skip) + (it.name ? ' _(' + whoLabel(authorOf(it), it.name) + ')_' : '') + (it.parked ? ' — parked ' + it.parked + '×' : '') + pushedNote(it) + (picsOf(it).length ? ' — ' + plural(picsOf(it).length, 'picture') + ' in the Hub' : '');
   const cat = c => open.filter(([, it]) => catOf(it) === c).sort(byStarThenOld).map(([, it]) => lineOf(it));
   const kpiItems = byTag ? [] : cat('kpi');
   if (nums.length || kpiItems.length) { L.push('', '## 2. Numbers'); nums.concat(kpiItems).forEach(x => L.push(x)); }
@@ -3054,13 +3337,14 @@ function renderPresent() {
   if (id) {
     const it = S.inbox[id], i = order.indexOf(id), v = valueOf(it, vl), ts = tagsOf(it, tags()), p = authorOf(it);
     el.innerHTML = top + '<div class="pz-focus ' + (v ? 'cv' + v.c : 'cvn') + '"><div class="pz-kicker"><span class="pz-val">' + esc(v ? v.name : 'No core value yet') + '</span>' + ts.map(t => tagPill(t)).join('') + '</div>' +
-      '<div class="pz-big">' + esc(it.text) + '</div><div class="pz-meta">' + [p ? '<span class="who" style="color:#fff">' + avatar(p, 26) + esc(shortName(p)) + '</span>' : (it.name ? esc(it.name) : ''), it.star ? '<span class="tag amber">★ priority</span>' : '', '<span class="tag">' + esc(CATS[catOf(it)].section) + '</span>', doneOf(id) ? '<span class="tag green">✓ handled</span>' : ''].filter(Boolean).join('') + '</div></div>' +
+      '<div class="pz-big">' + esc(it.text) + '</div><div class="pz-meta">' + [p ? '<span class="who" style="color:#fff">' + avatar(p, 26) + esc(shortName(p)) + '</span>' : (it.name ? esc(it.name) : ''), it.star ? '<span class="tag amber">★ priority</span>' : '', '<span class="tag">' + esc(CATS[catOf(it)].section) + '</span>', doneOf(id) ? '<span class="tag green">✓ handled</span>' : ''].filter(Boolean).join('') + '</div>' + picsHTML(id, it, true) + '</div>' +
       '<div class="nav"><button class="btn" data-act="pz-prev"' + (i <= 0 ? ' disabled' : '') + '>‹ Back</button><span class="pz-count">' + (i + 1) + ' of ' + order.length + '</span><button class="btn next" data-act="pz-next"' + (i >= order.length - 1 ? ' disabled' : '') + '>Next ›</button></div>' +
       '<div class="kb">Keys: ← → move · Esc all topics</div>';
+    hydratePics(el);
     return;
   }
   const by = {}; valueGroups(entries).forEach(([v, subs]) => { by[v ? v.id : '_none'] = subs; });
-  const card = ([k, it]) => { const p = authorOf(it); return '<button type="button" class="pz-card' + (doneOf(k) ? ' done' : '') + (live && live.cur === 'i:' + k ? ' cur' : '') + '" data-act="pz-go" data-id="' + esc(k) + '"><span class="t">' + (doneOf(k) ? '✓ ' : it.star ? '★ ' : '') + esc(it.text) + '</span><span class="m">' + esc(p ? shortName(p) : (it.name || '')) + '</span></button>'; };
+  const card = ([k, it]) => { const p = authorOf(it); return '<button type="button" class="pz-card' + (doneOf(k) ? ' done' : '') + (live && live.cur === 'i:' + k ? ' cur' : '') + '" data-act="pz-go" data-id="' + esc(k) + '"><span class="t">' + (doneOf(k) ? '✓ ' : it.star ? '★ ' : '') + esc(it.text) + '</span><span class="m">' + esc(p ? shortName(p) : (it.name || '')) + (picsOf(it).length ? ' · ' + plural(picsOf(it).length, 'picture') : '') + '</span></button>'; };
   const col = (v, subs) => { const n = subs.reduce((s, x) => s + x[1].length, 0);
     return '<section class="pz-col ' + (v ? 'cv' + v.c : 'cvn') + '"><h3><span>' + esc(v ? v.name : 'No core value yet') + '</span><span class="n">' + n + '</span></h3>' +
       (n ? subs.map(([t, items]) => '<div class="pz-grp">' + (t || subs.length > 1 ? '<div class="pz-sub">' + (t ? tagPill(t) : '<span class="tg">No tag</span>') + '</div>' : '') + items.map(card).join('') + '</div>').join('') : '<p class="pz-empty">Nothing under this one this time.</p>') + '</section>'; };
@@ -3362,7 +3646,15 @@ document.addEventListener('click', e => {
     case 'pz-prev': presentStep(-1); break;
     case 'pz-next': presentStep(1); break;
     case 'pz-full': { const pz = $('#present'); if (document.fullscreenElement) document.exitFullscreen(); else if (pz && pz.requestFullscreen) pz.requestFullscreen().catch(() => {}); break; }
-    case 'inbox-del': if (S.inbox[id] && confirm('Delete “' + clip(S.inbox[id].text, 60) + '”?')) db.ref(P('inbox', id)).remove(); break;
+    case 'inbox-del': if (S.inbox[id] && confirm('Delete “' + clip(S.inbox[id].text, 60) + '”?')) { const gone = picsOf(S.inbox[id]).map(x => x[0]); db.ref(P('inbox', id)).remove().then(() => picsDrop(gone)); } break;
+    case 'inbox-pic': picPick(id); break;
+    case 'cap-pic': picPick('cap'); break;
+    case 'cap-pic-x': S.capPics.splice(+el.dataset.i, 1); renderCapPics(); break;
+    case 'pic-open': picOpen(id, el.dataset.pid); break;
+    case 'pic-del': picDelete(id, el.dataset.pid); break;
+    case 'lb-close': picClose(); break;
+    case 'lb-prev': picStep(-1); break;
+    case 'lb-next': picStep(1); break;
     case 'it-resolve': if (!liveJump(id)) quickResolve(id); break;
     case 'it-outcome': if (!liveJump(id)) itemSheet(id, 'outcome'); break;
     case 'it-later': if (!liveJump(id)) itemSheet(id, 'push'); break;
@@ -3410,6 +3702,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'capCat') { S.capCat = t.value || ''; capRefreshGuess(); return; }
+  if (t.id === 'picFile') { const fl = Array.from(t.files || []), to = S.picTarget; S.picTarget = ''; if (to === 'cap') capPicsAdd(fl); else if (to) addPics(to, fl); t.value = ''; return; }
   if (t.dataset && t.dataset.change === 'inbox-cat') { db.ref(P('inbox', t.dataset.id)).update({ cat: t.value, auto: false }); t.className = 'cat-select c-' + t.value; return; }
   if (t.dataset && t.dataset.change === 'kpi-month') { db.ref(P('meetings', S.meetingId, 'meta', 'kpiMonth')).set(t.value || null); return; }
   if (t.dataset && t.dataset.kpi) { const v = num(t.value); db.ref(P('meetings', S.meetingId, 'kpis', t.dataset.kpi)).set(v == null ? null : v); return; }
@@ -3423,6 +3716,8 @@ document.addEventListener('input', e => {
 });
 $('#capText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); capAdd(); } });
 document.addEventListener('keydown', e => {
+  if (LB && !$('#lightbox')) LB = null;
+  if (LB) { if (e.key === 'Escape') picClose(); else if (e.key === 'ArrowRight') picStep(1); else if (e.key === 'ArrowLeft') picStep(-1); return; }
   if (e.key === 'Escape' && sheetOpen()) { if (!MOVING) closeSheet(); return; }   /* (not while moving: its result must be seen) */
   if (S.present && !sheetOpen() && !e.metaKey && !e.ctrlKey && !e.altKey) {   /* the presentation has the keys while it is up */
     if (e.key === 'Escape') { if (S.present.focus) { S.present.focus = ''; renderPresent(); } else presentClose(); }
@@ -3449,7 +3744,7 @@ window.addEventListener('beforeprint', () => { if (!$('#printArea').innerHTML) $
 window.addEventListener('afterprint', () => { $('#printArea').innerHTML = ''; });
 
 /* test hooks (harmless in production) */
-window.SMH = { S, parseMentions, stripMentions, mentionToken, todoText, calFrom, isPushed, openInbox, pushedInbox, closedInbox, laterChoices, lastMeetingDate, defaultOutcomeDate, outcomeInfo, backText, calPrevMeeting, quickResolve, saveOutcome, pushItem, reopenItem, calNextMeeting, calOccursOn, syncMeetingDateFromCalendar, nextMeetingDefault, guessCategory, guessTags, tagList, tagsOf, tagGroups, guessValue, valueList, valueOf, valueGroups, buildQueue, inboxView, setInboxView, setItemTags, setItemBuckets, presentOpen, presentClose, presentStep, presentOrder, buildMinutes, agendaMarkdown, decisionsText, computeCadence, computeSpending, spendSummary, computeOut, matchPerson, runQueue, setRoster, ME_KPI, kpiMonth, version: APP_VERSION };
+window.SMH = { S, picsOf, addPics, makePic, savePic, picsCheck, capPicsAdd, picOpen, picClose, picFull, PIC_DATA, parseMentions, stripMentions, mentionToken, todoText, calFrom, isPushed, openInbox, pushedInbox, closedInbox, laterChoices, lastMeetingDate, defaultOutcomeDate, outcomeInfo, backText, calPrevMeeting, quickResolve, saveOutcome, pushItem, reopenItem, calNextMeeting, calOccursOn, syncMeetingDateFromCalendar, nextMeetingDefault, guessCategory, guessTags, tagList, tagsOf, tagGroups, guessValue, valueList, valueOf, valueGroups, buildQueue, inboxView, setInboxView, setItemTags, setItemBuckets, presentOpen, presentClose, presentStep, presentOrder, buildMinutes, agendaMarkdown, decisionsText, computeCadence, computeSpending, spendSummary, computeOut, matchPerson, runQueue, setRoster, ME_KPI, kpiMonth, version: APP_VERSION };
 start();
 </script>
 <script src="nlo-home.js" defer></script>

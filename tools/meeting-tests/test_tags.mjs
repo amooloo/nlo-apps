@@ -77,7 +77,7 @@ console.log('1. on the old database');
   await po.goto(HUB); await po.waitForSelector('#gate .gbtn:not([hidden])', { timeout: 20000 });
   await google(po, 'akhavan.ak@gmail.com'); ok(await waitApp(po), 'the Hub opens on the old database');
   await po.waitForFunction(() => Object.keys(S.inbox || {}).length >= 3, null, { timeout: 15000 }).catch(() => { });
-  ok(await po.evaluate(() => SMH.version) === '3.2.0', 'Staff Meeting Hub 3.2.0');
+  ok(await po.evaluate(() => SMH.version) === '3.3.0', 'Staff Meeting Hub 3.3.0');
   await rowBtn(po, 'Chart notes are piling up').click(); await pickTags(po, ['clinical', 'front_desk']);
   const v = await until(async () => { const x = await E.dbGet('nlo/staffMeeting/inbox/-Nq0aaaaaaaaaaaaaaa1'); return x && x.tags ? x : null; });
   ok(v && same(v.tags, ['front_desk', 'clinical']) && v.text === 'Chart notes are piling up on Thursdays' && v.cat === 'issue', 'a topic tagged in the Hub: its tags are saved as a short list, in the list’s order, nothing else changed');
