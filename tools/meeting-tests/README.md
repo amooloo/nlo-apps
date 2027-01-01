@@ -56,6 +56,12 @@ Cadence's "Staff meeting" button (`../../cadence.html`, `<script id="nlo-meeting
   a meeting run by core value, the minutes' count. Presentation: the board (four columns, the rest below), live updates,
   a topic opened large, the keys, read only, the board during a running meeting, a phone.
   111 checks, ~1.5 min. Screenshots `shots/t*.png`. The connector side is in `../../nlo-connect/test/run.mjs`.
+- `test_pics.mjs` — pictures on agenda topics (Hub 3.3, 1 Jan 2027): on the old database (not offered), on the NLO
+  Cases system before the picture rules are published (a sheet with Dr. A's one step; staff told to wait; nothing else
+  changes) and after (no reload needed). A graph picked, a 7 MB photo dropped (made smaller first), the limit of three,
+  a file that isn't a picture, pasting into the bar and Add, opening a picture (← → Esc), the presentation and Run,
+  the Edit sheet (paste, remove), deleting and closing a topic, the `mtgPics` rules themselves, and a 390 px phone.
+  73 checks, ~1 min. Screenshots `shots/p*.png`.
 
 Run (Java and Node 20+):
 
@@ -65,6 +71,7 @@ Run (Java and Node 20+):
     NO_PROXY=localhost,127.0.0.1 node adapter.test.mjs
     NO_PROXY=localhost,127.0.0.1 node test_hub.mjs            # ~4 min; --quick ~2.5 min
     NO_PROXY=localhost,127.0.0.1 node test_tags.mjs           # ~1 min
+    NO_PROXY=localhost,127.0.0.1 node test_pics.mjs           # ~1 min
 
 The pages' Firebase SDK (gstatic 10.12.x) is served from `node_modules/firebase` and every app a page makes is pointed at
 the emulators by an init script (`wire.mjs`); other outside requests are refused. The NLO Cases office (logins, keys) comes
